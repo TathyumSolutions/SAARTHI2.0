@@ -1972,6 +1972,15 @@
                     }
 
                     chatContainer.scrollTop = chatContainer.scrollHeight;
+
+                    // Store this answer's Chain of Thought with the message so it
+                    // is saved with the chat. Live steps may still be typing out,
+                    // so wait for them (bounded, so a stalled stream never blocks
+                    // the save), then settle any card left at "Processing...".
+                    await Promise.race([stepRenderQueue, new Promise(r => setTimeout(r, 8000))]);
+                    finalizeLiveSteps(isSqlResult);
+                    window.SaarthiThoughtChain.snapshot(shell.messageNode);
+
                     localStorage.setItem('saarthi_chat_history', chatContainer.innerHTML);
                     if (typeof saveActiveChatToHistory === 'function') {
                         await saveActiveChatToHistory();
@@ -2077,6 +2086,7 @@
                     if (data.session && chatContainer) {
                         chatContainer.innerHTML = data.session.chat_history || '';
                         window.SaarthiCharts.rehydrate(chatContainer);
+                        window.SaarthiThoughtChain.restore(chatContainer);
                         chatContainer.scrollTop = chatContainer.scrollHeight;
                         localStorage.setItem('saarthi_chat_history', data.session.chat_history || '');
                     }
@@ -2093,6 +2103,7 @@
             if (savedHistory && chatContainer) {
                 chatContainer.innerHTML = savedHistory;
                 window.SaarthiCharts.rehydrate(chatContainer);
+                window.SaarthiThoughtChain.restore(chatContainer);
                 chatContainer.scrollTop = chatContainer.scrollHeight;
                 console.log("💾 Previous chat conversation successfully restored from storage!");
             }
