@@ -1872,21 +1872,10 @@
                         // finished typing out), so any fixed delay guessed here
                         // could fire before that element exists. Instead this is
                         // run right after that insertion actually happens.
+                        // mount() also stores the config on the canvas so the
+                        // chart can be redrawn when this chat is reopened.
                         pendingChartInit = () => {
-                            const canvasEl = document.getElementById(chartId);
-                            if (canvasEl) {
-                                // Labels arrive shortened for readability; show the
-                                // untruncated name (full_labels) in the tooltip.
-                                const cfg = ui.chart[ui.chart.recommended];
-                                if (Array.isArray(cfg.full_labels)) {
-                                    cfg.options = cfg.options || {};
-                                    cfg.options.plugins = cfg.options.plugins || {};
-                                    cfg.options.plugins.tooltip = Object.assign({}, cfg.options.plugins.tooltip, {
-                                        callbacks: { title: (items) => items.length ? (cfg.full_labels[items[0].dataIndex] ?? items[0].label) : '' }
-                                    });
-                                }
-                                new Chart(canvasEl.getContext('2d'), cfg);
-                            }
+                            window.SaarthiCharts.mount(document.getElementById(chartId), chartCfg);
                         };
                     }
                     else if (visibleRows.length > 0) {
@@ -1974,9 +1963,11 @@
                     if (extraOutput) {
                         shell.extrasEl.innerHTML = `<div style="font-family: 'Inter', sans-serif; display: flex; flex-direction: column; gap: 15px;">${extraOutput}</div>`;
                         if (pendingChartInit) {
-                            // The canvas now genuinely exists in the DOM; wait one
+                            // The canvas now genuinely exists in the DOM. Run
+                            // synchronously so the config is on the canvas before
+                            // the history save below; mount() defers the draw by a
                             // frame so layout/size is settled before Chart.js reads it.
-                            requestAnimationFrame(pendingChartInit);
+                            pendingChartInit();
                         }
                     }
 
@@ -2085,6 +2076,7 @@
                 .then(data => {
                     if (data.session && chatContainer) {
                         chatContainer.innerHTML = data.session.chat_history || '';
+                        window.SaarthiCharts.rehydrate(chatContainer);
                         chatContainer.scrollTop = chatContainer.scrollHeight;
                         localStorage.setItem('saarthi_chat_history', data.session.chat_history || '');
                     }
@@ -2100,6 +2092,7 @@
             const savedSessionId = localStorage.getItem('saarthi_current_session_id');
             if (savedHistory && chatContainer) {
                 chatContainer.innerHTML = savedHistory;
+                window.SaarthiCharts.rehydrate(chatContainer);
                 chatContainer.scrollTop = chatContainer.scrollHeight;
                 console.log("💾 Previous chat conversation successfully restored from storage!");
             }
