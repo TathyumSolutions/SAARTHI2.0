@@ -1541,7 +1541,9 @@
         "Preparing Your Answer": { label: "Preparing your answer" },
         "Building the Data Query": { label: "Working out how to answer this" },
         "Running the Query": { label: "Working through your spreadsheet data" },
-        "Combining Results": { label: "Combining your data sources" }
+        "Combining Results": { label: "Combining your data sources" },
+        // Pushed by app/services/ollama_fallback.py when a local model fails
+        "Model Fallback": { label: "Switched to a backup model" }
     };
 
     function shouldSkipRawStep(rawTitle) {
@@ -1571,7 +1573,7 @@
         done: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         warn: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 3v3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="6" cy="8.9" r="0.9" fill="currentColor"/></svg>',
     };
-    const COT_WARN_TITLES = new Set(["Error Diagnosis Agent"]);
+    const COT_WARN_TITLES = new Set(["Error Diagnosis Agent", "Model Fallback"]);
     let cotRunStartedAt = 0;
 
     function formatStepDuration(ms) {

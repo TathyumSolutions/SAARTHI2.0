@@ -36,6 +36,7 @@ from langchain_core.messages import BaseMessage
 
 from app.models.model_config import ModelConfiguration
 from app.services.llm_call_logger import record_ollama_call
+from app.services.ollama_fallback import run_with_fallback
 from app.services.llm_providers import resolve_ollama_endpoint
 
 OPENAI_ROUTER_MODEL = "gpt-4o-mini"
@@ -186,15 +187,21 @@ def _ollama_generate(router_model: RouterModel, prompt: str, *, purpose: str,
     }
     if json_mode:
         payload["format"] = "json"
-    started = time.monotonic()
-    response = requests.post(router_model.ollama_url, json=payload, timeout=LOCAL_TIMEOUT_SECONDS)
-    response.raise_for_status()
-    body = response.json()
-    record_ollama_call(
-        purpose=purpose, model_name=router_model.ollama_model, prompt_text=prompt,
-        response_json=body, duration_ms=int((time.monotonic() - started) * 1000), **log_ctx,
-    )
-    return str(body.get("response", "")).strip()
+    def _call_ollama() -> str:
+        started = time.monotonic()
+        response = requests.post(router_model.ollama_url, json=payload, timeout=LOCAL_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        body = response.json()
+        record_ollama_call(
+            purpose=purpose, model_name=router_model.ollama_model, prompt_text=prompt,
+            response_json=body, duration_ms=int((time.monotonic() - started) * 1000), **log_ctx,
+        )
+        return str(body.get("response", "")).strip()
+
+    # Local router model down/failing -> the request's cloud model answers
+    # instead (see app/services/ollama_fallback.py).
+    return run_with_fallback(_call_ollama, prompt, purpose=purpose,
+                             local_model=router_model.ollama_model, temperature=temperature)
 
 
 def local_text(router_model: RouterModel, messages: List[BaseMessage], *, purpose: str,

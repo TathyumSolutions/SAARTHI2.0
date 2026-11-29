@@ -10,6 +10,7 @@ import pandas as pd
 import os
 from langchain_openai import ChatOpenAI
 from app.services.llm_call_logger import tracked_invoke, record_llm_call
+from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.result_summary import is_single_row, summarize_single_row
 
 class DataInsightGeneratorAgent:
@@ -145,17 +146,22 @@ Return ONLY valid JSON.
                 "stream": False,
                 "format": "json"
                 }
-                _t0 = time.monotonic()
-                response = requests.post(self.llm_url, json=payload, timeout=600)
-                response.raise_for_status()
-                result = response.json()
-                response_text = result.get("response", "")
-                record_llm_call(
-                    purpose="data_insight.generate", model_name="llama3", provider="ollama",
-                    prompt_text=prompt, response_text=response_text,
-                    prompt_tokens=result.get("prompt_eval_count"), completion_tokens=result.get("eval_count"),
-                    duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(self.llm_url, json=payload, timeout=600)
+                    response.raise_for_status()
+                    result = response.json()
+                    response_text = result.get("response", "")
+                    record_llm_call(
+                        purpose="data_insight.generate", model_name="llama3", provider="ollama",
+                        prompt_text=prompt, response_text=response_text,
+                        prompt_tokens=result.get("prompt_eval_count"), completion_tokens=result.get("eval_count"),
+                        duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
+                    )
+                    return response_text
+
+                response_text = run_with_fallback(_call_ollama, prompt, purpose="data_insight.generate",
+                                            local_model="llama3")
 
             elif str(model_to_use).startswith("api://"):
                 actual_model = model_to_use.replace("api://", "").lower()
@@ -183,17 +189,22 @@ Return ONLY valid JSON.
                     "stream": False,
                     "format": "json"
                 }
-                _t0 = time.monotonic()
-                response = requests.post(self.llm_url, json=payload, timeout=600)
-                response.raise_for_status()
-                result = response.json()
-                response_text = result.get("response", "")
-                record_llm_call(
-                    purpose="data_insight.generate", model_name=actual_model, provider="ollama",
-                    prompt_text=prompt, response_text=response_text,
-                    prompt_tokens=result.get("prompt_eval_count"), completion_tokens=result.get("eval_count"),
-                    duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(self.llm_url, json=payload, timeout=600)
+                    response.raise_for_status()
+                    result = response.json()
+                    response_text = result.get("response", "")
+                    record_llm_call(
+                        purpose="data_insight.generate", model_name=actual_model, provider="ollama",
+                        prompt_text=prompt, response_text=response_text,
+                        prompt_tokens=result.get("prompt_eval_count"), completion_tokens=result.get("eval_count"),
+                        duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
+                    )
+                    return response_text
+
+                response_text = run_with_fallback(_call_ollama, prompt, purpose="data_insight.generate",
+                                            local_model=actual_model)
             else:
                 raise ValueError(f"Strict Execution Rule Violated: Unknown model parameter target '{model_to_use}'")
                 #print(f"🦙 [DataInsightGeneratorAgent] Routing insights to Local Ollama ({model_to_use})...")

@@ -311,6 +311,7 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 import json
 import requests
+from app.services.ollama_fallback import run_with_fallback
 import traceback
 import re
 import os
@@ -384,9 +385,14 @@ Return ONLY valid JSON.
             elif model_to_use == "llama3":
                 print(f"🦙 [DataInsightGenerator] Routing insights to Local Ollama [llama3] Container Layer...")
                 payload = {"model": "llama3", "prompt": prompt, "stream": False, "format": "json"}
-                resp = requests.post(self.llm_url, json=payload, timeout=600)
-                resp.raise_for_status()
-                result = resp.json().get("response", "")
+                def _call_ollama() -> str:
+                    resp = requests.post(self.llm_url, json=payload, timeout=600)
+                    resp.raise_for_status()
+                    result = resp.json().get("response", "")
+                    return result
+
+                result = run_with_fallback(_call_ollama, prompt, purpose="query_formatter.insights",
+                                            local_model="llama3")
 
             elif str(model_to_use).startswith("api://"):
                 actual_model = model_to_use.replace("api://", "").lower()
@@ -407,20 +413,30 @@ Return ONLY valid JSON.
                 actual_model = model_to_use.replace("ollama://", "")
                 print(f"📦 [DataInsightGenerator] Dynamic Routing insights to Custom Local Ollama model: {actual_model}")
                 payload = {"model": actual_model, "prompt": prompt, "stream": False, "format": "json"}
-                resp = requests.post(self.llm_url, json=payload, timeout=600)
-                resp.raise_for_status()
-                raw_text = resp.text
-                if "{" in raw_text and "}" in raw_text:
-                    result = resp.json().get("response", "")
-                else:
-                    result = raw_text.strip()    
+                def _call_ollama() -> str:
+                    resp = requests.post(self.llm_url, json=payload, timeout=600)
+                    resp.raise_for_status()
+                    raw_text = resp.text
+                    if "{" in raw_text and "}" in raw_text:
+                        result = resp.json().get("response", "")
+                    else:
+                        result = raw_text.strip()    
+                    return result
+
+                result = run_with_fallback(_call_ollama, prompt, purpose="query_formatter.insights",
+                                            local_model=actual_model)
 
             else:
                 print(f"🦙 [DataInsightGenerator] Routing insights to Local Ollama ({model_to_use})...")
                 payload = {"model": model_to_use, "prompt": prompt, "stream": False, "format": "json"}
-                resp = requests.post(self.llm_url, json=payload, timeout=60)
-                resp.raise_for_status()
-                result = resp.json().get("response", "")
+                def _call_ollama() -> str:
+                    resp = requests.post(self.llm_url, json=payload, timeout=60)
+                    resp.raise_for_status()
+                    result = resp.json().get("response", "")
+                    return result
+
+                result = run_with_fallback(_call_ollama, prompt, purpose="query_formatter.insights",
+                                            local_model=model_to_use)
             try:
                 return json.loads(result)
             except json.JSONDecodeError:
