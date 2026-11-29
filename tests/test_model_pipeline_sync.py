@@ -132,3 +132,15 @@ def test_requires_login(client):
     client.environ_base.pop("HTTP_AUTHORIZATION")
     res = client.put("/api/user/model-pipeline/main-model", json={"main_model": "api://gpt-4o"})
     assert res.status_code == 401
+
+
+def test_main_model_from_settings_is_the_default_for_requests_without_one(client):
+    from app.services.model_selection_service import get_user_main_model
+
+    assert get_user_main_model(USER_ID) is None  # nothing selected yet
+    client.put("/api/user/model-pipeline/main-model", json={"main_model": "api://gpt-4o"})
+    assert get_user_main_model(USER_ID) == "api://gpt-4o"
+    # A bare registry name is returned in the routable form.
+    _pipeline().main_model = "gpt-4o"
+    db.session.commit()
+    assert get_user_main_model(USER_ID) == "api://gpt-4o"
