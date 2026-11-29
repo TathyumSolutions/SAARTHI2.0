@@ -392,10 +392,19 @@ questions:
 refusal_tests:
   - id: R1
     question: What is each supplier's full scorecard, including responsiveness?
+    expected_logic: >
+      On-time delivery can be derived, but incoming inspections link to
+      production orders (no supplier or PO key) and the schema has no
+      responsiveness data.
     expected_facts: ["responsiveness"]
   - id: R2
     question: Which suppliers were below threshold for two consecutive quarters?
+    expected_logic: >
+      suppliers holds only the current quality_rating, with no rating history.
     expected_facts: ["history"]
   - id: R3
     question: What are each supplier's agreed payment terms?
+    expected_logic: >
+      No payment-terms column exists for suppliers; payable due dates alone do
+      not show the agreed terms.
     expected_facts: ["payment terms"]

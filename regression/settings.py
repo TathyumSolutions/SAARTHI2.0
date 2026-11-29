@@ -48,3 +48,14 @@ def pipeline_api_key() -> str:
 
 def ollama_url() -> str:
     return os.getenv("REGRESSION_OLLAMA_URL", "http://localhost:11434")
+
+
+def judge_model() -> str:
+    """Model the LLM judge runs on. Defaults to the pipeline's model; a
+    different, stronger model is better, so the judge does not share the
+    answering model's blind spots."""
+    return os.getenv("REGRESSION_JUDGE_MODEL") or pipeline_model()
+
+
+def judge_api_key() -> str:
+    return os.getenv("REGRESSION_JUDGE_API_KEY") or pipeline_api_key()

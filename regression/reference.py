@@ -45,17 +45,23 @@ def json_safe(value):
     return value
 
 
-def run_sql(target: DbTarget, sql: str) -> ResultSet:
+def run_sql(target: DbTarget, sql: str, max_rows: int = None) -> ResultSet:
+    """Runs one query in a read-only transaction (Postgres rejects any
+    write), with a statement timeout. max_rows caps what is fetched."""
     conn = psycopg2.connect(**target.as_psycopg2(), connect_timeout=10)
     try:
         conn.set_session(readonly=True)
         with conn.cursor() as cur:
             cur.execute(f"SET statement_timeout = {STATEMENT_TIMEOUT_MS}")
             cur.execute(sql)
+            if cur.description is None:
+                return ResultSet(columns=[], rows=[])
             columns = [d[0] for d in cur.description]
-            rows = [[json_safe(v) for v in r] for r in cur.fetchall()]
+            fetched = cur.fetchmany(max_rows) if max_rows else cur.fetchall()
+            rows = [[json_safe(v) for v in r] for r in fetched]
         return ResultSet(columns=columns, rows=rows)
     finally:
+        conn.rollback()
         conn.close()
 
 
