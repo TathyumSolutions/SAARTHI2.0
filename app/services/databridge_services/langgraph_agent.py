@@ -243,22 +243,18 @@ def _compose_final_answer(state: DataBridgeState) -> str:
         parts.append(summarize_single_row(data[0], columns))
         return " ".join(parts)
 
-    if row_count and columns:
-        row_word = "row" if row_count == 1 else "rows"
-        col_word = "column" if len(columns) == 1 else "columns"
-        parts.append(
-            f"Retrieved {row_count} {row_word} across {len(columns)} {col_word} ({', '.join(columns)})."
-        )
-    elif base_message:
-        parts.append(base_message)
-
-    chart_note = (state.get("chart_configs") or {}).get("note")
-    if chart_note:
-        parts.append(chart_note)
-
+    # The answer is read by business users, so it leads with what the data
+    # says - not its shape ("Retrieved N rows across M columns") or how the
+    # chart was built. Those technical notes stay in the Chain of Thought
+    # steps, and a truncated chart is already flagged under the chart itself.
     concrete_insights = [i.strip() for i in (state.get("insights") or []) if isinstance(i, str) and i.strip()]
     if concrete_insights:
-        parts.append("Key findings: " + " ".join(concrete_insights[:2]))
+        parts.append(" ".join(concrete_insights[:2]))
+    elif row_count:
+        result_word = "result" if row_count == 1 else "results"
+        parts.append(f"Here {'is' if row_count == 1 else 'are'} the {row_count:,} {result_word} for your question.")
+    elif base_message:
+        parts.append(base_message)
 
     return " ".join(parts) if parts else (base_message or "No analysis found.")
 
