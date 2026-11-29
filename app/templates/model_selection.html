@@ -370,6 +370,41 @@
         rebuildStepGrid(stepModels);
     }
 
+    /**
+     * Main model changed: steps set to the other kind of model (local vs.
+     * API) go back to "Use main model", so picking GPT puts every Llama step
+     * on GPT and picking Llama puts every GPT step on Llama. Same-kind
+     * choices (e.g. GPT-4o-mini for one step under GPT-4o) are kept. Mirrors
+     * PUT /api/user/model-pipeline/main-model, used by the chat bar.
+     */
+    async function onMainModelChange() {
+        updateMainModelInfo();
+        const mainEntry = findEntry(document.getElementById('mainModelSelect').value);
+        if (!mainEntry) return;
+
+        const kept = {};
+        let moved = 0;
+        document.querySelectorAll('.step-model-select').forEach(select => {
+            if (select.value === USE_MAIN) return;
+            const entry = findEntry(select.value);
+            if (entry && entry.openSource === mainEntry.openSource) {
+                kept[select.dataset.step] = select.value;
+            } else {
+                moved += 1;
+            }
+        });
+
+        const preset = mainEntry.openSource ? 'oss' : 'api';
+        const radio = document.querySelector(`input[name="presetType"][value="${preset}"]`);
+        if (radio) radio.checked = true;
+        await loadRecommendations(preset);
+        rebuildStepGrid(kept);
+
+        if (moved) {
+            showStatus(`${moved} step(s) now use ${mainEntry.label}. Click Save to apply.`, 'info');
+        }
+    }
+
     /** Only explicit overrides - steps on "Use main model" are left out. */
     function getCurrentStepModels() {
         const models = {};
@@ -417,7 +452,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        document.getElementById('mainModelSelect').addEventListener('change', updateMainModelInfo);
+        document.getElementById('mainModelSelect').addEventListener('change', onMainModelChange);
 
         document.querySelectorAll('input[name="presetType"]').forEach(radio => {
             radio.addEventListener('change', async (e) => {

@@ -197,8 +197,20 @@ def test_final_answer_keeps_assumption_note_for_single_figure():
     assert _compose_final_answer(state) == "Note: No 'revenue' column; counted orders instead. Count: 7."
 
 
-def test_final_answer_for_many_rows_is_unchanged():
+def test_final_answer_for_many_rows_leads_with_insights():
+    # Business-user wording: findings only - no row/column counts and no
+    # internal chart-building note (those stay in the Chain of Thought).
     state = {"format": "table", "columns": ["status", "count"], "row_count": 2,
              "data": [{"status": "a", "count": 1}, {"status": "b", "count": 2}],
-             "chart_configs": {"note": "Grouped."}, "insights": ["b leads."]}
-    assert _compose_final_answer(state).startswith("Retrieved 2 rows across 2 columns")
+             "chart_configs": {"note": "Grouped 2 row(s) by status."},
+             "insights": ["b leads with 2.", "a has 1.", "Third insight."]}
+    assert _compose_final_answer(state) == "b leads with 2. a has 1."
+
+
+def test_final_answer_without_insights_has_no_technical_terms():
+    state = {"format": "table", "columns": ["status", "count"], "row_count": 2,
+             "data": [{"status": "a", "count": 1}, {"status": "b", "count": 2}],
+             "chart_configs": {"note": "Grouped 2 row(s) by status."}, "insights": []}
+    answer = _compose_final_answer(state)
+    assert answer == "Here are the 2 results for your question."
+    assert "row" not in answer and "column" not in answer

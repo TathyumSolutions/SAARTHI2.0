@@ -600,53 +600,200 @@
         padding: 4px;
     }
 
+    /* ---- Chain of Thought: vertical timeline ----
+       One row per step: a marker on a thin rail, then title, duration and
+       a single muted line of description. State is data-state on the row
+       (running / done / warn), so the look is driven entirely from here. */
     .thought-chain {
-        padding: 16px;
+        --cot-text: #E2E8F0;
+        --cot-muted: #94A3B8;
+        --cot-faint: #64748B;
+        --cot-rail: rgba(148, 163, 184, 0.16);
+        --cot-accent: #A78BFA;
+        --cot-done-bg: rgba(167, 139, 250, 0.12);
+        --cot-done-fg: #C4B5FD;
+        --cot-warn-bg: rgba(251, 191, 36, 0.12);
+        --cot-warn-fg: #FCD34D;
+        padding: 20px 18px 24px;
+        font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     }
 
-    .thought-step {
-        margin-bottom: 16px;
-        padding: 12px;
-        background: var(--panel-bg);
-        border-left: 3px solid var(--accent-purple);
-        border-radius: 4px;
+    .cot-step {
+        position: relative;
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr);
+        column-gap: 12px;
+        padding-bottom: 18px;
+        animation: cot-enter 0.28s ease-out both;
     }
 
-    .thought-number {
-        font-size: 11px;
-        color: var(--accent-purple);
-        font-weight: 600;
-        margin-bottom: 6px;
+    /* Rail joining this marker to the next one. */
+    .cot-step::before {
+        content: "";
+        position: absolute;
+        left: 8.5px;
+        top: 22px;
+        bottom: 2px;
+        width: 1px;
+        background: var(--cot-rail);
     }
 
-    .thought-title {
+    .cot-step:not(:has(~ .cot-step))::before {
+        display: none;
+    }
+
+    .cot-marker {
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+    }
+
+    .cot-marker svg {
+        width: 11px;
+        height: 11px;
+    }
+
+    .cot-step[data-state="done"] .cot-marker {
+        background: var(--cot-done-bg);
+        color: var(--cot-done-fg);
+    }
+
+    .cot-step[data-state="warn"] .cot-marker {
+        background: var(--cot-warn-bg);
+        color: var(--cot-warn-fg);
+    }
+
+    .cot-step[data-state="running"] .cot-marker {
+        border: 1.5px solid var(--cot-rail);
+        border-top-color: var(--cot-accent);
+        animation: cot-spin 0.8s linear infinite;
+    }
+
+    .cot-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 20px;
+    }
+
+    .cot-title {
+        color: var(--cot-text);
         font-size: 13px;
-        font-weight: 600;
-        margin-bottom: 6px;
+        font-weight: 500;
+        line-height: 20px;
+        letter-spacing: -0.005em;
     }
 
-    .thought-description {
-        font-size: 12px;
-        color: var(--text-secondary);
-        line-height: 1.5;
+    .cot-step[data-state="running"] .cot-title {
+        color: var(--cot-muted);
     }
 
-    .thought-status {
-        display: inline-block;
+    .cot-time {
+        flex-shrink: 0;
+        color: var(--cot-faint);
         font-size: 11px;
-        padding: 3px 8px;
-        border-radius: 3px;
-        margin-top: 6px;
+        font-variant-numeric: tabular-nums;
     }
 
-    .status-completed {
-        background: rgba(78, 201, 176, 0.2);
-        color: var(--accent-green);
+    .cot-desc {
+        color: var(--cot-muted);
+        font-size: 12.5px;
+        line-height: 1.55;
+        margin-top: 2px;
+        overflow-wrap: anywhere;
     }
 
-    .status-processing {
-        background: rgba(206, 145, 120, 0.2);
-        color: var(--accent-orange);
+    .cot-desc:empty {
+        display: none;
+    }
+
+    .cot-details {
+        margin-top: 8px;
+    }
+
+    .cot-details summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        list-style: none;
+        color: var(--cot-faint);
+        font-size: 12px;
+        user-select: none;
+        transition: color 0.15s ease;
+    }
+
+    .cot-details summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .cot-details summary:hover,
+    .cot-details[open] summary {
+        color: var(--cot-muted);
+    }
+
+    .cot-chevron {
+        width: 12px;
+        height: 12px;
+        transition: transform 0.15s ease;
+    }
+
+    .cot-details[open] .cot-chevron {
+        transform: rotate(90deg);
+    }
+
+    .cot-details pre {
+        margin: 8px 0 0;
+        padding: 10px 12px;
+        background: rgba(2, 6, 23, 0.55);
+        border: 1px solid var(--cot-rail);
+        border-radius: 8px;
+        color: #CBD5E1;
+        font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
+        font-size: 11.5px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .cot-summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 4px;
+        padding-top: 14px;
+        border-top: 1px solid var(--cot-rail);
+        color: var(--cot-faint);
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .cot-summary-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--cot-done-fg);
+        opacity: 0.7;
+    }
+
+    @keyframes cot-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes cot-enter {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .cot-step { animation: none; }
+        .cot-step[data-state="running"] .cot-marker { animation-duration: 2.4s; }
     }
 </style>
 {% endblock %}
@@ -1369,32 +1516,34 @@
     // Already Know" both contain "your question") into the same bucket and
     // produced duplicate-looking cards.
     const STEP_PRESENTATION_MAP = {
-        "Pipeline Entry": { icon: "📥", label: "Reading your request" },
-        "Checking What I Already Know": { icon: "🧠", label: "Recalling what's relevant" },
-        "Understanding What You Need": { icon: "🧭", label: "Understanding your request" },
-        "Matching the Right Data Source": { icon: "🔎", label: "Finding the right resource" },
-        "Identified Data Sources": { icon: "🗂️", label: "Identified data sources" },
-        "Checking Self-Learning Feedback": { icon: "🧠", label: "Checking past feedback" },
-        "Finding Relevant Documents": { icon: "📄", label: "Searching your documents" },
-        "Checking Data Source Status": { icon: "📡", label: "Checking data availability" },
-        "Answering Directly": { icon: "💡", label: "Answering from what I know" },
-        "Finding the Right Tool": { icon: "🧰", label: "Choosing the right tool" },
-        "Planning the Approach": { icon: "🧭", label: "Working out my strategy" },
-        "Calling the Live System": { icon: "🔌", label: "Connecting to your system" },
-        "Putting Your Answer Together": { icon: "📝", label: "Putting your answer together" },
-        "Query Simplifier Agent": { icon: "🧹", label: "Simplifying your request" },
-        "Query Sense Agent": { icon: "🗂️", label: "Identifying the right data" },
-        "Query Validator Agent": { icon: "✅", label: "Double-checking the details" },
-        "SQL Generator Agent": { icon: "🛠️", label: "Building the data query" },
-        "Query Formatter Agent": { icon: "⚙️", label: "Running the query" },
-        "Data Insight Agent": { icon: "📊", label: "Spotting key trends" },
-        "Data Visualizer Agent": { icon: "📈", label: "Preparing a visual" },
-        "Response Builder Agent": { icon: "📝", label: "Putting together your answer" },
-        "Error Diagnosis Agent": { icon: "⚠️", label: "Working through an issue" },
-        "Preparing Your Answer": { icon: "✍️", label: "Preparing your answer" },
-        "Building the Data Query": { icon: "🧩", label: "Working out how to answer this" },
-        "Running the Query": { icon: "📐", label: "Working through your spreadsheet data" },
-        "Combining Results": { icon: "🔗", label: "Combining your data sources" }
+        "Pipeline Entry": { label: "Reading your request" },
+        "Checking What I Already Know": { label: "Recalling what's relevant" },
+        "Understanding What You Need": { label: "Understanding your request" },
+        "Matching the Right Data Source": { label: "Finding the right resource" },
+        "Identified Data Sources": { label: "Identified data sources" },
+        "Checking Self-Learning Feedback": { label: "Checking past feedback" },
+        "Finding Relevant Documents": { label: "Searching your documents" },
+        "Checking Data Source Status": { label: "Checking data availability" },
+        "Answering Directly": { label: "Answering from what I know" },
+        "Finding the Right Tool": { label: "Choosing the right tool" },
+        "Planning the Approach": { label: "Working out my strategy" },
+        "Calling the Live System": { label: "Connecting to your system" },
+        "Putting Your Answer Together": { label: "Putting your answer together" },
+        "Query Simplifier Agent": { label: "Simplifying your request" },
+        "Query Sense Agent": { label: "Identifying the right data" },
+        "Query Validator Agent": { label: "Double-checking the details" },
+        "SQL Generator Agent": { label: "Building the data query" },
+        "Query Formatter Agent": { label: "Running the query" },
+        "Data Insight Agent": { label: "Spotting key trends" },
+        "Data Visualizer Agent": { label: "Preparing a visual" },
+        "Response Builder Agent": { label: "Putting together your answer" },
+        "Error Diagnosis Agent": { label: "Working through an issue" },
+        "Preparing Your Answer": { label: "Preparing your answer" },
+        "Building the Data Query": { label: "Working out how to answer this" },
+        "Running the Query": { label: "Working through your spreadsheet data" },
+        "Combining Results": { label: "Combining your data sources" },
+        // Pushed by app/services/ollama_fallback.py when a local model fails
+        "Model Fallback": { label: "Switched to a backup model" }
     };
 
     function shouldSkipRawStep(rawTitle) {
@@ -1405,16 +1554,79 @@
         const rawTitle = String(title || "").trim();
         const mapped = STEP_PRESENTATION_MAP[rawTitle];
 
-        let safeDescription = simplifyStepText(description) || "Working through this step now.";
-        let safeTitle = mapped ? mapped.label : (simplifyStepText(rawTitle) || "Working through your request");
-        let icon = mapped ? mapped.icon : "⚙️";
+        // A step's "start" event carries a "Processing..." placeholder - the
+        // running marker already says that, so show no text until the real
+        // description arrives with "complete".
+        const cleaned = simplifyStepText(description);
+        const safeDescription = /^processing\W*$/i.test(cleaned) ? "" : cleaned;
+        const safeTitle = mapped ? mapped.label : (simplifyStepText(rawTitle) || "Working through your request");
 
-        return { title: safeTitle, description: safeDescription, icon };
+        return { title: safeTitle, description: safeDescription };
     }
 
-    async function renderStepWithTyping(thoughtChainContainer, title, description, icon, liveStepIndex, isInProgress, rawTitle) {
-        const statusText = isInProgress ? "⏳ Processing..." : "✓ Completed";
-        const statusColor = isInProgress ? "#60A5FA" : "#10B981";
+    // ---- Chain of Thought timeline: step state, timing, summary ----
+    // Each step is a row on a vertical timeline. Its marker shows the state
+    // (running spinner / done check / warning); state lives in data-state so
+    // the look is entirely CSS (see .cot-step in the styles above).
+    const COT_MARKER_ICONS = {
+        running: '',
+        done: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        warn: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 3v3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="6" cy="8.9" r="0.9" fill="currentColor"/></svg>',
+    };
+    const COT_WARN_TITLES = new Set(["Error Diagnosis Agent", "Model Fallback"]);
+    let cotRunStartedAt = 0;
+
+    function formatStepDuration(ms) {
+        if (!(ms >= 0)) return "";
+        return ms < 1000 ? `${Math.max(1, Math.round(ms / 10) * 10)}ms` : `${(ms / 1000).toFixed(1)}s`;
+    }
+
+    function cotStepHtml({ id = "", rawTitle = "", state = "done", title = "", description = "", extraHtml = "" }) {
+        const rawTitleAttr = escapeAttr(rawTitle);
+        return `
+            <div ${id ? `id="${id}"` : ""} class="thought-step cot-step" data-state="${state}" data-pending="${state === "running"}" data-raw-title="${rawTitleAttr}">
+                <span class="cot-marker" aria-hidden="true">${COT_MARKER_ICONS[state] || ""}</span>
+                <div class="cot-body">
+                    <div class="cot-head">
+                        <span class="thought-title cot-title">${escapeAttr(title)}</span>
+                        <span class="cot-time"></span>
+                    </div>
+                    <div class="thought-description cot-desc">${escapeAttr(description)}</div>
+                    ${extraHtml}
+                </div>
+            </div>`;
+    }
+
+    function setStepState(stepEl, state) {
+        if (!stepEl) return;
+        stepEl.dataset.state = state;
+        stepEl.dataset.pending = String(state === "running");
+        const marker = stepEl.querySelector('.cot-marker');
+        if (marker) marker.innerHTML = COT_MARKER_ICONS[state] || "";
+        if (state !== "running" && stepEl.dataset.startedAt) {
+            const timeEl = stepEl.querySelector('.cot-time');
+            if (timeEl && !timeEl.textContent) {
+                timeEl.textContent = formatStepDuration(Date.now() - Number(stepEl.dataset.startedAt));
+            }
+        }
+    }
+
+    function completeStep(stepEl) {
+        setStepState(stepEl, COT_WARN_TITLES.has(stepEl?.dataset.rawTitle) ? "warn" : "done");
+    }
+
+    function renderCotSummary(container) {
+        if (!container) return;
+        container.querySelector('.cot-summary')?.remove();
+        const steps = container.querySelectorAll('.cot-step:not(.cot-step-placeholder)').length;
+        if (!steps) return;
+        const parts = [`${steps} step${steps === 1 ? "" : "s"}`];
+        if (cotRunStartedAt) parts.push(formatStepDuration(Date.now() - cotRunStartedAt));
+        container.insertAdjacentHTML('beforeend',
+            `<div class="cot-summary"><span class="cot-summary-dot" aria-hidden="true"></span>Completed · ${parts.join(" · ")}</div>`);
+    }
+
+    async function renderStepWithTyping(thoughtChainContainer, title, description, liveStepIndex, isInProgress, rawTitle) {
         // Steps from concurrent tracks (e.g. a DB query and a spreadsheet
         // lookup running in parallel) can interleave their "start" events
         // in the DOM, so a later "complete" event can't just assume it
@@ -1423,39 +1635,22 @@
         // "complete" event (which carries the same raw title) can find
         // *this* card specifically instead of whichever one happens to be
         // last - see the "complete" handler in initializeLiveStepStream.
-        const rawTitleAttr = (rawTitle || "").replace(/"/g, '&quot;');
-
-        const stepHtml = `
-            <div id="live-step-${liveStepIndex}" class="thought-step" data-raw-title="${rawTitleAttr}" data-pending="${isInProgress ? "true" : "false"}" style="opacity: 0; transform: translateY(10px); transition: all 0.4s ease; margin-bottom: 15px;">
-                <div class="thought-title" style="font-weight: 600; color: #E2E8F0; font-size: 14px; display: flex; align-items: baseline; gap: 6px;">
-                    <span class="thought-icon" aria-hidden="true">${icon || "⚙️"}</span>
-                    <span class="thought-title-text"></span>
-                </div>
-                <div class="thought-description" style="color: #94A3B8; font-size: 13px; margin-top: 4px;"></div>
-                <span class="status-indicator" style="color: ${statusColor}; font-size: 11px; display: block; margin-top: 8px;">
-                    ${statusText}
-                </span>
-            </div>
-        `;
-
-        thoughtChainContainer.insertAdjacentHTML('beforeend', stepHtml);
+        thoughtChainContainer.insertAdjacentHTML('beforeend', cotStepHtml({
+            id: `live-step-${liveStepIndex}`,
+            rawTitle: rawTitle || "",
+            state: isInProgress ? "running" : (COT_WARN_TITLES.has(rawTitle) ? "warn" : "done"),
+            title,
+        }));
 
         const element = document.getElementById(`live-step-${liveStepIndex}`);
         if (!element) return;
+        if (isInProgress) element.dataset.startedAt = String(Date.now());
 
-        setTimeout(() => {
-            element.style.opacity = "1";
-            element.style.transform = "translateY(0)";
-        }, 50);
-
-        const titleEl = element.querySelector('.thought-title-text');
+        // The title appears at once (it fades in via CSS); only the
+        // description is typed out, so the timeline reads as live progress.
         const descEl = element.querySelector('.thought-description');
         const sidebarScroller = document.querySelector('.right-sidebar');
-
-        // Type the step text out, ChatGPT/Claude-style, rather than dropping
-        // the whole sentence in at once.
-        if (titleEl) await typeTextIntoElement(titleEl, title, 10, sidebarScroller);
-        if (descEl) await typeTextIntoElement(descEl, description, 8, sidebarScroller);
+        if (descEl && description) await typeTextIntoElement(descEl, description, 6, sidebarScroller);
     }
 
     async function updateStepDescriptionWithTyping(element, description) {
@@ -1475,15 +1670,10 @@
         // than working. Removed the moment any real message (including
         // DONE) comes through, or by the fallback renderer below if the
         // live stream never delivered anything at all.
-        thoughtChainContainer.innerHTML = `
-            <div class="thought-step thought-step-placeholder" id="live-step-placeholder">
-                <div class="thought-title" style="font-weight: 600; color: #E2E8F0; font-size: 14px; display: flex; align-items: baseline; gap: 6px;">
-                    <span class="thought-icon" aria-hidden="true">⏳</span>
-                    <span class="thought-title-text">Processing your request</span>
-                </div>
-                <span class="status-indicator" style="color: #60A5FA; font-size: 11px; display: block; margin-top: 8px;">⏳ Processing...</span>
-            </div>
-        `;
+        cotRunStartedAt = Date.now();
+        thoughtChainContainer.innerHTML = cotStepHtml({
+            id: "live-step-placeholder", state: "running", title: "Understanding your request",
+        }).replace('class="thought-step cot-step"', 'class="thought-step cot-step thought-step-placeholder cot-step-placeholder"');
         if (panelTitle) panelTitle.innerText = "Chain of Thought";
 
         if (stepEventSource) {
@@ -1542,9 +1732,9 @@
                         thoughtChainContainer,
                         humanized.title,
                         humanized.description,
-                        humanized.icon,
                         liveStepIndex,
-                        false
+                        false,
+                        rawTitle
                     );
                     liveStepIndex++;
                     return;
@@ -1569,7 +1759,6 @@
                         thoughtChainContainer,
                         humanized.title,
                         humanized.description,
-                        humanized.icon,
                         liveStepIndex,
                         true,
                         title
@@ -1591,18 +1780,15 @@
                     );
                     const currentStep = pendingMatch || document.querySelector(`#live-step-${liveStepIndex - 1}`);
                     if (!currentStep) return;
-                    currentStep.setAttribute('data-pending', 'false');
 
                     const descEl = currentStep.querySelector('.thought-description');
-                    const statusEl = currentStep.querySelector('.status-indicator');
                     const humanized = humanizeStep(title, description);
 
+                    // Mark done first, so the duration reflects the step's own
+                    // work rather than the description typing out.
+                    completeStep(currentStep);
                     if (descEl && humanized.description) {
                         await updateStepDescriptionWithTyping(descEl, humanized.description);
-                    }
-                    if (statusEl) {
-                        statusEl.innerHTML = "✓ Completed";
-                        statusEl.style.color = "#10B981";
                     }
                 }
             }).catch((err) => {
@@ -1632,24 +1818,12 @@
         // (e.g. it errored out before pushing one). Mark every such card
         // completed instead of only the most recent one, so a card never
         // sits at "Processing..." forever after the answer has finished.
-        const pendingSteps = thoughtChainContainer
-            ? thoughtChainContainer.querySelectorAll('.thought-step[data-pending="true"]')
-            : [];
-        pendingSteps.forEach((step) => {
-            step.setAttribute('data-pending', 'false');
-            const statusEl = step.querySelector('.status-indicator');
-            if (statusEl) {
-                statusEl.innerHTML = "✓ Completed";
-                statusEl.style.color = "#10B981";
-            }
-        });
-
-        const statusIndicators = document.querySelectorAll('.status-indicator');
-        if (statusIndicators.length > 0) {
-            const finalStatus = statusIndicators[statusIndicators.length - 1];
-            finalStatus.innerHTML = "✓ Completed";
-            finalStatus.style.color = "#10B981";
-        }
+        if (!thoughtChainContainer) return;
+        thoughtChainContainer.querySelector('.cot-step-placeholder')?.remove();
+        thoughtChainContainer
+            .querySelectorAll('.thought-step[data-pending="true"]')
+            .forEach(completeStep);
+        renderCotSummary(thoughtChainContainer);
     }
 
     // Only fires if the live SSE stream delivered nothing (e.g. it connected
@@ -1699,9 +1873,9 @@
                 thoughtChainContainer,
                 humanized.title,
                 humanized.description,
-                humanized.icon,
                 renderedIndex,
-                false
+                false,
+                title
             );
             renderedIndex++;
         }
@@ -1711,30 +1885,29 @@
     // plain-language sentence first so business users aren't confronted
     // with raw SQL - the technical query itself stays available but tucked
     // behind a collapsible "view" toggle for anyone who wants it.
+    function insertCotStep(container, html) {
+        const summary = container.querySelector('.cot-summary');
+        if (summary) summary.insertAdjacentHTML('beforebegin', html);
+        else container.insertAdjacentHTML('beforeend', html);
+    }
+
+    function cotDetailsHtml(label, code) {
+        return `
+            <details class="cot-details">
+                <summary><svg class="cot-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${escapeAttr(label)}</summary>
+                <pre><code>${escapeAttr(code)}</code></pre>
+            </details>`;
+    }
+
     function renderTechnicalQueryDetail(sql) {
         const thoughtChainContainer = document.querySelector('.thought-chain');
         if (!thoughtChainContainer || !sql) return;
 
-        const stepHtml = `
-            <div class="thought-step" style="opacity: 1; transform: translateY(0); transition: all 0.4s ease; margin-bottom: 15px;">
-                <div class="thought-title" style="font-weight: 600; color: #E2E8F0; font-size: 14px; display: flex; align-items: baseline; gap: 6px;">
-                    <span class="thought-icon" aria-hidden="true">🗄️</span>
-                    <span>How I found this</span>
-                </div>
-                <div class="thought-description" style="color: #94A3B8; font-size: 13px; margin-top: 4px;">
-                    I looked this up in your connected database using a structured query.
-                </div>
-                <details style="margin-top: 8px;">
-                    <summary style="cursor: pointer; color: #60A5FA; font-size: 12px;">View technical query</summary>
-                    <pre style="margin-top: 6px; padding: 10px; background: #07091E; border: 1px solid #1F2348; border-radius: 6px; color: #CBD5E1; font-size: 12px; white-space: pre-wrap; word-break: break-word;"><code>${escapeAttr(sql)}</code></pre>
-                </details>
-                <span class="status-indicator" style="color: #10B981; font-size: 11px; display: block; margin-top: 8px;">
-                    ✓ Completed
-                </span>
-            </div>
-        `;
-
-        thoughtChainContainer.insertAdjacentHTML('beforeend', stepHtml);
+        insertCotStep(thoughtChainContainer, cotStepHtml({
+            title: "How I found this",
+            description: "Looked this up in your connected database with a structured query.",
+            extraHtml: cotDetailsHtml("View technical query", sql),
+        }));
     }
 
     // Shows the exact live API call behind a tool-backed answer - the same
@@ -1750,29 +1923,13 @@
         const paramsJson = toolCall.params && Object.keys(toolCall.params).length
             ? JSON.stringify(toolCall.params, null, 2)
             : null;
-
         const requestDetail = `${method} ${toolCall.url}` + (paramsJson ? `\n\nParams:\n${paramsJson}` : '');
 
-        const stepHtml = `
-            <div class="thought-step" style="opacity: 1; transform: translateY(0); transition: all 0.4s ease; margin-bottom: 15px;">
-                <div class="thought-title" style="font-weight: 600; color: #E2E8F0; font-size: 14px; display: flex; align-items: baseline; gap: 6px;">
-                    <span class="thought-icon" aria-hidden="true">🔌</span>
-                    <span>How I found this</span>
-                </div>
-                <div class="thought-description" style="color: #94A3B8; font-size: 13px; margin-top: 4px;">
-                    I looked this up by calling ${escapeAttr(toolName)}, a connected live system.
-                </div>
-                <details style="margin-top: 8px;">
-                    <summary style="cursor: pointer; color: #60A5FA; font-size: 12px;">View technical request</summary>
-                    <pre style="margin-top: 6px; padding: 10px; background: #07091E; border: 1px solid #1F2348; border-radius: 6px; color: #CBD5E1; font-size: 12px; white-space: pre-wrap; word-break: break-word;"><code>${escapeAttr(requestDetail)}</code></pre>
-                </details>
-                <span class="status-indicator" style="color: #10B981; font-size: 11px; display: block; margin-top: 8px;">
-                    ✓ Completed
-                </span>
-            </div>
-        `;
-
-        thoughtChainContainer.insertAdjacentHTML('beforeend', stepHtml);
+        insertCotStep(thoughtChainContainer, cotStepHtml({
+            title: "How I found this",
+            description: `Called ${toolName}, a connected live system.`,
+            extraHtml: cotDetailsHtml("View technical request", requestDetail),
+        }));
     }
 
     // ==========================================
@@ -1872,21 +2029,10 @@
                         // finished typing out), so any fixed delay guessed here
                         // could fire before that element exists. Instead this is
                         // run right after that insertion actually happens.
+                        // mount() also stores the config on the canvas so the
+                        // chart can be redrawn when this chat is reopened.
                         pendingChartInit = () => {
-                            const canvasEl = document.getElementById(chartId);
-                            if (canvasEl) {
-                                // Labels arrive shortened for readability; show the
-                                // untruncated name (full_labels) in the tooltip.
-                                const cfg = ui.chart[ui.chart.recommended];
-                                if (Array.isArray(cfg.full_labels)) {
-                                    cfg.options = cfg.options || {};
-                                    cfg.options.plugins = cfg.options.plugins || {};
-                                    cfg.options.plugins.tooltip = Object.assign({}, cfg.options.plugins.tooltip, {
-                                        callbacks: { title: (items) => items.length ? (cfg.full_labels[items[0].dataIndex] ?? items[0].label) : '' }
-                                    });
-                                }
-                                new Chart(canvasEl.getContext('2d'), cfg);
-                            }
+                            window.SaarthiCharts.mount(document.getElementById(chartId), chartCfg);
                         };
                     }
                     else if (visibleRows.length > 0) {
@@ -1974,13 +2120,24 @@
                     if (extraOutput) {
                         shell.extrasEl.innerHTML = `<div style="font-family: 'Inter', sans-serif; display: flex; flex-direction: column; gap: 15px;">${extraOutput}</div>`;
                         if (pendingChartInit) {
-                            // The canvas now genuinely exists in the DOM; wait one
+                            // The canvas now genuinely exists in the DOM. Run
+                            // synchronously so the config is on the canvas before
+                            // the history save below; mount() defers the draw by a
                             // frame so layout/size is settled before Chart.js reads it.
-                            requestAnimationFrame(pendingChartInit);
+                            pendingChartInit();
                         }
                     }
 
                     chatContainer.scrollTop = chatContainer.scrollHeight;
+
+                    // Store this answer's Chain of Thought with the message so it
+                    // is saved with the chat. Live steps may still be typing out,
+                    // so wait for them (bounded, so a stalled stream never blocks
+                    // the save), then settle any card left at "Processing...".
+                    await Promise.race([stepRenderQueue, new Promise(r => setTimeout(r, 8000))]);
+                    finalizeLiveSteps(isSqlResult);
+                    window.SaarthiThoughtChain.snapshot(shell.messageNode);
+
                     localStorage.setItem('saarthi_chat_history', chatContainer.innerHTML);
                     if (typeof saveActiveChatToHistory === 'function') {
                         await saveActiveChatToHistory();
@@ -2085,6 +2242,8 @@
                 .then(data => {
                     if (data.session && chatContainer) {
                         chatContainer.innerHTML = data.session.chat_history || '';
+                        window.SaarthiCharts.rehydrate(chatContainer);
+                        window.SaarthiThoughtChain.restore(chatContainer);
                         chatContainer.scrollTop = chatContainer.scrollHeight;
                         localStorage.setItem('saarthi_chat_history', data.session.chat_history || '');
                     }
@@ -2100,6 +2259,8 @@
             const savedSessionId = localStorage.getItem('saarthi_current_session_id');
             if (savedHistory && chatContainer) {
                 chatContainer.innerHTML = savedHistory;
+                window.SaarthiCharts.rehydrate(chatContainer);
+                window.SaarthiThoughtChain.restore(chatContainer);
                 chatContainer.scrollTop = chatContainer.scrollHeight;
                 console.log("💾 Previous chat conversation successfully restored from storage!");
             }
