@@ -44,6 +44,18 @@ def _bare(model_name) -> str:
     return str(model_name or "").strip().split("://", 1)[-1].lower()
 
 
+def _is_open_source(model_name) -> bool:
+    """True for a local (Ollama) model, in any form a model id is stored in:
+    "ollama://llama2:7b", "api://gpt-4o", or a bare registry name."""
+    value = str(model_name or "").strip().lower()
+    if value.startswith("ollama://"):
+        return True
+    if value.startswith("api://"):
+        return False
+    from app.services.model_registry_service import MODELS_REGISTRY
+    return (MODELS_REGISTRY.get(_bare(value)) or {}).get("type") == "open_source"
+
+
 def _is_known_model(user_id: int, model_name) -> bool:
     """A registry model or one of this user's configured models, in either
     the bare ("gpt-4o") or prefixed ("api://gpt-4o") form the chat bar uses."""
@@ -208,9 +220,12 @@ def set_main_model():
 
     Request body: { "main_model": "api://gpt-4o" }
 
-    Per-step overrides that merely repeated the previous main model are
-    dropped so those steps keep following the main model; overrides that
-    deliberately chose a different model are kept.
+    Per-step overrides are dropped - so those steps follow the new main
+    model - when they merely repeat the previous or new main model, or when they
+    are of the other kind (local vs. API) than the new main model: picking
+    GPT moves every Llama step onto GPT, and picking Llama moves every GPT
+    step onto Llama. Overrides of the same kind (e.g. GPT-4o-mini for one
+    step under GPT-4o) are kept.
     """
     try:
         user_id = _get_user_id()
@@ -222,15 +237,17 @@ def set_main_model():
         if not config:
             config = UserModelPipeline(user_id=user_id, step_models={})
 
-        previous = _bare(config.main_model)
+        follows_main = {_bare(config.main_model), _bare(main_model)}
+        main_is_local = _is_open_source(main_model)
         step_models = config.step_models if isinstance(config.step_models, dict) else {}
         config.step_models = {
             step: model for step, model in step_models.items()
-            if model and _bare(model) != previous
+            if model and _bare(model) not in follows_main and _is_open_source(model) == main_is_local
         }
         config.main_model = main_model
-        if config.model_type_preference != 'hybrid':
-            config.model_type_preference = 'oss' if main_model.startswith('ollama://') else 'api'
+        # Every remaining step is now the same kind as the main model, so
+        # the preset shown is that kind - no longer "hybrid".
+        config.model_type_preference = 'oss' if main_is_local else 'api'
 
         db.session.add(config)
         db.session.commit()

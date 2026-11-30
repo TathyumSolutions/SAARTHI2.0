@@ -126,6 +126,18 @@ def _runtime_model_name(model_name: Optional[str]) -> Optional[str]:
     return value or None
 
 
+def get_user_main_model(user_id: int = 1) -> Optional[str]:
+    """The model selected in Settings > Model Selection (also the chat-bar
+    model), for requests that don't name one - e.g. /api/v1/chat called
+    without "model". Falls back to the global default configuration; None
+    when neither is set."""
+    pipeline = UserModelPipeline.query.filter_by(user_id=user_id).first()
+    if pipeline and pipeline.main_model:
+        return _runtime_model_name(pipeline.main_model)
+    config = get_global_default_config(user_id=user_id)
+    return _runtime_model_name(config.model) if config and config.model else None
+
+
 def _step_override(overrides, step_name: str) -> Optional[str]:
     """Per-step model from a {step_key or step_label: model} mapping."""
     if not isinstance(overrides, dict):

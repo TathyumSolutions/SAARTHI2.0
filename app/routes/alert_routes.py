@@ -314,7 +314,10 @@ def ask_question():
     if not question:
         return _error('Type a question first.')
     run_type = data.get('job_type') if data.get('job_type') in JOB_TYPES else JOB_TYPE_ALERT
-    model_name = str(data.get('model_name') or 'gpt-4o-mini')
+    # The page sends the chat-bar model; without one, the model selected in
+    # Settings > Model Selection rather than a hard-coded one.
+    from app.services.model_selection_service import get_user_main_model
+    model_name = str(data.get('model_name') or get_user_main_model(user.id) or 'gpt-4o-mini')
     custom_key, _ = resolve_model_credentials(model_name, user.company_code or 'default_company')
 
     from app.services.guardrails.pipeline import run_guarded

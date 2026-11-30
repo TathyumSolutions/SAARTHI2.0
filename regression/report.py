@@ -22,26 +22,43 @@ def write_report(run: dict, report_dir: Path = REPORT_DIR) -> tuple:
 
     lines = [f"# Saarthi question-bank regression - {run['started']}", ""]
     if run.get("model"):
-        lines += [f"Model: `{run['model']}`", ""]
+        lines += [f"Model: `{run['model']}`" + (f" - judge: `{run['judge_model']}`" if run.get("judge_model") else " - no judge"), ""]
     for domain, parts in run["domains"].items():
         lines += [f"## {domain}", ""]
         if parts.get("pipeline"):
-            counts = Counter(r["verdict"]["status"] for r in parts["pipeline"])
+            results = parts["pipeline"]
+            counts = Counter(r.get("status", r["verdict"]["status"]) for r in results)
             lines += ["### Pipeline answers", "",
+                      "Each answer's SQL is executed independently and its rows compared with the executed "
+                      "reference (**Exec**); the LLM judge reviews intent and logic (**Judge**). REVIEW = they disagree.",
+                      "",
                       "Summary: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), "",
-                      "| ID | Category | Status | Detail | Rows (exp/got) | Time s |",
-                      "|---|---|---|---|---|---|"]
-            for r in parts["pipeline"]:
-                v = r["verdict"]
-                lines.append(f"| {r['id']} | {r['category']} | {v['status']} | {_cell(v['detail'])} | "
+                      "| ID | Category | Final | Exec | Judge | Why | Rows (exp/got) | Time s |",
+                      "|---|---|---|---|---|---|---|---|"]
+            for r in results:
+                v, j = r["verdict"], r.get("judge") or {}
+                judge = j.get("verdict") or (f"error: {j['error']}" if j.get("error") else "-")
+                lines.append(f"| {r['id']} | {r['category']} | {r.get('status', v['status'])} | {v['status']} | "
+                             f"{_cell(judge, 40)} | {_cell(r.get('status_reason', v['detail']))} | "
                              f"{v.get('expected_rows')}/{v.get('actual_rows')} | {r['outcome'].get('duration_s')} |")
             lines.append("")
-            failures = [r for r in parts["pipeline"] if r["verdict"]["status"] not in ("PASS", "SKIP")]
+            failures = [r for r in results if r.get("status", r["verdict"]["status"]) not in ("PASS", "SKIP")]
             if failures:
-                lines += ["#### Generated SQL for non-passing questions", ""]
+                lines += ["#### Details for answers that did not pass", ""]
                 for r in failures:
-                    lines += [f"**{r['id']}** - {_cell(r['question'], 300)}", "", "```sql",
-                              (r["outcome"].get("sql") or "-- none").strip(), "```", ""]
+                    v, j, ex = r["verdict"], r.get("judge") or {}, r.get("execution") or {}
+                    lines += [f"**{r['id']}** ({r.get('status')}) - {_cell(r['question'], 300)}", "",
+                              f"- Exec: {v['status']} - {_cell(v['detail'], 300)}"]
+                    if ex.get("error"):
+                        lines.append(f"- Executing its SQL: {_cell(ex['error'], 300)}")
+                    for note in ex.get("notes") or []:
+                        lines.append(f"- Execution note: {_cell(note, 300)}")
+                    if j:
+                        lines.append(f"- Judge ({j.get('model') or 'judge'}): {j.get('verdict') or j.get('error')}"
+                                     + (f" - {_cell(j.get('reasoning'), 400)}" if j.get("reasoning") else ""))
+                        for issue in j.get("logic_issues") or []:
+                            lines.append(f"  - {_cell(issue, 300)}")
+                    lines += ["", "```sql", (r["outcome"].get("sql") or "-- none").strip(), "```", ""]
         if parts.get("stage"):
             counts = Counter(s["status"] for s in parts["stage"])
             lines += ["### Stage checks (no LLM)", "",

@@ -4,6 +4,7 @@ import os
 import re
 import time
 import requests
+from app.services.ollama_fallback import run_with_fallback, take_over
 import json
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -173,6 +174,32 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         # fact check (see guardrails/output_guard.py).
         api_grounding = None
 
+        def _cloud_tool_selection():
+            """Tool selection on the api:// model in model_name (route C). Also
+            the fallback when a local Ollama model fails at tool selection."""
+            actual_model = model_name.replace("api://", "").lower()
+            if model_base_url:
+                dynamic_llm = ChatOpenAI(
+                    model=actual_model,
+                    temperature=0,
+                    openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY", "placeholder-key"),
+                    openai_api_base=model_base_url,
+                )
+            elif "claude" in actual_model:
+                from langchain_anthropic import ChatAnthropic
+                dynamic_llm = ChatAnthropic(model=actual_model, temperature=0, anthropic_api_key=custom_key if custom_key else os.getenv("ANTHROPIC_API_KEY"))
+            elif "gemini" in actual_model:
+                from langchain_google_genai import ChatGoogleGenerativeAI
+                dynamic_llm = ChatGoogleGenerativeAI(model=actual_model, temperature=0, google_api_key=custom_key if custom_key else os.getenv("GOOGLE_API_KEY"))
+            elif "deepseek" in actual_model:
+                dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
+            else:
+                dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+
+            ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
+            found = bool(ai_response.tool_calls)
+            return found, (ai_response.tool_calls if found else None), ai_response.content
+
         # --- ROUTE A: OPENAI ---
         if model_name in ["gpt-4o-mini", "gpt-4o"]:
             dynamic_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
@@ -196,46 +223,32 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                 "stream": False,
                 "options": {"temperature": 0}
             }
-            _t0 = time.monotonic()
-            response = requests.post(ollama_config["url"], json=payload, timeout=300)
-            response.raise_for_status()
-            response_json = response.json()
-            ai_message = response_json.get("message", {})
-            has_tools = bool(ai_message.get("tool_calls"))
-            tool_payload = ai_message.get("tool_calls") if has_tools else None
-            generation_text = ai_message.get("content", "")
-            record_ollama_call(
-                purpose="api_tool.selection", model_name="llama3",
-                prompt_text=f"{system_prompt}\n\n{user_message}",
-                response_json={**response_json, "response": generation_text},
-                duration_ms=int((time.monotonic() - _t0) * 1000), session_id=session_id,
-            )
+            try:
+                _t0 = time.monotonic()
+                response = requests.post(ollama_config["url"], json=payload, timeout=300)
+                response.raise_for_status()
+                response_json = response.json()
+                ai_message = response_json.get("message", {})
+                has_tools = bool(ai_message.get("tool_calls"))
+                tool_payload = ai_message.get("tool_calls") if has_tools else None
+                generation_text = ai_message.get("content", "")
+                record_ollama_call(
+                    purpose="api_tool.selection", model_name="llama3",
+                    prompt_text=f"{system_prompt}\n\n{user_message}",
+                    response_json={**response_json, "response": generation_text},
+                    duration_ms=int((time.monotonic() - _t0) * 1000), session_id=session_id,
+                )
+            except Exception as ollama_error:
+                # Local model down/failing: run this whole request on the cloud
+                # fallback model instead (tool selection and the answer step).
+                model_name, custom_key = take_over(ollama_error, purpose="api_tool.selection", local_model="llama3")
+                model_base_url = ""
+                is_local_ollama = False
+                has_tools, tool_payload, generation_text = _cloud_tool_selection()
 
         # --- ROUTE C: DYNAMIC CLOUD PROVIDERS (api://) ---
         elif str(model_name).startswith("api://"):
-            actual_model = model_name.replace("api://", "").lower()
-            if model_base_url:
-                dynamic_llm = ChatOpenAI(
-                    model=actual_model,
-                    temperature=0,
-                    openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY", "placeholder-key"),
-                    openai_api_base=model_base_url,
-                )
-            elif "claude" in actual_model:
-                from langchain_anthropic import ChatAnthropic
-                dynamic_llm = ChatAnthropic(model=actual_model, temperature=0, anthropic_api_key=custom_key if custom_key else os.getenv("ANTHROPIC_API_KEY"))
-            elif "gemini" in actual_model:
-                from langchain_google_genai import ChatGoogleGenerativeAI
-                dynamic_llm = ChatGoogleGenerativeAI(model=actual_model, temperature=0, google_api_key=custom_key if custom_key else os.getenv("GOOGLE_API_KEY"))
-            elif "deepseek" in actual_model:
-                dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
-            else:
-                dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
-
-            ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
-            has_tools = bool(ai_response.tool_calls)
-            tool_payload = ai_response.tool_calls if has_tools else None
-            generation_text = ai_response.content
+            has_tools, tool_payload, generation_text = _cloud_tool_selection()
 
         # --- ROUTE D: DYNAMIC LOCAL OLLAMA (ollama://) ---
         elif str(model_name).startswith("ollama://"):
@@ -253,20 +266,28 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                 "stream": False,
                 "options": {"temperature": 0}
             }
-            _t0 = time.monotonic()
-            response = requests.post(ollama_config["url"], json=payload, timeout=300)
-            response.raise_for_status()
-            response_json = response.json()
-            ai_message = response_json.get("message", {})
-            has_tools = bool(ai_message.get("tool_calls"))
-            tool_payload = ai_message.get("tool_calls") if has_tools else None
-            generation_text = ai_message.get("content", "")
-            record_ollama_call(
-                purpose="api_tool.selection", model_name=actual_model,
-                prompt_text=f"{system_prompt}\n\n{user_message}",
-                response_json={**response_json, "response": generation_text},
-                duration_ms=int((time.monotonic() - _t0) * 1000), session_id=session_id,
-            )
+            try:
+                _t0 = time.monotonic()
+                response = requests.post(ollama_config["url"], json=payload, timeout=300)
+                response.raise_for_status()
+                response_json = response.json()
+                ai_message = response_json.get("message", {})
+                has_tools = bool(ai_message.get("tool_calls"))
+                tool_payload = ai_message.get("tool_calls") if has_tools else None
+                generation_text = ai_message.get("content", "")
+                record_ollama_call(
+                    purpose="api_tool.selection", model_name=actual_model,
+                    prompt_text=f"{system_prompt}\n\n{user_message}",
+                    response_json={**response_json, "response": generation_text},
+                    duration_ms=int((time.monotonic() - _t0) * 1000), session_id=session_id,
+                )
+            except Exception as ollama_error:
+                # Local model down/failing: run this whole request on the cloud
+                # fallback model instead (tool selection and the answer step).
+                model_name, custom_key = take_over(ollama_error, purpose="api_tool.selection", local_model=actual_model)
+                model_base_url = ""
+                is_local_ollama = False
+                has_tools, tool_payload, generation_text = _cloud_tool_selection()
         else:
             raise ValueError(f"Target '{model_name}' has no active route handler.")
 
@@ -385,16 +406,21 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                             "options": {"temperature": 0}
                         }
                         _t0 = time.monotonic()
-                        refine_res = requests.post(ollama_config["url"], json=refine_payload, timeout=300)
-                        refine_res.raise_for_status()
-                        refine_json = refine_res.json()
-                        generation_text = refine_json.get("message", {}).get("content", "")
-                        record_ollama_call(
-                            purpose="api_tool.answer_refinement", model_name=target_ollama_model,
-                            prompt_text=f"{refinement_sys_msg}\n\n{refinement_usr_msg}",
-                            response_json={**refine_json, "response": generation_text},
-                            duration_ms=int((time.monotonic() - _t0) * 1000), session_id=session_id,
-                        )
+                        def _call_ollama() -> str:
+                            refine_res = requests.post(ollama_config["url"], json=refine_payload, timeout=300)
+                            refine_res.raise_for_status()
+                            refine_json = refine_res.json()
+                            generation_text = refine_json.get("message", {}).get("content", "")
+                            record_ollama_call(
+                                purpose="api_tool.answer_refinement", model_name=target_ollama_model,
+                                prompt_text=f"{refinement_sys_msg}\n\n{refinement_usr_msg}",
+                                response_json={**refine_json, "response": generation_text},
+                                duration_ms=int((time.monotonic() - _t0) * 1000), session_id=session_id,
+                            )
+                            return generation_text
+
+                        generation_text = run_with_fallback(_call_ollama, [SystemMessage(content=refinement_sys_msg), HumanMessage(content=refinement_usr_msg)], purpose="api_tool.answer_refinement",
+                                                    local_model=target_ollama_model)
 
                     # Reuses selected cloud model type cleanly
                     else:

@@ -27,13 +27,13 @@ query is never trimmed — if something has to give, it's the oldest chat
 history first, then the router config.
 """
 
-import contextvars
 import json
 import os
 import math
 import re
 import logging
 import datetime
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Literal, Optional
 
@@ -57,6 +57,7 @@ from app.services.api_services import fetch_and_translate_tools, ask_dynamic_mod
 from app.services.automated_metamind import generate_router_config
 from app.services.general_service import answer_general_knowledge
 from app.services.stream_manager import stream_manager
+from app.services.ollama_fallback import request_context
 from app.services.spreadsheet_query_service import answer_from_spreadsheets
 from app.services.data_source_finaliser import finalize_data_source_strategy
 from app.services.result_combiner import combine_results
@@ -1868,11 +1869,14 @@ def _execute_tool_calls_parallel(tool_calls: list, ctx: dict) -> list:
     try:
         flask_app = current_app._get_current_object()
         with ThreadPoolExecutor(max_workers=len(tool_calls)) as executor:
-            # copy_context(): each worker sees the request's guardrail
-            # context (guardrails/context.py) - the copies share one
-            # GuardContext object, so PII tokens stay consistent.
+            # Each worker runs in a copy of this request's context, so
+            # per-request settings reach the tool calls too: the Ollama
+            # fallback model (ollama_fallback.request_context) and the
+            # guardrails context (guardrails/context.py - the copies share
+            # one GuardContext object, so PII tokens stay consistent).
             futures = [
-                executor.submit(contextvars.copy_context().run, _execute_tool_call_in_app_context, call, ctx, flask_app)
+                executor.submit(contextvars.copy_context().run,
+                                _execute_tool_call_in_app_context, call, ctx, flask_app)
                 for call in tool_calls
             ]
             return [f.result() for f in futures]
@@ -1895,6 +1899,30 @@ class RouterService:
         _load_general_config()
 
     def get_smart_response(
+        self,
+        user_query: str,
+        model_name: str = "gpt-4o-mini",
+        session_id=1,
+        custom_key: str = "",
+        system_instructions: str = "",
+        chat_history: Optional[list] = None,
+        company_code: Optional[str] = None,
+        user_id: int = 1,
+        run_type: str = "Q",
+    ) -> dict:
+        """Answers one question. Every local (Ollama) call made while
+        answering it falls back to a cloud model if it fails - see
+        app/services/ollama_fallback.py, which reads the chat-bar model
+        and key set here."""
+        with request_context(model_name, custom_key, user_id=user_id, session_id=str(session_id)):
+            return self._get_smart_response(
+                user_query, model_name=model_name, session_id=session_id,
+                custom_key=custom_key, system_instructions=system_instructions,
+                chat_history=chat_history, company_code=company_code,
+                user_id=user_id, run_type=run_type,
+            )
+
+    def _get_smart_response(
         self,
         user_query: str,
         model_name: str = "gpt-4o-mini",

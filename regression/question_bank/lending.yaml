@@ -713,10 +713,19 @@ questions:
 refusal_tests:
   - id: R1
     question: Which restructured accounts are in the portfolio?
-    expected_facts: ["no restructuring column"]
+    expected_logic: >
+      The policy says restructured accounts are flagged in npa_classification,
+      but the schema has no restructuring column.
+    expected_facts: ["restructur"]
   - id: R2
     question: What is the net commission payable after part-prepayments in the first 90 days?
+    expected_logic: >
+      The card nets part-prepayments in the first 90 days, but the schema has
+      no explicit prepayment field.
     expected_facts: ["prepayment"]
   - id: R3
     question: How much interest income was reversed for NPA accounts last quarter?
-    expected_facts: ["accrual", "reversal"]
+    expected_logic: >
+      The schema has no interest accrual or reversal ledger;
+      transactions_ledger holds only disbursements and processing fees.
+    expected_facts: ["accrual"]

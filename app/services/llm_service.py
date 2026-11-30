@@ -25,6 +25,7 @@ import json
 from app.models.model_config import ModelConfiguration
 from .rag_config import load_rag_config
 from .llm_call_logger import tracked_invoke, record_ollama_call
+from .ollama_fallback import run_with_fallback
 #from .databridge_services import run_data_bridge_agent
 try:
     from .databridge_services.langgraph_agent import run_data_bridge_agent
@@ -822,8 +823,13 @@ class LLMService:
                         "stream": False,
                         "options": {"temperature": self.ollama_config["temperature"]}
                     }
-                    cot_res = requests.post(ollama_url, json=cot_payload, timeout=60)
-                    analysis_text = cot_res.json().get("response", "").strip()
+                    def _call_ollama() -> str:
+                        cot_res = requests.post(ollama_url, json=cot_payload, timeout=60)
+                        cot_res.raise_for_status()
+                        return cot_res.json().get("response", "").strip()
+
+                    analysis_text = run_with_fallback(_call_ollama, analysis_prompt, purpose="rag.analysis",
+                                                      local_model=actual_model)
                 
                 else:
                     analysis_text = "Analyzing natural language inquiry for document matching modules."
@@ -928,31 +934,36 @@ class LLMService:
                 print(f"🦙 Routing payload to local Ollama [{actual_model}] container layer...")
                 ollama_prompt = f"{system_prompt}\n\nUSER QUESTION:\n{user_query}"
                 
-                _t0 = time.monotonic()
-                response = requests.post(
-                    self.ollama_config["url"],
-                    json={
-                        "model": actual_model,
-                        "prompt": ollama_prompt,
-                        "stream": False,
-                        "keep_alive": "30m",
-                        "options": {
-                            "temperature": self.ollama_config["temperature"],
-                            "num_ctx": self.ollama_config["num_ctx"],
-                            "num_thread": 4
-                        }
-                    },
-                    timeout=self.ollama_config["timeout"]
-                )
-                response.raise_for_status()
-                response_json = response.json()
-                final_answer = response_json.get("response", "").strip()
-                record_ollama_call(
-                    purpose="rag.answer", model_name="llama3",
-                    prompt_text=ollama_prompt, response_json=response_json,
-                    duration_ms=int((time.monotonic() - _t0) * 1000),
-                    user_id=user_id, session_id=session_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(
+                        self.ollama_config["url"],
+                        json={
+                            "model": actual_model,
+                            "prompt": ollama_prompt,
+                            "stream": False,
+                            "keep_alive": "30m",
+                            "options": {
+                                "temperature": self.ollama_config["temperature"],
+                                "num_ctx": self.ollama_config["num_ctx"],
+                                "num_thread": 4
+                            }
+                        },
+                        timeout=self.ollama_config["timeout"]
+                    )
+                    response.raise_for_status()
+                    response_json = response.json()
+                    final_answer = response_json.get("response", "").strip()
+                    record_ollama_call(
+                        purpose="rag.answer", model_name="llama3",
+                        prompt_text=ollama_prompt, response_json=response_json,
+                        duration_ms=int((time.monotonic() - _t0) * 1000),
+                        user_id=user_id, session_id=session_id,
+                    )
+                    return final_answer
+
+                final_answer = run_with_fallback(_call_ollama, ollama_prompt, purpose="rag.answer",
+                                            local_model=actual_model)
 
             elif model_name == "gpt-4o":
                 print("🔥 Routing payload to cloud production instance: GPT-4o Premium...")
@@ -1072,31 +1083,36 @@ class LLMService:
                 print(f"📦 Dynamic RAG Routing payload to Custom Local Ollama model: {actual_model}")
                 ollama_prompt = f"{system_prompt}\n\nUSER QUESTION:\n{user_query}"
                 
-                _t0 = time.monotonic()
-                response = requests.post(
-                    ollama_url,
-                    json={
-                        "model": actual_model,  # Directly maps raw string to local runtime container target
-                        "prompt": ollama_prompt,
-                        "stream": False,
-                        "keep_alive": "30m",
-                        "options": {
-                            "temperature": self.ollama_config["temperature"],
-                            "num_ctx": self.ollama_config["num_ctx"],
-                            "num_thread": 4
-                        }
-                    },
-                    timeout=self.ollama_config["timeout"]
-                )
-                response.raise_for_status()
-                response_json = response.json()
-                final_answer = response_json.get("response", "").strip()
-                record_ollama_call(
-                    purpose="rag.answer", model_name=actual_model,
-                    prompt_text=ollama_prompt, response_json=response_json,
-                    duration_ms=int((time.monotonic() - _t0) * 1000),
-                    user_id=user_id, session_id=session_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(
+                        ollama_url,
+                        json={
+                            "model": actual_model,  # Directly maps raw string to local runtime container target
+                            "prompt": ollama_prompt,
+                            "stream": False,
+                            "keep_alive": "30m",
+                            "options": {
+                                "temperature": self.ollama_config["temperature"],
+                                "num_ctx": self.ollama_config["num_ctx"],
+                                "num_thread": 4
+                            }
+                        },
+                        timeout=self.ollama_config["timeout"]
+                    )
+                    response.raise_for_status()
+                    response_json = response.json()
+                    final_answer = response_json.get("response", "").strip()
+                    record_ollama_call(
+                        purpose="rag.answer", model_name=actual_model,
+                        prompt_text=ollama_prompt, response_json=response_json,
+                        duration_ms=int((time.monotonic() - _t0) * 1000),
+                        user_id=user_id, session_id=session_id,
+                    )
+                    return final_answer
+
+                final_answer = run_with_fallback(_call_ollama, ollama_prompt, purpose="rag.answer",
+                                            local_model=actual_model)
 
 
             else:

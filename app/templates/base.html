@@ -816,6 +816,8 @@
                         const data = await res.json();
                         if (data.session) {
                             chatContainerEl.innerHTML = data.session.chat_history || '';
+                            if (window.SaarthiCharts) window.SaarthiCharts.rehydrate(chatContainerEl);
+                            if (window.SaarthiThoughtChain) window.SaarthiThoughtChain.restore(chatContainerEl);
                             chatContainerEl.scrollTop = chatContainerEl.scrollHeight;
                             localStorage.setItem('saarthi_chat_history', data.session.chat_history || '');
                         }
@@ -890,6 +892,8 @@
             fetchSavedSessions();
         });
     </script>
+    <script src="{{ asset_url('js/chat_charts.js') }}"></script>
+    <script src="{{ asset_url('js/chat_thought_chain.js') }}"></script>
     <script src="{{ asset_url('js/model_sidebar.js') }}"></script>
     {% block extra_scripts %}{% endblock %}
 </body>

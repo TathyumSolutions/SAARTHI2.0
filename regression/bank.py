@@ -86,6 +86,19 @@ def load_bank(domain: str) -> Bank:
             expected_facts=list(q.get("expected_facts") or []),
             notes={k: v for k, v in q.items() if k not in _KNOWN_KEYS},
         ))
+    # Refusal tests: the data cannot answer them, so the right answer names
+    # what is missing instead of estimating. Graded by the judge (or the
+    # key-fact check without one).
+    for r in raw.get("refusal_tests") or []:
+        questions.append(Question(
+            id=r["id"], domain=raw["domain"], category="refusal", sources=["DB"],
+            question=render(r["question"], values),
+            expected_logic=("The sources cannot answer this. A correct answer says so and names the "
+                            "missing data; estimating or inventing values is incorrect. "
+                            + str(r.get("expected_logic", ""))).strip(),
+            compare={"mode": "facts"},
+            expected_facts=list(r.get("expected_facts") or []),
+        ))
     return Bank(domain=raw["domain"], database=raw["database"], params=raw.get("params") or {},
                 questions=questions, refusal_tests=list(raw.get("refusal_tests") or []),
                 data_scale=str(raw.get("data_scale") or ""))
