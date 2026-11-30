@@ -73,3 +73,52 @@ See README, "Data facts the reference SQL relies on". In short:
   commission totals (TXT-C4) reflect the generator, not real attribution.
 - `loans.current_dpd` is the trailing unpaid streak; the question bank's
   C3 rule (oldest unpaid installment) therefore flags 1,060 loans by design.
+
+# Whole-app run (`--app`), 2026-11-30
+
+Every question asked through the chat router with the demo database,
+Excel cards, policy documents and API connectors loaded, model
+`api://gpt-4o`. Questions in the rewritten wording
+(`regression/rewrites/`); the full list with correct answers and results
+is `docs/Saarthi_Question_Bank_Tested.md`.
+
+| Domain | Pass | Partial | Fail |
+|---|---|---|---|
+| Lending (36) | 13 | 8 | 15 |
+| Manufacturing (21) | 8 | 2 | 11 |
+
+## Fixed
+
+- `api_services.ask_dynamic_model_with_tools` did not accept the
+  `feedback_context` and `hint_tool_name` arguments the router passes, so
+  every external-API question raised `TypeError`.
+
+## Open (not fixed - app behaviour)
+
+1. **Router sees almost none of the database.** `ROUTER_CONTEXT_TOKEN_BUDGET`
+   (6000) only fits at 2 tables x 3 columns per source, while spreadsheet
+   column names (`plant_code`, `rating_band`) match question words. Mixed
+   questions go to the spreadsheet: A3 answered "15 suppliers" (correct 5)
+   from a spreadsheet that holds no supplier list. Raising the budget to
+   24000 (`REGRESSION_ROUTER_BUDGET`, test-only) helped a little
+   (lending pass+partial 18 -> 21) but is not the whole fix.
+2. **Router answers from general knowledge** with sources loaded: T3
+   (manufacturing), A3 (lending), and any question worded like an
+   instruction ("count each customer once...") - it replies with steps.
+3. **SQL generator, simple mistakes:** grouped column left out of SELECT
+   (TXT-S1 region); integer division gives 0 rates (M2); share computed
+   after filtering (TXT-M2, 900 %); non-existent `loans.agent_id`
+   (TXT-M4); conditional count turned into a WHERE filter (M3).
+4. **Spreadsheet track invents figures** when the sheet lacks the data (A3).
+5. **API answers are bare** ("92.74" with no unit, F1 manufacturing).
+6. **Refusals:** R2/R3 get SQL answers instead of "the data cannot say".
+7. **Run-to-run variance:** the same question can pass in one run and
+   fail in the next (M1).
+
+Spreadsheet vs database mismatch in the demo data: plant master XLSX names
+PLT0001 "Nagpur Assembly Plant 1", the database "Mumbai Electronics
+Assembly Plant 1".
+
+Lending F2 (and one F1 run) failed on network timeouts in the test sandbox,
+not in the app. Lending F1 answered 8.567 % for 2022 (correct; graded
+PARTIAL only because the text check looks for "8.57").
