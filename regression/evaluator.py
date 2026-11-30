@@ -220,3 +220,45 @@ def grade_full(question: Question, expected: Optional[ResultSet], outcome) -> Ve
     data.detail = f"data: {data.detail}; facts: {facts.detail}"
     data.facts_found, data.facts_missing = facts.facts_found, facts.facts_missing
     return data
+
+
+# ------------------------------------------------------------ final status
+
+REVIEW = "REVIEW"
+_JUDGE_TO_STATUS = {"correct": PASS, "partially_correct": PARTIAL, "incorrect": FAIL}
+
+
+def final_status(execution_status: str, judge_verdict: Optional[str], has_reference: bool) -> tuple:
+    """Combines the executed-result comparison with the LLM judge.
+
+    Returns (status, reason). Numbers are checked by code, intent by the
+    judge; when they disagree the question goes to REVIEW rather than either
+    side silently winning - the reference may be one reading of an
+    ambiguous question, or the judge may be wrong.
+
+      execution  judge              final
+      PASS       correct            PASS
+      PASS       partial/incorrect  REVIEW  (numbers match, logic questioned)
+      FAIL/PART  correct            REVIEW  (judge accepts a different answer)
+      PARTIAL    partially_correct  PARTIAL
+      FAIL       partial/incorrect  FAIL
+      ERROR      any                ERROR
+      any        (no judge)         execution status
+    No reference SQL (document, Excel, API, refusal questions): the judge's
+    verdict, or the key-fact check when there is no judge.
+    """
+    judged = _JUDGE_TO_STATUS.get(judge_verdict) if judge_verdict else None
+    if not has_reference:
+        if judged:
+            return judged, "judge (no reference SQL)"
+        return execution_status, "key facts only (no judge)"
+    if execution_status in (ERROR, SKIP) or judged is None:
+        return execution_status, "executed results only" if judged is None else "pipeline error"
+    if execution_status == PASS:
+        return (PASS, "results and judge agree") if judged == PASS else \
+            (REVIEW, f"results match the reference, but the judge says {judge_verdict}")
+    if judged == PASS:
+        return REVIEW, f"results differ from the reference ({execution_status}), but the judge says correct"
+    if execution_status == PARTIAL and judged == PARTIAL:
+        return PARTIAL, "results and judge both partial"
+    return FAIL, "results and judge agree it is wrong" if judged == FAIL else "results wrong; judge partial"

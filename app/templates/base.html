@@ -520,6 +520,11 @@
                     <span>LLM Mapping</span>
                 </div>
 
+                <div class="section-item" id="guardrailsMenuItem" style="display: none;" onclick="window.location.href='/management/guardrails'">
+                    <div class="item-icon">🛡️</div>
+                    <span>Guardrails &amp; Governance</span>
+                </div>
+
                 <div class="section-item" id="companyMasterMenuItem" style="display: none;" onclick="window.location.href='/platform/companies'">
                     <div class="item-icon">🏢</div>
                     <span>Company Master</span>
@@ -605,6 +610,11 @@
                     const label = (user.name || user.email || '').trim();
                     if (avatar && label) avatar.textContent = label.charAt(0).toUpperCase();
                     if (nameEl) nameEl.textContent = user.name || user.email || '';
+
+                    const guardrailsItem = document.getElementById('guardrailsMenuItem');
+                    if (guardrailsItem && user.role === 'admin') {
+                        guardrailsItem.style.display = '';
+                    }
 
                     const companyMasterItem = document.getElementById('companyMasterMenuItem');
                     if (companyMasterItem && user.is_superadmin) {
@@ -806,6 +816,8 @@
                         const data = await res.json();
                         if (data.session) {
                             chatContainerEl.innerHTML = data.session.chat_history || '';
+                            if (window.SaarthiCharts) window.SaarthiCharts.rehydrate(chatContainerEl);
+                            if (window.SaarthiThoughtChain) window.SaarthiThoughtChain.restore(chatContainerEl);
                             chatContainerEl.scrollTop = chatContainerEl.scrollHeight;
                             localStorage.setItem('saarthi_chat_history', data.session.chat_history || '');
                         }
@@ -880,6 +892,8 @@
             fetchSavedSessions();
         });
     </script>
+    <script src="{{ asset_url('js/chat_charts.js') }}"></script>
+    <script src="{{ asset_url('js/chat_thought_chain.js') }}"></script>
     <script src="{{ asset_url('js/model_sidebar.js') }}"></script>
     {% block extra_scripts %}{% endblock %}
 </body>

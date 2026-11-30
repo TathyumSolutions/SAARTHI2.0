@@ -9,6 +9,7 @@ reference SQL, and reports what failed and why.
 | `docs/LoanQestions.txt` | `TXT-S1`..`TXT-C5` | `question_bank/lending.yaml` |
 | `docs/NBFC Lending Question Bank.docx` | `S1`..`A3`, `F1`..`F3` | `question_bank/lending.yaml` |
 | `docs/Manufacturing Question Bank (2).docx` | `S1`..`A3`, `F1`..`F3` | `question_bank/manufacturing.yaml` |
+| "What the sources cannot answer" (both docx) | `R1`..`R3` | both bank files |
 
 Each question records its resolved wording, the logic a correct answer
 needs (from the docx), a reference SQL query, and how to compare. `:as_of`
@@ -26,7 +27,9 @@ regression/
   bank.py                loads a bank, fills {{placeholders}}
   reference.py           runs reference SQL; saves/loads snapshots
   pipeline_runner.py     asks the real DataBridge (LangGraph) pipeline
-  evaluator.py           value-based grading of a pipeline answer
+  executor.py            runs the pipeline's SQL independently, read-only
+  evaluator.py           value-based grading of executed results; final status
+  judge.py               LLM judge: prompt, verdict parsing
   stage_checks.py        checks of pipeline stages that need no LLM
   report.py              Markdown + JSON report in reports/
   run_regression.py      command line
@@ -94,25 +97,56 @@ non-zero when anything fails, so the run can gate CI.
 
 ## Grading
 
-The pipeline names its own columns, so grading is by value. Each column
-listed in `compare.match_columns` must have a pipeline column with the
-same values (as a multiset, or in order for `mode: ordered`). Whole
-numbers must match exactly. Fractions may differ by rounding (0.011
-absolute, 0.05 % relative). A percentage may come back as a fraction.
+Every answer is graded twice, and the two grades are combined.
 
-| Status | Meaning |
-|---|---|
-| PASS | right row count and the required columns match |
-| PARTIAL | some columns match, or the count is right but values differ |
-| FAIL | nothing matches, or rows were returned where none exist |
-| ERROR | the pipeline raised or returned an error |
-| SKIP | nothing to grade |
+**1. Executed results (code).** The SQL the pipeline generated is run
+again, independently, against the demo database (`executor.py`):
+read-only, one SELECT/WITH statement, a statement timeout, and at most
+5,000 rows. Those rows are compared with the executed reference result.
+The comparison is by value, because the pipeline names its own columns.
+Each column in `compare.match_columns` must have a pipeline column with the
+same values (as a multiset, or in order for `mode: ordered`). Whole numbers
+must match exactly; fractions may differ by rounding (0.011 absolute,
+0.05 % relative); a percentage may come back as a fraction. If the
+pipeline's returned rows differ from what its SQL produces, that is noted.
 
-Questions that rely on the policy document, the Excel card or an external
-API (`T3`, `F1`, `F2`, and the DOC/XLSX parts of `T*`/`A*`) are graded on
-`expected_facts` phrases in the answer text. Those parts need the full
-router with documents and spreadsheets loaded. The DB part of every
-mixed question has its own reference SQL.
+**2. LLM judge** (`judge.py`). A judge model receives the question, the
+expected logic from the question bank, the reference SQL with its executed
+result, the pipeline's SQL with its executed result, and the answer text.
+It returns `correct`, `partially_correct` or `incorrect`, with the logic
+issues it found: wrong period, denominator, filter or join path; ambiguity
+not stated; missing data estimated instead of named. It also grades the
+questions that have no reference SQL (policy document, Excel card, API, and
+the refusal tests `R1`-`R3`).
+
+**Final status** (`evaluator.final_status`):
+
+| Executed results | Judge | Final |
+|---|---|---|
+| PASS | correct | **PASS** |
+| PASS | partially_correct / incorrect | **REVIEW**: numbers right, logic questioned |
+| PARTIAL / FAIL | correct | **REVIEW**: the judge accepts a different answer |
+| PARTIAL | partially_correct | **PARTIAL** |
+| FAIL / PARTIAL | incorrect | **FAIL** |
+| ERROR | any | **ERROR** |
+| any | none (`--no-judge`) | the executed-results grade |
+| no reference SQL | correct / partial / incorrect | PASS / PARTIAL / FAIL |
+
+REVIEW means a person should look: either the question is ambiguous and the
+reference is one reading of it, or the judge is wrong. The report lists the
+judge's reasoning and issues and the generated SQL for every answer that did
+not pass. The run's exit code is non-zero on FAIL, ERROR or REVIEW.
+
+Judge settings:
+
+```powershell
+$env:REGRESSION_JUDGE_MODEL = "api://claude-opus-4-1"   # default: the pipeline's model
+$env:REGRESSION_JUDGE_API_KEY = "<key>"                 # default: REGRESSION_API_KEY
+```
+
+Use a stronger model for the judge than for the pipeline where you can, so
+the judge does not share the answering model's blind spots. `--no-judge`
+grades on executed results only.
 
 ## Data facts the reference SQL relies on
 

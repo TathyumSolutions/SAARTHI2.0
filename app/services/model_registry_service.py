@@ -114,6 +114,8 @@ PIPELINE_STEPS = [
 ]
 
 # Recommendation presets
+PRESET_TYPES = ("oss", "api")
+
 PRESET_RECOMMENDATIONS = {
     "oss": {
         "Query Sense": "llama2:7b",
@@ -135,16 +137,6 @@ PRESET_RECOMMENDATIONS = {
         "Data Visualizer": "gpt-4o-mini",
         "Error Diagnosis": "claude-3-5-sonnet"
     },
-    "hybrid": {  # Balanced option
-        "Query Sense": "llama2:7b",
-        "Query Simplifier": "claude-3-5-haiku",
-        "Query Validator": "llama2:7b",
-        "SQL Generator": "gpt-4o",
-        "Query Formatter": "llama2:7b",
-        "Data Insight Generator": "claude-3-5-sonnet",
-        "Data Visualizer": "llama2:7b",
-        "Error Diagnosis": "claude-3-5-sonnet"
-    }
 }
 
 
@@ -169,10 +161,14 @@ def get_models_by_type(model_type: str) -> List[Dict]:
 
 def get_recommendations_for_preset(preset_type: str) -> Dict[str, str]:
     """
-    Get model recommendations for a preset type (oss, api, or hybrid)
+    Get model recommendations for a preset type (oss or api)
     Returns dict: {step_name -> recommended_model_name}
+
+    There is no mixed ("Balanced / Hybrid") preset: the model selected in
+    the chat bar decides whether every step runs locally or on a cloud
+    API, so a preset only ever recommends models of one kind.
     """
-    return PRESET_RECOMMENDATIONS.get(preset_type, PRESET_RECOMMENDATIONS.get('hybrid'))
+    return PRESET_RECOMMENDATIONS.get(preset_type, PRESET_RECOMMENDATIONS['api'])
 
 
 def get_best_model_for_step(step_name: str, model_type: str) -> Optional[str]:

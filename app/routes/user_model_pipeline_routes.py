@@ -12,8 +12,10 @@ from app.services.model_registry_service import (
     get_models_by_type,
     get_recommendations_for_preset,
     PIPELINE_STEPS,
+    PRESET_TYPES,
     model_exists
 )
+from app.services.model_selection_service import is_local_model_id, same_kind_step_models
 
 bp = Blueprint('user_model_pipeline', __name__, url_prefix='/api')
 
@@ -42,6 +44,29 @@ def _registered_model_slugs(user_id: int) -> set:
 
 def _bare(model_name) -> str:
     return str(model_name or "").strip().split("://", 1)[-1].lower()
+
+
+def _kind(model_name) -> str:
+    """'oss' for a local (Ollama) model, 'api' for a cloud one."""
+    return 'oss' if is_local_model_id(model_name) else 'api'
+
+
+def _normalize_config(config) -> bool:
+    """Brings a saved pipeline in line with the rule that the main model
+    decides the kind: steps of the other kind (e.g. Llama steps saved under
+    GPT by the former Balanced (Hybrid) preset) go back to following the
+    main model, and the preset becomes the main model's kind. Returns True
+    when something changed."""
+    if not config.main_model:
+        return False
+    step_models = config.step_models if isinstance(config.step_models, dict) else {}
+    cleaned = same_kind_step_models(step_models, config.main_model)
+    preference = _kind(config.main_model)
+    if cleaned == step_models and config.model_type_preference == preference:
+        return False
+    config.step_models = cleaned
+    config.model_type_preference = preference
+    return True
 
 
 def _is_known_model(user_id: int, model_name) -> bool:
@@ -85,13 +110,13 @@ def get_model_recommendations():
     """
     Get recommended models for each pipeline step
     Query params:
-      - type: 'oss', 'api', or 'hybrid' (default: hybrid)
+      - type: 'oss' or 'api' (default: api)
     """
     try:
-        preset_type = request.args.get('type', 'hybrid').lower()
-        
-        if preset_type not in ['oss', 'api', 'hybrid']:
-            preset_type = 'hybrid'
+        preset_type = request.args.get('type', 'api').lower()
+
+        if preset_type not in PRESET_TYPES:
+            preset_type = 'api'
         
         recommendations = get_recommendations_for_preset(preset_type)
         
@@ -129,11 +154,19 @@ def get_user_model_pipeline():
                 }
             }), 200
         
+        # A config saved before the main model decided the kind (or under
+        # the removed Hybrid preset) is fixed here, so Settings shows the
+        # model each step really runs on.
+        if _normalize_config(config):
+            db.session.add(config)
+            db.session.commit()
+
         return jsonify({
             'status': 'success',
             'config': config.to_dict()
         }), 200
     except Exception as e:
+        db.session.rollback()
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
 
@@ -145,7 +178,7 @@ def save_user_model_pipeline():
     Request body:
     {
         "main_model": "llama2:7b",
-        "model_type_preference": "oss",  # or "api" or "hybrid"
+        "model_type_preference": "oss",  # or "api" (set from the main model's kind when one is given)
         "step_models": {
             "Query Sense": "llama2:7b",
             "SQL Generator": "gpt-4o",
@@ -163,7 +196,7 @@ def save_user_model_pipeline():
         step_models = data.get('step_models', {})
         
         # Validate model_type_preference
-        if model_type_preference not in ['oss', 'api', 'hybrid']:
+        if model_type_preference not in PRESET_TYPES:
             model_type_preference = 'oss'
         
         # Validate step_models - ensure all selected models exist
@@ -185,10 +218,14 @@ def save_user_model_pipeline():
         config.main_model = main_model
         config.model_type_preference = model_type_preference
         config.step_models = step_models
-        
+        # Steps of the other kind than the main model are not kept - the
+        # main (chat-bar) model decides whether the pipeline runs locally
+        # or on a cloud API.
+        _normalize_config(config)
+
         db.session.add(config)
         db.session.commit()
-        
+
         return jsonify({
             'status': 'success',
             'message': 'Model pipeline configuration saved',
@@ -208,9 +245,12 @@ def set_main_model():
 
     Request body: { "main_model": "api://gpt-4o" }
 
-    Per-step overrides that merely repeated the previous main model are
-    dropped so those steps keep following the main model; overrides that
-    deliberately chose a different model are kept.
+    Per-step overrides are dropped - so those steps follow the new main
+    model - when they merely repeat the previous or new main model, or when they
+    are of the other kind (local vs. API) than the new main model: picking
+    GPT moves every Llama step onto GPT, and picking Llama moves every GPT
+    step onto Llama. Overrides of the same kind (e.g. GPT-4o-mini for one
+    step under GPT-4o) are kept.
     """
     try:
         user_id = _get_user_id()
@@ -225,12 +265,12 @@ def set_main_model():
         previous = _bare(config.main_model)
         step_models = config.step_models if isinstance(config.step_models, dict) else {}
         config.step_models = {
-            step: model for step, model in step_models.items()
-            if model and _bare(model) != previous
+            step: model for step, model in same_kind_step_models(step_models, main_model).items()
+            if _bare(model) != previous
         }
         config.main_model = main_model
-        if config.model_type_preference != 'hybrid':
-            config.model_type_preference = 'oss' if main_model.startswith('ollama://') else 'api'
+        # Every remaining step is now the same kind as the main model.
+        config.model_type_preference = _kind(main_model)
 
         db.session.add(config)
         db.session.commit()
@@ -249,7 +289,7 @@ def auto_fill_pipeline():
     {
         "action": "use_main_model" | "use_preset",
         "main_model": "llama2:7b",  # Required if action is use_main_model
-        "preset_type": "oss"         # Required if action is use_preset (oss/api/hybrid)
+        "preset_type": "oss"         # Required if action is use_preset (oss/api)
     }
     """
     try:
@@ -279,9 +319,12 @@ def auto_fill_pipeline():
         
         elif action == 'use_preset':
             # Use preset recommendations
-            preset_type = data.get('preset_type', 'hybrid').lower()
-            if preset_type not in ['oss', 'api', 'hybrid']:
-                preset_type = 'hybrid'
+            preset_type = str(data.get('preset_type', 'api')).lower()
+            if preset_type not in PRESET_TYPES:
+                return jsonify({
+                    'status': 'error',
+                    'message': f"Unknown preset '{preset_type}' - use 'oss' or 'api'."
+                }), 400
             
             step_models = get_recommendations_for_preset(preset_type)
             model_type_preference = preset_type
