@@ -36,10 +36,11 @@ class PipelineOutcome:
     error: Optional[str] = None
     duration_s: float = 0.0
     steps: list = field(default_factory=list)
+    route: Optional[str] = None   # router decision (DB, FILES, SPREADSHEET, MULTI, ...) in --app runs
 
     def to_json(self) -> dict:
         return {k: getattr(self, k) for k in
-                ("question_id", "sql", "columns", "rows", "message", "error", "duration_s", "steps")}
+                ("question_id", "sql", "columns", "rows", "message", "error", "duration_s", "steps", "route")}
 
 
 def _stub_unavailable_embeddings():

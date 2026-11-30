@@ -199,3 +199,24 @@ def grade(question: Question, expected: Optional[ResultSet], outcome) -> Verdict
     if mode == "scalar":
         return _grade_scalar(expected, outcome.columns, outcome.rows, outcome.message, rel_tol)
     return _grade_table(question, expected, outcome.columns, outcome.rows, rel_tol)
+
+
+_SEVERITY = {PASS: 0, SKIP: 0, PARTIAL: 1, FAIL: 2, ERROR: 3}
+
+
+def grade_full(question: Question, expected: Optional[ResultSet], outcome) -> Verdict:
+    """Whole-router grading: the data part against the reference result and,
+    for questions that also need documents, spreadsheets or APIs, the
+    expected facts in the answer text. The worse of the two wins."""
+    mode = question.compare.get("mode", "set")
+    if outcome.error:
+        return Verdict(status=ERROR, detail=str(outcome.error).splitlines()[0][:300])
+    if mode == "facts" or expected is None or not question.expected_facts:
+        return grade(question, expected, outcome)
+    data = grade(question, expected, outcome)
+    facts = _grade_facts(question, outcome.message)
+    status = data.status if _SEVERITY[data.status] >= _SEVERITY[facts.status] else facts.status
+    data.status = status
+    data.detail = f"data: {data.detail}; facts: {facts.detail}"
+    data.facts_found, data.facts_missing = facts.facts_found, facts.facts_missing
+    return data

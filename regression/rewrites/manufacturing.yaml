@@ -1,0 +1,79 @@
+# Rewritten wording for regression/question_bank/manufacturing.yaml.
+# Same meaning and reference SQL as the original; every value the answer
+# depends on is spelled out (dates, status values, formulas, columns), and
+# mixed questions name the document or spreadsheet that holds each part.
+# Applied with: python -m regression.apply_rewrites manufacturing
+
+S1: >-
+  How many machines are in each status (Running, Idle, Under Maintenance, Breakdown, Decommissioned)?
+S2: >-
+  For purchase orders with an order date from 2026-04-01 to 2026-06-30, show the number of purchase
+  orders and their total amount for each PO status.
+S3: >-
+  List the 10 payables with status 'Pending' and a due date before 2026-08-25, highest amount first.
+  Show invoice number, payable type, payee name, amount and due date.
+M1: >-
+  For each supplier with at least 3 purchase orders received (received date after 2025-08-25 and on or
+  before 2026-08-25), what percentage of those POs were received on or before their expected delivery
+  date? Show supplier code, supplier name, the supplier's home plant, number of received POs and
+  on-time %, for the 10 suppliers with the lowest on-time %.
+M2: >-
+  Using the production log for log dates from 2026-02-01 to 2026-07-31, what was the monthly rejection
+  rate by plant region and product category? Rejection rate % = 100 x total rejected quantity / total
+  produced quantity. Show region, product category, month and rejection rate %.
+M3: >-
+  For machine downtime events dated 2026-04-01 to 2026-06-30, show for each plant and machine type the
+  total downtime hours and total maintenance cost of all events, plus the number of those events whose
+  criticality is 'High' or 'Critical'.
+C1: >-
+  For every purchase order, take as benchmark the average unit price of the 3 most recent earlier
+  purchase orders for the same raw material with status 'Approved' or 'Received'. List the POs whose
+  unit price is more than 15% above that benchmark (only where 3 earlier POs exist), with PO number,
+  material code, unit price, benchmark, % above benchmark, supplier name, receiving plant, requester
+  name and the total amount of payables linked to the PO.
+C2: >-
+  Treat production orders whose status is not 'Cancelled' or 'Rejected' as valid. Put each customer in
+  a cohort by the calendar quarter of their first valid order. For each cohort and each of the next 1
+  to 4 quarters, show the cohort size, how many cohort customers placed a valid order in that quarter,
+  that number as a % of cohort size, and the cumulative shipment invoice amount per cohort customer up
+  to that quarter (excluding 'Returned' shipments).
+C3: >-
+  For production orders with status 'Completed', find these exceptions: (1) produced quantity on the
+  order differs from total produced quantity in the production log; (2) good quantity (produced minus
+  rejected) differs from total quantity shipped, excluding 'Returned' shipments; (3) total 'Sales
+  Invoice' amount in the transactions ledger differs from shipped value (quantity shipped x unit price)
+  by more than Rs 1; (4) 'Sales Invoice' total exceeds 'Payment Received' total by more than Rs 1.
+  Express each gap in rupees (quantity gaps x the order's unit price) and list the top 20 exceptions
+  by rupee gap within each plant.
+T1: >-
+  Using the rating bands in the vendor rating card spreadsheet (Excellent 4.5-5.0, Good 3.5-4.4,
+  Acceptable 2.5-3.4, Below Threshold under 2.5), how many active suppliers fall into each band by
+  their quality rating?
+T2: >-
+  Which purchase orders with an order date from 2026-07-01 to 2026-07-31 and status 'Rejected' or
+  'Cancelled' have no rejection reason recorded, and what does the vendor management policy require
+  when a purchase order is rejected?
+T3: >-
+  Compare the payment terms in the vendor rating card spreadsheet with the standard payment terms in
+  the vendor management policy document. Do they agree?
+A1: >-
+  What is supplier SUP000060's quality rating, which rating band, empanelment tier and payment terms
+  does the vendor rating card give for that rating, and what does the vendor management policy require
+  for a supplier at that rating?
+A2: >-
+  Which active suppliers have a quality rating below 2.5 (Below Threshold on the vendor rating card),
+  and how many purchase orders does each have with an order date after 2026-07-26 and on or before
+  2026-08-25 (show zero where there are none)? What do the vendor rating card and the vendor
+  management policy say about such suppliers?
+A3: >-
+  How many active suppliers with a quality rating of 4.5 or higher (the Excellent band) have plant
+  PLT0009 as their home plant? What PO priority and payment terms does the vendor rating card give
+  Excellent suppliers, and does the vendor management policy allow other plants to use them?
+F1: >-
+  What is the current exchange rate from US dollars to Indian rupees, in INR per 1 USD?
+F2: >-
+  What are the driving distance and estimated driving time between Pune (73.8567, 18.5204) and
+  Mumbai (72.8777, 19.0760)?
+F3: >-
+  For supplier SUP000019, list the purchase orders with an order date from 2026-04-01 to 2026-06-30
+  by receiving plant, with PO number, order date and total amount in INR.
