@@ -82,6 +82,7 @@ class AppSession:
             "resources": f"{sqlite_base}_resources.db",
             "workspace": f"{sqlite_base}_workspace.db",
         }
+        self._isolate_spreadsheet_store()
         from app import create_app, db, limiter
         app = create_app("testing")
         limiter.enabled = False  # setup sends more uploads per minute than the per-route limits allow
@@ -105,6 +106,18 @@ class AppSession:
         if self._tmpdir is not None:
             self._tmpdir.cleanup()
         return False
+
+    def _isolate_spreadsheet_store(self):
+        """Spreadsheet tables live in one on-disk manifest keyed by
+        connection id (uploads/spreadsheets). Every run starts a fresh app
+        database whose ids restart at 1, so a shared manifest would hand this
+        run's connections the tables of earlier runs - and of the other
+        domain. Each run gets its own folder."""
+        import os
+        from app.services import spreadsheet_service
+        folder = os.path.join(self._tmpdir.name, "spreadsheets")
+        spreadsheet_service.SPREADSHEET_FOLDER = folder
+        spreadsheet_service.MANIFEST_FILE = os.path.join(folder, "spreadsheet_metadata.json")
 
     def _allow_unresolvable_public_hosts(self):
         """Sandboxes that reach the internet only through an HTTPS proxy

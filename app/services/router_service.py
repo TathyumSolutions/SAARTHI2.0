@@ -64,6 +64,7 @@ from app.services.result_combiner import combine_results
 from app.services.llm_call_logger import tracked_invoke
 from app.services.guardrails.context import answer_rules, scrub_for_log, synthesis_temperature
 from app.services.router_llm import select_router_model, local_text, route_with_local_model
+from app.services.router_schema_compact import DETAIL_FULL, DETAIL_NAMES, compact_table, compact_files_info
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
 from app.services.router_tool_merge import merge_same_source_calls
 
@@ -127,9 +128,12 @@ def _log_strategy_event(stage: str, **fields) -> None:
 
 # Router-context token budget. gpt-4o-mini's real window is much larger than
 # this — this cap exists to keep every routing call cheap and fast, not
-# because the model can't technically fit more. Raise it if you find the
-# router genuinely needs more history to make good decisions.
-ROUTER_CONTEXT_TOKEN_BUDGET = 6000
+# because the model can't technically fit more. With the compact schema
+# rendering (router_schema_compact.py) 12000 fits a 16-table database plus
+# its spreadsheets and documents in full; at 6000 the router saw only two
+# tables per source and routed by whichever column names happened to match.
+ROUTER_CONTEXT_TOKEN_BUDGET = 12000
+_ALL = 10_000  # "no cap" for the table/column limits in _fit_router_config_to_budget
 _HISTORY_SHARE = 0.4   # of the remaining budget, after the current query
 _MIN_CONFIG_BUDGET = 300
 _feedback_embedder: Optional[HuggingFaceEmbeddings] = None
@@ -311,7 +315,8 @@ def _rank_columns_by_relevance(columns: list, query_words: set) -> list:
 
 
 def _trim_router_config(config: dict, max_tables: int, max_cols: int,
-                         max_tools: int, max_examples: int, user_query: str = "") -> dict:
+                         max_tools: int, max_examples: int, user_query: str = "",
+                         detail: str = DETAIL_FULL) -> dict:
     """Returns a shallow, trimmed copy for prompt display only — never
     written back to disk. Caps list/dict sizes so the config can't blow the
     token budget on a schema with hundreds of tables or tools.
@@ -323,7 +328,11 @@ def _trim_router_config(config: dict, max_tables: int, max_cols: int,
     tables and columns by relevance — name or sample-value match against
     the question — before applying the max_tables/max_cols caps, so the
     metadata that actually reaches the router LLM is the metadata most
-    likely to matter for this question, not just the first N declared."""
+    likely to matter for this question, not just the first N declared.
+
+    Tables are rendered compactly (router_schema_compact.py): `detail`
+    "full" keeps each column's meaning and sample values, "names" only its
+    name and type."""
     query_words = _query_relevance_words(user_query)
     menu = config.get("routing_menu", {})
     ds = menu.get("datasources", {})
@@ -338,10 +347,7 @@ def _trim_router_config(config: dict, max_tables: int, max_cols: int,
             trimmed_tables["__truncated__"] = f"...and {len(tables) - max_tables} more tables not shown"
             break
         cols = _rank_columns_by_relevance(tinfo.get("columns", []) or [], query_words)
-        trimmed_tables[tname] = {
-            "description": tinfo.get("description", ""),
-            "columns": cols[:max_cols],
-        }
+        trimmed_tables[tname] = compact_table(tinfo, cols[:max_cols], detail)
     trimmed_ds["DB"] = {
         "description": db.get("description", ""),
         "example_queries": (db.get("example_queries", []) or [])[:max_examples],
@@ -352,7 +358,7 @@ def _trim_router_config(config: dict, max_tables: int, max_cols: int,
     trimmed_ds["FILES"] = {
         "description": files.get("description", ""),
         "example_queries": (files.get("example_queries", []) or [])[:max_examples],
-        "vector_store_info": files.get("vector_store_info", {}),
+        "vector_store_info": compact_files_info(files.get("vector_store_info", {})),
     }
 
     api = ds.get("API", {})
@@ -372,10 +378,7 @@ def _trim_router_config(config: dict, max_tables: int, max_cols: int,
             trimmed_spreadsheet_tables["__truncated__"] = f"...and {len(spreadsheet_tables) - max_tables} more tables not shown"
             break
         cols = _rank_columns_by_relevance(tinfo.get("columns", []) or [], query_words)
-        trimmed_spreadsheet_tables[tname] = {
-            "description": tinfo.get("description", ""),
-            "columns": cols[:max_cols],
-        }
+        trimmed_spreadsheet_tables[tname] = compact_table(tinfo, cols[:max_cols], detail)
     trimmed_ds["SPREADSHEET"] = {
         "description": spreadsheet.get("description", ""),
         "example_queries": (spreadsheet.get("example_queries", []) or [])[:max_examples],
@@ -391,14 +394,29 @@ def _fit_router_config_to_budget(config: dict, token_budget: int, user_query: st
     Returns (json_str, trim_level_label) — the label records which cap
     level was actually used (or "hard_truncate"/"untrimmed") so callers
     can log how much of the real schema the router LLM actually saw."""
-    attempts = [(25, 12, 25, 3), (10, 8, 10, 2), (5, 5, 5, 1), (2, 3, 2, 1)]
+    # Whole schema first (compact), then column meanings/samples go, and
+    # only then whole tables and columns - the most relevant ones are
+    # kept, see _trim_router_config.
+    attempts = [
+        (_ALL, _ALL, 25, 3, DETAIL_FULL),
+        (_ALL, _ALL, 25, 3, DETAIL_NAMES),
+        (25, 12, 25, 3, DETAIL_FULL),
+        (25, 12, 10, 2, DETAIL_NAMES),
+        (10, 8, 10, 2, DETAIL_NAMES),
+        (5, 5, 5, 1, DETAIL_NAMES),
+        (2, 3, 2, 1, DETAIL_NAMES),
+    ]
     last_str = "{}"
-    for max_tables, max_cols, max_tools, max_examples in attempts:
-        trimmed = _trim_router_config(config, max_tables, max_cols, max_tools, max_examples, user_query=user_query)
-        s = json.dumps(trimmed, indent=2)
+    for max_tables, max_cols, max_tools, max_examples, detail in attempts:
+        trimmed = _trim_router_config(config, max_tables, max_cols, max_tools, max_examples,
+                                      user_query=user_query, detail=detail)
+        s = json.dumps(trimmed, indent=1, ensure_ascii=False)
         last_str = s
         if _count_tokens(s) <= token_budget:
-            label = f"tables<={max_tables},cols<={max_cols},tools<={max_tools},examples<={max_examples}"
+            tables_label = "all" if max_tables == _ALL else str(max_tables)
+            cols_label = "all" if max_cols == _ALL else str(max_cols)
+            label = (f"tables<={tables_label},cols<={cols_label},tools<={max_tools},"
+                     f"examples<={max_examples},detail={detail}")
             return s, label
     # Still too big — hard truncate.
     approx_chars = max(token_budget * 4, 200)
@@ -965,7 +983,7 @@ def _find_static_data_hints(user_query: str, router_config: dict) -> list:
     if not words:
         return []
 
-    hints = []
+    hints_by_source = {"DB": [], "SPREADSHEET": []}
     datasources = router_config.get("routing_menu", {}).get("datasources", {}) if router_config else {}
     for source_key in ("SPREADSHEET", "DB"):
         tables = datasources.get(source_key, {}).get("tables", {}) or {}
@@ -988,9 +1006,43 @@ def _find_static_data_hints(user_query: str, router_config: dict) -> list:
 
                 values_preview = ", ".join(sample_values[:8]) if sample_values else "(no sample values captured)"
                 reason = f'value "{matched_value}" matches the question' if matched_value else "column name matches the question"
-                hints.append(f"- {source_key} table '{table_name}', column '{col_name}' ({reason}) - sample values: {values_preview}")
+                hints_by_source[source_key].append((
+                    _table_relevance_score(table_name, columns, words),
+                    f"- {source_key} table '{table_name}', column '{col_name}' ({reason}) - sample values: {values_preview}",
+                ))
 
-    return hints[:6]
+    # Each source gets its share. A single list capped at 6 and filled
+    # spreadsheet-first left no room for database matches whenever a
+    # spreadsheet column name matched, steering the router away from the DB.
+    # Within a source, hints from the tables that match the question best
+    # come first (stable sort keeps column order inside a table).
+    # At most _MAX_HINTS_PER_TABLE per table, so one table with many
+    # matching column names cannot fill a source's whole share.
+    ranked = {}
+    for source_key, scored in hints_by_source.items():
+        per_table, kept = {}, []
+        for _, hint in sorted(scored, key=lambda sh: -sh[0]):
+            table = hint.split("'")[1]
+            per_table[table] = per_table.get(table, 0) + 1
+            if per_table[table] <= _MAX_HINTS_PER_TABLE:
+                kept.append(hint)
+        ranked[source_key] = kept
+    return _interleave_hints(ranked["DB"], ranked["SPREADSHEET"], limit=_MAX_STATIC_HINTS)
+
+
+_MAX_STATIC_HINTS = 8
+_MAX_HINTS_PER_TABLE = 2
+
+
+def _interleave_hints(db_hints: list, spreadsheet_hints: list, limit: int) -> list:
+    """DB and SPREADSHEET hints alternately, so neither source crowds the
+    other out of the capped list; leftover slots go to whichever has more."""
+    out = []
+    for i in range(max(len(db_hints), len(spreadsheet_hints))):
+        for source in (db_hints, spreadsheet_hints):
+            if i < len(source) and len(out) < limit:
+                out.append(source[i])
+    return out
 
 
 def _log_build_router_messages_params(
@@ -1130,6 +1182,18 @@ TOOLS AVAILABLE:
   anything not covered by the company's own data sources.
 
 If none of the tools fit, just answer directly in plain text.
+
+COMPANY DATA ALWAYS GOES TO A DATA TOOL: if the question refers to the
+company's own data - an uploaded spreadsheet, document or policy (by name
+or by what it covers, e.g. "the vendor rating card", "the provisioning
+policy"), one of the database or spreadsheet tables listed below, or a
+code/ID from that data (e.g. a supplier, loan, plant, agent or branch
+code) - answer it with query_database / query_spreadsheet_data /
+search_documents, never with answer_general_knowledge or a direct reply,
+even when it seems answerable from general knowledge. A question worded as
+instructions ("count each customer once", "put each supplier into a band",
+"show X and Y", "using the bands in the spreadsheet") is still a request to
+compute the answer from that data, not a request to explain how to do it.
 
 First check whether a SINGLE source can answer the whole question on its
 own - a database table can usually reach related data through its own
