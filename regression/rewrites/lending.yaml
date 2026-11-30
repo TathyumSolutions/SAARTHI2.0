@@ -4,7 +4,8 @@
 # mixed questions name the document or spreadsheet that holds each part.
 
 TXT-S1: >-
-  How many active branches are there in each region?
+  How many active branches are there in each region? Show each region with its number of active
+  branches.
 TXT-S2: >-
   Which loan products have a maximum tenure of more than 60 months? Show product name and maximum
   tenure in months.
@@ -13,25 +14,27 @@ TXT-S3: >-
 TXT-S4: >-
   What is the total disbursed amount of all loans with loan status 'Active'?
 TXT-S5: >-
-  How many collection receipts have payment mode 'UPI' and how many have payment mode 'NACH'?
+  How many collection receipts are there for payment mode 'UPI' and for payment mode 'NACH'? Show each
+  of the two payment modes with its own count.
 TXT-M1: >-
   For each loan product category, what is the total disbursed amount and the average interest rate of
   all loans? Show category, total disbursed amount and average interest rate.
 TXT-M2: >-
-  Which 10 branches have the most loans with the NPA flag set, and for each, what percentage of the
-  branch's loans are NPA? Use the branch that booked the loan. Show branch name, NPA loan count and
-  NPA share %.
+  Which 10 branches have the most loans with the NPA flag set? For each, show branch name, number of
+  NPA loans, and NPA share % = NPA loans at the branch / all loans at the branch x 100. Use the branch
+  that booked the loan.
 TXT-M3: >-
   For each loan product, what is the application approval rate, calculated as Approved applications /
   (Approved + Rejected) x 100, leaving 'Withdrawn' applications out? Also list the 3 most common
   rejection reasons across all rejected applications.
 TXT-M4: >-
   Which 10 agents sourced the most loans disbursed in the last financial year (disbursement date from
-  2025-04-01 to 2026-03-31), and what is the total sanctioned amount of those loans for each agent?
-  The agent is the one on the loan's application.
+  2025-04-01 to 2026-03-31)? The sourcing agent is the agent recorded on the loan's application. Show
+  agent name, number of loans and total sanctioned amount.
 TXT-M5: >-
   For customers who have at least one loan with status 'Active', what are the average CIBIL score and
-  average monthly income by occupation? Count each customer once.
+  average monthly income by occupation? Count each customer once, even if they have several active
+  loans. Show occupation, average CIBIL score and average monthly income.
 TXT-C1: >-
   Group loans by disbursement month and product. For each group, what percentage of loans had an
   installment with more than 90 days past due, where that installment reached 91 days past due within
@@ -94,10 +97,10 @@ C3: >-
   current DPD is above 90, or the latest NPA snapshot classification on or before 2026-08-22 not
   matching that (Standard only when DPD is 90 or less)?
 T1: >-
-  Using the volume slabs in the agent commission slab spreadsheet (below Rs 10 lakh, Rs 10 lakh to 50
-  lakh, Rs 50 lakh to 2 crore, above Rs 2 crore), how many active agents fall into each slab based on
-  the amount of their sourced loans disbursed from 2026-04-01 to 2026-06-30? Show agents with no
-  disbursements separately.
+  Put each active agent into a commission volume slab from the agent commission slab spreadsheet
+  (below Rs 10 lakh, Rs 10 lakh to 50 lakh, Rs 50 lakh to 2 crore, above Rs 2 crore) by the total
+  disbursed amount of loans they sourced from 2026-04-01 to 2026-06-30, and count active agents in
+  each slab. Count agents with no disbursements in that period separately.
 T2: >-
   On the latest NPA snapshot on or before 2026-08-22, show the provisioning % used for each asset
   classification and DPD bucket, with the number of loans and how many have a provisioning amount

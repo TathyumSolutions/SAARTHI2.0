@@ -22,9 +22,10 @@ M2: >-
   rate by plant region and product category? Rejection rate % = 100 x total rejected quantity / total
   produced quantity. Show region, product category, month and rejection rate %.
 M3: >-
-  For machine downtime events dated 2026-04-01 to 2026-06-30, show for each plant and machine type the
-  total downtime hours and total maintenance cost of all events, plus the number of those events whose
-  criticality is 'High' or 'Critical'.
+  For machine downtime events dated 2026-04-01 to 2026-06-30, show for each plant and machine type:
+  total downtime hours of all its events, total maintenance cost of all its events, and how many of
+  those events have criticality 'High' or 'Critical'. The totals must include Low and Medium events
+  too.
 C1: >-
   For every purchase order, take as benchmark the average unit price of the 3 most recent earlier
   purchase orders for the same raw material with status 'Approved' or 'Received'. List the POs whose
@@ -46,9 +47,9 @@ C3: >-
   Express each gap in rupees (quantity gaps x the order's unit price) and list the top 20 exceptions
   by rupee gap within each plant.
 T1: >-
-  Using the rating bands in the vendor rating card spreadsheet (Excellent 4.5-5.0, Good 3.5-4.4,
-  Acceptable 2.5-3.4, Below Threshold under 2.5), how many active suppliers fall into each band by
-  their quality rating?
+  Put each active supplier into a rating band by quality rating, using the vendor rating card
+  spreadsheet's bands (Excellent 4.5 to 5.0, Good 3.5 to 4.4, Acceptable 2.5 to 3.4, Below Threshold
+  below 2.5), and count the active suppliers in each band.
 T2: >-
   Which purchase orders with an order date from 2026-07-01 to 2026-07-31 and status 'Rejected' or
   'Cancelled' have no rejection reason recorded, and what does the vendor management policy require
