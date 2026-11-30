@@ -75,6 +75,7 @@ from app.services.llm_call_logger import tracked_invoke, record_llm_call
 from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.ollama_client import OLLAMA_REQUEST_TIMEOUT, ollama_options
 from app.services.databridge_services.llm_output_guards import extract_sql
+from app.utils.instruction_settings import relative_date_rule
 
 
 class SQLGeneratorAgent:
@@ -163,6 +164,10 @@ class SQLGeneratorAgent:
 
 
         try:
+            # Relative periods ("last 6 months") count back from the newest
+            # date in the data, not today - see relative_date_rule().
+            date_rule = relative_date_rule(system_instructions)
+
             self_learning_block = ""
             if feedback_context:
                 self_learning_block = f"""
@@ -225,6 +230,10 @@ POSTGRESQL RULES:
 - Use :: for type casting if needed.
 - Use ILIKE for case insensitive search.
 - Use NOW() not GETDATE().
+
+DATE RULES:
+- {date_rule}
+- If a Query Sense filter already applies a relative period this way, keep it as is.
 
 OUTPUT FORMAT:
 SELECT ... FROM ... JOIN ... ON ... WHERE ... GROUP BY ... ORDER BY ... LIMIT ...;
