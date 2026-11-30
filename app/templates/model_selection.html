@@ -173,12 +173,8 @@
                 <span>Recommended for Open-Source Models</span>
             </label>
             <label class="recommended-item">
-                <input type="radio" name="presetType" value="api" id="presetPaidApi" />
+                <input type="radio" name="presetType" value="api" id="presetPaidApi" checked />
                 <span>Recommended for Paid API LLMs</span>
-            </label>
-            <label class="recommended-item">
-                <input type="radio" name="presetType" value="hybrid" id="presetHybrid" checked />
-                <span>Recommended for Balanced (Hybrid)</span>
             </label>
         </div>
     </div>
@@ -186,7 +182,7 @@
     <!-- Detailed Grid -->
     <div class="model-section">
         <h3>Detailed Grid</h3>
-        <div class="section-desc">Steps on "Use main model" follow the main model - the same model selected in the chat bar. Choose a specific model only for steps that should use a different one. ⭐ marks the preset's recommendation.</div>
+        <div class="section-desc">Steps on "Use main model" follow the main model - the same model selected in the chat bar. Choose a specific model only for steps that should use a different one. Every step runs on the same kind of model as the main model: with a paid API model (GPT, Claude, Gemini) selected no step runs on a local model, and with a local model selected none runs on a paid API. ⭐ marks the preset's recommendation.</div>
         <table class="grid-table">
             <thead>
                 <tr>
@@ -220,7 +216,7 @@
         catalog: [],          // [{value, label, openSource, config}]
         registryByName: {},   // bare name -> registry metadata
         recommendations: {},  // step label -> registry model name
-        currentPreset: 'hybrid',
+        currentPreset: 'api',   // 'oss' | 'api' - always the main model's kind
         userConfig: {},
     };
 
@@ -266,16 +262,14 @@
 
             populateMainModelSelect();
 
-            const preset = state.userConfig.model_type_preference;
-            if (preset && document.querySelector(`input[name="presetType"][value="${preset}"]`)) {
-                document.querySelector(`input[name="presetType"][value="${preset}"]`).checked = true;
-                state.currentPreset = preset;
-            }
-            await loadRecommendations(state.currentPreset);
-
             const mainEntry = findEntry(state.userConfig.main_model);
             document.getElementById('mainModelSelect').value = mainEntry ? mainEntry.value : '';
             updateMainModelInfo();
+
+            const saved = state.userConfig.model_type_preference;
+            const preset = mainEntry ? (mainEntry.openSource ? 'oss' : 'api') : (saved === 'oss' ? 'oss' : 'api');
+            checkPreset(preset);
+            await loadRecommendations(preset);
 
             rebuildStepGrid(state.userConfig.step_models || {});
         } catch (error) {
@@ -345,7 +339,7 @@
 
             addOption(select, USE_MAIN, 'Use main model');
             const recommended = findEntry(state.recommendations[stepName]);
-            state.catalog.forEach(entry => {
+            sameKindEntries().forEach(entry => {
                 const star = recommended && entry.value === recommended.value ? ' ⭐ (Recommended)' : '';
                 addOption(select, entry.value, formatModelLabel(entry) + star);
             });
@@ -360,6 +354,19 @@
         });
     }
 
+    function checkPreset(preset) {
+        const radio = document.querySelector(`input[name="presetType"][value="${preset}"]`);
+        if (radio) radio.checked = true;
+        state.currentPreset = preset;
+    }
+
+    /** Models a step may use: the same kind (local vs. API) as the main model. */
+    function sameKindEntries() {
+        const mainEntry = findEntry(document.getElementById('mainModelSelect').value);
+        if (!mainEntry) return state.catalog;
+        return state.catalog.filter(entry => entry.openSource === mainEntry.openSource);
+    }
+
     /** Fills every step with the preset's recommended model (where it is one of your models). */
     function applyPresetToGrid() {
         const stepModels = {};
@@ -368,6 +375,35 @@
             if (entry) stepModels[stepName] = entry.value;
         });
         rebuildStepGrid(stepModels);
+    }
+
+    /**
+     * A preset is a kind of model, and the main model decides the kind - so
+     * picking the other kind's preset also moves the main model to one of
+     * that kind (the preset's SQL Generator pick when it's one of yours).
+     */
+    async function onPresetChange(preset) {
+        const wantLocal = preset === 'oss';
+        const select = document.getElementById('mainModelSelect');
+        const mainEntry = findEntry(select.value);
+        if (!mainEntry || mainEntry.openSource !== wantLocal) {
+            await loadRecommendations(preset);
+            const preferred = findEntry(state.recommendations['SQL Generator']);
+            const candidate = (preferred && preferred.openSource === wantLocal)
+                ? preferred : state.catalog.find(entry => entry.openSource === wantLocal);
+            if (!candidate) {
+                checkPreset(mainEntry ? (mainEntry.openSource ? 'oss' : 'api') : 'api');
+                await loadRecommendations(state.currentPreset);
+                showStatus(`No ${wantLocal ? 'local (open-source)' : 'paid API'} model is configured yet. Add one under AI & Models first.`, 'error');
+                return;
+            }
+            select.value = candidate.value;
+            updateMainModelInfo();
+            showStatus(`Main model is now ${candidate.label}, so every step runs on ${wantLocal ? 'local' : 'paid API'} models. Click Save to apply.`, 'info');
+        }
+        checkPreset(preset);
+        await loadRecommendations(preset);
+        applyPresetToGrid();
     }
 
     /**
@@ -395,8 +431,7 @@
         });
 
         const preset = mainEntry.openSource ? 'oss' : 'api';
-        const radio = document.querySelector(`input[name="presetType"][value="${preset}"]`);
-        if (radio) radio.checked = true;
+        checkPreset(preset);
         await loadRecommendations(preset);
         rebuildStepGrid(kept);
 
@@ -455,10 +490,7 @@
         document.getElementById('mainModelSelect').addEventListener('change', onMainModelChange);
 
         document.querySelectorAll('input[name="presetType"]').forEach(radio => {
-            radio.addEventListener('change', async (e) => {
-                await loadRecommendations(e.target.value);
-                applyPresetToGrid();
-            });
+            radio.addEventListener('change', (e) => onPresetChange(e.target.value));
         });
 
         document.getElementById('saveBtn').addEventListener('click', saveConfiguration);

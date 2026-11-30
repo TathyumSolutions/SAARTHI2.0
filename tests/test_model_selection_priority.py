@@ -54,3 +54,27 @@ def test_registry_llama_is_routed_through_ollama():
 
 def test_no_selection_falls_back_to_global_default():
     assert _resolve("sql_generator", None) == "ollama://llama2:7b"
+
+
+def test_llama_step_saved_under_gpt_never_runs_when_gpt_is_selected():
+    # Reported: GPT picked in the chat bar, saved main model also GPT, but a
+    # Query Sense override of Llama (former Hybrid preset) still ran Llama.
+    pipeline = SimpleNamespace(main_model="api://gpt-4o-mini",
+                               step_models={"Query Sense": "llama2:7b", "query_validator": "ollama://llama2:7b",
+                                            "SQL Generator": "api://gpt-4o"})
+    for requested in ("api://gpt-4o-mini", "gpt-4o-mini"):
+        assert _resolve("query_sense", requested, pipeline) == "api://gpt-4o-mini"
+        assert _resolve("query_validator", requested, pipeline) == "api://gpt-4o-mini"
+        assert _resolve("sql_generator", requested, pipeline) == "api://gpt-4o"  # same kind: kept
+
+
+def test_gpt_step_saved_under_llama_never_runs_when_llama_is_selected():
+    pipeline = SimpleNamespace(main_model="ollama://llama2:7b", step_models={"SQL Generator": "api://gpt-4o"})
+    assert _resolve("sql_generator", "ollama://llama2:7b", pipeline) == "ollama://llama2:7b"
+
+
+def test_global_default_step_overrides_follow_its_kind_too():
+    default = SimpleNamespace(model="api://gpt-4o",
+                              settings={"step_overrides": {"query_sense": "llama2:7b", "sql_generator": "gpt-4o-mini"}})
+    assert _resolve("query_sense", None, global_default=default) == "api://gpt-4o"
+    assert _resolve("sql_generator", None, global_default=default) == "api://gpt-4o-mini"

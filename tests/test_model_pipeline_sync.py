@@ -82,8 +82,8 @@ def test_overrides_that_repeated_the_old_main_model_follow_the_new_one(client):
 
 
 def test_choosing_gpt_moves_llama_steps_onto_gpt(client):
-    # The Balanced (Hybrid) preset under a GPT main model leaves some steps
-    # on Llama; choosing GPT in the chat bar must put them all on GPT.
+    # Steps left on Llama (e.g. by the former Balanced (Hybrid) preset);
+    # choosing GPT in the chat bar must put them all on GPT.
     db.session.add(UserModelPipeline(
         user_id=USER_ID, main_model="ollama://llama2:7b", model_type_preference="hybrid",
         step_models={"Query Sense": "ollama://llama2:7b", "Query Formatter": "llama2:7b",
@@ -122,10 +122,49 @@ def test_unknown_model_is_rejected(client):
 def test_settings_page_accepts_configured_model_ids(client):
     res = client.post("/api/user/model-pipeline", json={
         "main_model": "api://gpt-4o", "model_type_preference": "api",
-        "step_models": {"SQL Generator": "ollama://llama2:7b"},
+        "step_models": {"SQL Generator": "api://gpt-4o-mini"},
     })
     assert res.status_code == 200, res.json
-    assert _pipeline().step_models == {"SQL Generator": "ollama://llama2:7b"}
+    assert _pipeline().step_models == {"SQL Generator": "api://gpt-4o-mini"}
+
+
+def test_saving_never_keeps_a_step_of_the_other_kind(client):
+    # The main model decides the kind: Llama steps under GPT are not saved.
+    res = client.post("/api/user/model-pipeline", json={
+        "main_model": "api://gpt-4o", "model_type_preference": "oss",
+        "step_models": {"Query Sense": "ollama://llama2:7b", "Query Validator": "llama2:7b",
+                        "SQL Generator": "api://gpt-4o-mini"},
+    })
+    assert res.status_code == 200, res.json
+    pipeline = _pipeline()
+    assert pipeline.step_models == {"SQL Generator": "api://gpt-4o-mini"}
+    assert pipeline.model_type_preference == "api"
+
+
+def test_stale_hybrid_settings_are_cleaned_when_read(client):
+    # Saved under the former Balanced (Hybrid) preset with GPT already the
+    # main model - re-selecting GPT in the chat bar never touched it, so
+    # Query Sense kept running (and showing) Llama.
+    db.session.add(UserModelPipeline(
+        user_id=USER_ID, main_model="api://gpt-4o", model_type_preference="hybrid",
+        step_models={"Query Sense": "llama2:7b", "Query Validator": "ollama://llama2:7b",
+                     "SQL Generator": "api://gpt-4o-mini"},
+    ))
+    db.session.commit()
+
+    config = client.get("/api/user/model-pipeline").json["config"]
+    assert config["step_models"] == {"SQL Generator": "api://gpt-4o-mini"}
+    assert config["model_type_preference"] == "api"
+    db.session.expire_all()
+    assert _pipeline().step_models == {"SQL Generator": "api://gpt-4o-mini"}  # persisted
+
+
+def test_hybrid_preset_no_longer_exists(client):
+    res = client.get("/api/models/recommendations?type=hybrid")
+    assert res.json["preset_type"] == "api"
+    assert all("llama" not in m for m in res.json["recommendations"].values())
+    res = client.post("/api/user/model-pipeline/auto-fill", json={"action": "use_preset", "preset_type": "hybrid"})
+    assert res.status_code == 400
 
 
 def test_requires_login(client):
