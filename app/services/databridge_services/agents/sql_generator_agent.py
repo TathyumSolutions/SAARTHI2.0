@@ -223,6 +223,14 @@ AGGREGATION RULES:
 - An aggregation with "function": "count_distinct" means COUNT(DISTINCT <column>) - never a plain COUNT(<column>).
 - Apply every expression in the Query Sense Output "filters" list in the WHERE (or HAVING, for aggregates) clause.
 - Use ORDER BY + LIMIT for top N queries, NOT RANK().
+- RATES, RATIOS AND PERCENTAGES: dividing two INTEGER columns or SUMs in
+  PostgreSQL truncates to 0 (e.g. SUM(rejected)/SUM(produced) = 0). Always cast
+  the numerator to NUMERIC, guard the denominator, aggregate before dividing and
+  round, e.g. ROUND(100.0 * SUM(t.qty_rejected)::numeric / NULLIF(SUM(t.qty_produced), 0), 2) AS rejection_rate_pct
+  Never average per-row ratios (AVG(a/b)) when the totals can be divided.
+- MONTHLY / PERIOD BREAKDOWNS: group by DATE_TRUNC('month', <date column>)::date
+  AS month (a real date such as 2026-05-01), never EXTRACT(MONTH ...) alone - a
+  bare month number loses the year and sorts wrongly across a year boundary.
 - NEVER use RANK(), ROW_NUMBER() unless explicitly requested.
 
 POSTGRESQL RULES:
