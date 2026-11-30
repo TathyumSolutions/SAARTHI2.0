@@ -82,10 +82,10 @@ Excel cards, policy documents and API connectors loaded, model
 (`regression/rewrites/`); the full list with correct answers and results
 is `docs/Saarthi_Question_Bank_Tested.md`.
 
-| Domain | Pass | Partial | Fail |
-|---|---|---|---|
-| Lending (36) | 13 | 8 | 15 |
-| Manufacturing (21) | 8 | 2 | 11 |
+| Domain | Pass | Partial | Fail | After router fixes (pass / partial / fail) |
+|---|---|---|---|---|
+| Lending (36) | 13 | 8 | 15 | 14 / 9 / 13 |
+| Manufacturing (21) | 8 | 2 | 11 | 9 / 4 / 8 |
 
 ## Fixed
 
@@ -93,16 +93,31 @@ is `docs/Saarthi_Question_Bank_Tested.md`.
   `feedback_context` and `hint_tool_name` arguments the router passes, so
   every external-API question raised `TypeError`.
 
+## Fixed after this run (router)
+
+- Router schema rendered compactly (`router_schema_compact.py`), budget
+  12000: the whole 16-table schema plus spreadsheets and documents now
+  fits; before, 2 tables x 3 columns per source.
+- Static-data hints shared between database and spreadsheet, ranked by
+  table relevance, at most 2 per table.
+- Prompt rule: company data (named spreadsheets/documents, listed tables,
+  codes) never goes to general knowledge.
+- Greeting shortcut matched substrings: "hey " in "do they agree?" sent T3
+  and lending A3 to the GENERAL track. Whole words only now.
+
+Result: manufacturing A3 (your plant question) and T3 now pass; A1, A2,
+M2, M3 moved to partial.
+
 ## Open (not fixed - app behaviour)
 
-1. **Router sees almost none of the database.** `ROUTER_CONTEXT_TOKEN_BUDGET`
+1. **(Fixed - see above.) Router sees almost none of the database.** `ROUTER_CONTEXT_TOKEN_BUDGET`
    (6000) only fits at 2 tables x 3 columns per source, while spreadsheet
    column names (`plant_code`, `rating_band`) match question words. Mixed
    questions go to the spreadsheet: A3 answered "15 suppliers" (correct 5)
    from a spreadsheet that holds no supplier list. Raising the budget to
    24000 (`REGRESSION_ROUTER_BUDGET`, test-only) helped a little
    (lending pass+partial 18 -> 21) but is not the whole fix.
-2. **Router answers from general knowledge** with sources loaded: T3
+2. **(Fixed - see above.) Router answers from general knowledge** with sources loaded: T3
    (manufacturing), A3 (lending), and any question worded like an
    instruction ("count each customer once...") - it replies with steps.
 3. **SQL generator, simple mistakes:** grouped column left out of SELECT
