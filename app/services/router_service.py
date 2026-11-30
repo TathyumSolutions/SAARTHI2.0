@@ -63,6 +63,10 @@ from app.services.data_source_finaliser import finalize_data_source_strategy
 from app.services.result_combiner import combine_results
 from app.services.llm_call_logger import tracked_invoke
 from app.services.guardrails.context import answer_rules, scrub_for_log, synthesis_temperature
+from app.services.cot_details import (
+    describe_planned_sources, describe_used_sources, same_sources as same_cot_sources,
+    summary_line as cot_summary_line,
+)
 from app.services.router_llm import select_router_model, local_text, route_with_local_model
 from app.services.router_schema_compact import DETAIL_FULL, DETAIL_NAMES, compact_table, compact_files_info
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
@@ -1860,13 +1864,19 @@ TOOL_DISPATCH = {
 }
 
 
-def _push_router_event(session_id: str, event_type: str, title: str, description: str, is_sql: bool = False) -> None:
+def _push_router_event(session_id: str, event_type: str, title: str, description: str, is_sql: bool = False,
+                       details: list = None) -> None:
+    """details: optional cards shown under the step in the Chain of Thought
+    (see app/services/cot_details.py) - e.g. each identified data source's
+    name and description."""
     payload = {
         "event": event_type,
         "title": title,
         "description": description,
         "is_sql": is_sql,
     }
+    if details:
+        payload["details"] = details
     stream_manager.push_step(str(session_id), payload, is_sql=is_sql)
 
 
@@ -2305,6 +2315,23 @@ class RouterService:
                 "user_id": user_id,
             }
 
+            # Which data sources the router picked - with each one's name,
+            # description and the sub-question it will answer - shown
+            # before they are queried, so the Chain of Thought explains the
+            # plan instead of only listing steps (see cot_details.py).
+            planned_cards = describe_planned_sources(tool_calls, router_config)
+            if planned_cards:
+                plan_line = cot_summary_line(planned_cards)
+                _push_router_event(session_id, "start", "Identified Data Sources", plan_line)
+                count = len(planned_cards)
+                _push_router_event(
+                    session_id, "complete", "Identified Data Sources",
+                    f"{count} data source{'s' if count != 1 else ''} match{'' if count != 1 else 'es'} this question"
+                    + (" - they will be queried in parallel and the results combined." if len(tool_calls) > 1 else "."),
+                    details=planned_cards,
+                )
+                router_level_steps.append(f"Identified Data Sources - {plan_line}")
+
             # ------------------------------------------------
             # LAYER 4: Execute selected tool(s)
             # ------------------------------------------------
@@ -2350,25 +2377,20 @@ class RouterService:
                     "steps": router_level_steps + ["No dispatchable tool matched the router's selection."],
                 }
 
-            # Surface exactly which named data sources answered this
-            # question - "orders<Database>", "Metal price API<API>" - as
-            # its own Chain of Thought card, not just buried inside the
-            # final query_log row.
+            # The sources the tracks actually used - "orders<Database>",
+            # "Metal price API<API>" - described the same way, but only when
+            # they differ from the plan shown above (e.g. Query Sense picked
+            # another table than the router hinted).
             identified_sources = []
             for _, r in results:
                 identified_sources.extend(r.get("sources") or [])
-            if identified_sources:
-                completion_msg = (
-                    f"Will query {len(results)} data source(s) in parallel and combine the results."
-                    if len(results) > 1 else "Ready to answer from this data source."
-                )
-                _push_router_event(
-                    session_id, "start", "Identified Data Sources",
-                    f"Data sources: {', '.join(identified_sources)}."
-                )
-                _push_router_event(
-                    session_id, "complete", "Identified Data Sources", completion_msg
-                )
+            used_cards = describe_used_sources(identified_sources, router_config)
+            if used_cards and not same_cot_sources(planned_cards, used_cards):
+                used_line = cot_summary_line(used_cards).replace("Using", "Answered from", 1)
+                _push_router_event(session_id, "start", "Data Sources Used", used_line)
+                _push_router_event(session_id, "complete", "Data Sources Used",
+                                   "The data sources actually used differ from the plan above:", details=used_cards)
+                master_steps.append(f"Data Sources Used - {used_line}")
 
             # Single tool selected — return its result directly, unmodified.
             if len(results) == 1:
