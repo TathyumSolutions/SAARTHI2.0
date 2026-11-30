@@ -197,16 +197,36 @@ def _flatten_patterns(cfg_section: dict) -> list[str]:
     return result
 
 
+# Words that may surround a greeting or date question without making it a
+# data question ("hi there", "thanks a lot", "what is today's date please").
+_SMALL_TALK_FILLER = {
+    "a", "an", "the", "is", "it", "s", "me", "you", "there", "please", "so", "much", "very",
+    "lot", "again", "ok", "okay", "now", "today", "date", "time", "saarthi", "team", "all",
+}
+_SMALL_TALK_MAX_EXTRA_WORDS = 2
+
+
 def classify_query_heuristic(user_query: str) -> str | None:
     """
     Layer 1 — free keyword check for greetings/small talk/date-time questions.
-    Unrelated to the DB-misrouting bug (its patterns never matched status
-    questions in the first place) — kept as-is, it's a real cost saver.
+
+    A pattern counts only as whole words ("hey" in "do they agree" or "hi"
+    in "which is" is not a greeting), and only when the message is
+    essentially just that greeting or date question: at most
+    _SMALL_TALK_MAX_EXTRA_WORDS other words besides filler. "What month had
+    the highest sales?" or "hi, show last month's sales" still go to the
+    router. Plain substring matching sent data questions such as "Compare
+    the payment terms ... Do they agree?" to the GENERAL track.
     """
     cfg = _load_general_config().get("general_knowledge_routing", {})
-    q = user_query.lower().strip()
+    q = (user_query or "").lower().strip()
+    words = re.findall(r"[a-z0-9]+", q)
     for pat in _flatten_patterns(cfg.get("strong_general_indicators", {})):
-        if pat in q:
+        pat_words = re.findall(r"[a-z0-9]+", pat)
+        if not pat_words or not re.search(r"\b" + r"\W+".join(map(re.escape, pat_words)) + r"\b", q):
+            continue
+        extra = [w for w in words if w not in pat_words and w not in _SMALL_TALK_FILLER]
+        if len(extra) <= _SMALL_TALK_MAX_EXTRA_WORDS:
             return "GENERAL"
     return None
 
