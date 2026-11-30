@@ -45,12 +45,38 @@ class StepStreamManager:
         # How many independent tracks (router tool calls) are still expected
         # to report "DONE" for the current question - see begin_tracks().
         self.pending_tracks = {}
+        # DONE slots held open by the guardrails layer - see reserve_slot().
+        self.reserved_slots = {}
 
     def start_new_query(self, session_id):
         """Call this at the start of every new question, so old steps don't leak into the new answer."""
         session_id = str(session_id)
         self.session_history[session_id] = []
         self.pending_tracks[session_id] = 1
+        self.reserved_slots[session_id] = 0
+
+    def reserve_slot(self, session_id):
+        """Keeps the stream open for one extra "DONE" after the answer
+        pipeline's own - used by the guardrails layer so its "Safety
+        Checks" step (which runs after the pipeline finishes) still reaches
+        the browser. The reservation survives begin_tracks()."""
+        session_id = str(session_id)
+        self.reserved_slots[session_id] = self.reserved_slots.get(session_id, 0) + 1
+        self.pending_tracks[session_id] = self.pending_tracks.get(session_id, 1) + 1
+
+    def cancel_reservation(self, session_id):
+        """Undoes reserve_slot() when the pipeline never ran (its own DONE
+        will never arrive)."""
+        session_id = str(session_id)
+        if self.reserved_slots.get(session_id, 0) > 0:
+            self.reserved_slots[session_id] -= 1
+            self.pending_tracks[session_id] = max(1, self.pending_tracks.get(session_id, 1) - 1)
+
+    def expect_more(self, session_id, count=1):
+        """One more full pipeline run is about to push its own DONE(s)
+        (e.g. a guardrail-triggered regeneration)."""
+        session_id = str(session_id)
+        self.pending_tracks[session_id] = self.pending_tracks.get(session_id, 0) + int(count)
 
     def clear(self, session_id):
         """Drops a session's buffered steps. For runs nobody listens to
@@ -59,6 +85,7 @@ class StepStreamManager:
         session_id = str(session_id)
         self.session_history.pop(session_id, None)
         self.pending_tracks.pop(session_id, None)
+        self.reserved_slots.pop(session_id, None)
 
     def begin_tracks(self, session_id, count):
         """Call this once a question has been split into `count` independent
@@ -68,7 +95,7 @@ class StepStreamManager:
         own "DONE" the way it always has - only the last one actually
         reaches the frontend; earlier ones are swallowed by push_step."""
         session_id = str(session_id)
-        self.pending_tracks[session_id] = max(1, int(count))
+        self.pending_tracks[session_id] = max(1, int(count)) + self.reserved_slots.get(session_id, 0)
 
     def listen(self, session_id):
         """Called by the SSE route to start listening for updates on a session"""

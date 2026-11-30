@@ -1,3 +1,4 @@
+from app.services.guardrails.context import guarded_invoke
 import os
 import nltk
 import ssl
@@ -803,7 +804,7 @@ class LLMService:
                             openai_api_key=runtime_key if runtime_key else self.openai_key
                         )
                     
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     analysis_text = ai_response.content.strip()
 
                 # 3. DYNAMIC OLLAMA ROUTING
@@ -1011,7 +1012,7 @@ class LLMService:
                         openai_api_key=runtime_key if runtime_key else os.getenv("OPENAI_API_KEY", "placeholder-key"),
                         openai_api_base=runtime_base_url,
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 elif "claude" in actual_model:
@@ -1021,7 +1022,7 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         anthropic_api_key=runtime_key if runtime_key else os.getenv("ANTHROPIC_API_KEY")
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 # 2. GOOGLE GEMINI MODELS
@@ -1032,7 +1033,7 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         google_api_key=runtime_key if runtime_key else os.getenv("GOOGLE_API_KEY")
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 # 3. DEEPSEEK MODELS
@@ -1043,7 +1044,7 @@ class LLMService:
                         openai_api_key=runtime_key if runtime_key else os.getenv("DEEPSEEK_API_KEY"),
                         openai_api_base="https://api.deepseek.com/v1"
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 # 4. EXPLICIT CUSTOM OPENAI MODELS
@@ -1053,7 +1054,7 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         openai_api_key=runtime_key if runtime_key else self.openai_key
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
                 else:
                     raise ValueError(
@@ -1118,6 +1119,9 @@ class LLMService:
                 "chart": {},
                 "rag_chain_of_thought": rag_chain_of_thought,
                 "document_codes": document_codes,
+                # Retrieved passages the answer was written from - used by
+                # the guardrails' fact checks (guardrails/output_guard.py).
+                "context_chunks": [d.page_content for d in docs if getattr(d, "page_content", None)],
             }
 
         except Exception as e:

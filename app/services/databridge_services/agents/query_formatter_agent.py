@@ -303,6 +303,7 @@
 QueryFormatterAgent - Self-contained agent with enhanced debugging
 Executes SQL and formats results with optional insights and charts
 """
+from app.services.guardrails.context import guarded_invoke
 from typing import Dict, Any
 import os
 import pandas as pd
@@ -367,7 +368,7 @@ Return ONLY valid JSON.
                 temperature=0.3,
                 openai_api_key=self.openai_key
                 )
-                ai_response = llm.invoke(prompt)
+                ai_response = guarded_invoke(llm, prompt)
                 result = ai_response.content.strip()
 
             elif model_to_use == "gpt-4o-mini":
@@ -378,7 +379,7 @@ Return ONLY valid JSON.
                 temperature=0.3,
                 openai_api_key=self.openai_key
                 )
-                ai_response = llm.invoke(prompt)
+                ai_response = guarded_invoke(llm, prompt)
                 result = ai_response.content.strip()
 
             elif model_to_use == "llama3":
@@ -400,7 +401,7 @@ Return ONLY valid JSON.
                     openai_fallback_key=self.openai_key,
                     strict=True,
                 )
-                ai_response = dynamic_llm.invoke(prompt)
+                ai_response = guarded_invoke(dynamic_llm, prompt)
                 result = ai_response.content.strip()
 
             elif str(model_to_use).startswith("ollama://"):

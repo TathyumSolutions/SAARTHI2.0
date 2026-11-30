@@ -11,6 +11,7 @@ to join, how to group/aggregate - and a fixed, hand-written function
 (_execute_plan) is the only thing that ever calls pandas. The LLM chooses
 *what* to do; it never supplies *code* to run.
 """
+from app.services.guardrails.context import guarded_invoke
 import os
 import re
 import json
@@ -139,7 +140,7 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
         else:
             from langchain_openai import ChatOpenAI
             llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key or os.getenv("OPENAI_API_KEY"))
-        return llm.invoke(messages).content
+        return guarded_invoke(llm, messages).content
 
     if str(model_name).startswith("ollama://") or model_name == "llama3":
         import requests

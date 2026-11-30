@@ -317,8 +317,12 @@ def ask_question():
     model_name = str(data.get('model_name') or 'gpt-4o-mini')
     custom_key, _ = resolve_model_credentials(model_name, user.company_code or 'default_company')
 
-    response = router_service.get_smart_response(
+    from app.services.guardrails.pipeline import run_guarded
+    response = run_guarded(
+        router_service,
         question,
+        channel="alerts",
+        user=user,
         model_name=model_name,
         session_id=f"alerts-setup-{user.id}",
         custom_key=custom_key,

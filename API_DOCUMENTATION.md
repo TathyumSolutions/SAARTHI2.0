@@ -593,6 +593,21 @@ These endpoints populate dropdown lists and selection options in the UI:
 
 ---
 
+## Guardrails & Governance (admin only)
+
+Company admins manage the guardrail policy and cloud guardrail providers. Full
+details: `docs/GUARDRAILS_AND_GOVERNANCE.md`.
+
+- `GET /api/guardrails/catalog` - option catalog, engines per check, provider form schemas
+- `GET|PUT /api/guardrails/policy` - read / save the policy (`{policy, version}`; stale version → 409)
+- `POST /api/guardrails/policy/reset`, `POST /api/guardrails/policy/import`, `GET /api/guardrails/policy/export`
+- `GET /api/guardrails/providers`, `PUT|DELETE /api/guardrails/providers/<type>`, `POST /api/guardrails/providers/<type>/test`
+- `POST /api/guardrails/test` - test console (nothing logged)
+- `GET /api/guardrails/events` - violations log
+
+`POST /api/v1/chat` responses include a `guardrails` object (`mode`, `status`
+verified / unverified / blocked / not_checked, `notes`, `sources`, `checks`).
+
 ## Error Codes
 
 | Code | Description |

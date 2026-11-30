@@ -1,3 +1,4 @@
+from app.services.guardrails.context import guarded_invoke
 from flask import current_app
 import os
 import re
@@ -168,6 +169,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         generation_text = ""
         is_local_ollama = False
         had_error = False
+        # Raw API payload the answer was written from - handed to the guardrails'
+        # fact check (see guardrails/output_guard.py).
+        api_grounding = None
 
         # --- ROUTE A: OPENAI ---
         if model_name in ["gpt-4o-mini", "gpt-4o"]:
@@ -228,7 +232,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             else:
                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
-            ai_response = dynamic_llm.bind_tools(llm_tools_list).invoke(messages)
+            ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
             has_tools = bool(ai_response.tool_calls)
             tool_payload = ai_response.tool_calls if has_tools else None
             generation_text = ai_response.content
@@ -353,6 +357,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                           f"body_preview={api_res.text[:300]!r}")
 
                     raw_data = api_res.json()
+                    api_grounding = str(raw_data)[:20000]
                     push_tool_event("complete", "Calling the Live System", f"{tool.integration_name} responded successfully.")
 
                     # Mirrors the "View technical query" detail the SQL track
@@ -455,6 +460,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
             "error": had_error,
             "tool_call": tool_call_detail,
+            "grounding_context": api_grounding,
         }
 
     except Exception as e:
@@ -737,7 +743,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 #         # --- ROUTE A: OPENAI ---
 #         if model_name in ["gpt-4o-mini", "gpt-4o"]:
 #             dynamic_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
-#             ai_response = dynamic_llm.bind_tools(llm_tools_list).invoke(messages)
+#             ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
             
 #             has_tools = bool(ai_response.tool_calls)
 #             tool_payload = ai_response.tool_calls if has_tools else None
@@ -776,7 +782,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 #             else:
 #                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
-#             ai_response = dynamic_llm.bind_tools(llm_tools_list).invoke(messages)
+#             ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
 #             has_tools = bool(ai_response.tool_calls)
 #             tool_payload = ai_response.tool_calls if has_tools else None
 #             generation_text = ai_response.content

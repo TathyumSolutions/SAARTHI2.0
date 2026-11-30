@@ -29,6 +29,7 @@ from app.models.user import User, STATUS_ACTIVE as USER_ACTIVE
 from app.services.alert_rules import evaluate_rule
 from app.services.email_service import send_email, smtp_configured
 from app.services.job_notifications import build_email
+from app.services.guardrails.delivery import mask_rows_for_job
 from app.services.job_schedule import next_run_after
 
 # Answers whose saved query can be replayed with no AI call - the same
@@ -107,6 +108,9 @@ def _owner_problem(owner) -> Optional[str]:
 
 
 def _send(job, recipients, rows, evaluation, run_time, is_test=False):
+    # Guardrails: PII in emailed rows is masked per the company's policy
+    # (after the rule was evaluated on the real values).
+    rows, evaluation = mask_rows_for_job(job, rows, evaluation)
     email = build_email(job, rows, evaluation, run_time, is_test=is_test)
     attachments = [email["attachment"]] if email["attachment"] else []
     ok, error = send_email(recipients, email["subject"], email["text"], email["html"], attachments)
@@ -204,7 +208,8 @@ def preview_job(job) -> Dict[str, Any]:
         return {"error": replay["error"]}
     rows = replay["rows"]
     evaluation = evaluate_rule(job.rule or {}, rows, job.last_value) if job.job_type == JOB_TYPE_ALERT else None
-    email = build_email(job, rows, evaluation, now)
+    masked_rows, masked_evaluation = mask_rows_for_job(job, rows, evaluation)
+    email = build_email(job, masked_rows, masked_evaluation, now)
     would_send = True
     if evaluation is not None:
         would_send = evaluation["fired"]

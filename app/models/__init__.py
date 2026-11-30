@@ -2,10 +2,11 @@
 Database Models
 
 3 logical databases (see config/config.py SQLALCHEMY_BINDS):
-  - core:      Company, User, ResourceMapping, AuditLog
+  - core:      Company, User, ResourceMapping, AuditLog, GuardrailPolicy,
+    GuardrailProvider
   - resources: DatabaseConnection, ApiConnector, FileResource
   - workspace: ChatSession, ModelConfiguration, ResponseFeedback, QueryLog,
-    LLMCallLog, ScheduledJob, ScheduledJobRun
+    LLMCallLog, ScheduledJob, ScheduledJobRun, GuardrailEvent
 
 The router config (which datasources/tables/tools a user's smart router
 considers) used to be a persisted RouterConfig row per user here. It's
@@ -30,6 +31,9 @@ from .feedback import ResponseFeedback
 from .query_log import QueryLog
 from .llm_call_log import LLMCallLog
 from .scheduled_job import ScheduledJob, ScheduledJobRun
+from .guardrail_policy import GuardrailPolicy
+from .guardrail_provider import GuardrailProvider
+from .guardrail_event import GuardrailEvent
 
 __all__ = [
     'Company',
@@ -46,4 +50,7 @@ __all__ = [
     'LLMCallLog',
     'ScheduledJob',
     'ScheduledJobRun',
+    'GuardrailPolicy',
+    'GuardrailProvider',
+    'GuardrailEvent',
 ]

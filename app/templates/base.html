@@ -520,6 +520,11 @@
                     <span>LLM Mapping</span>
                 </div>
 
+                <div class="section-item" id="guardrailsMenuItem" style="display: none;" onclick="window.location.href='/management/guardrails'">
+                    <div class="item-icon">🛡️</div>
+                    <span>Guardrails &amp; Governance</span>
+                </div>
+
                 <div class="section-item" id="companyMasterMenuItem" style="display: none;" onclick="window.location.href='/platform/companies'">
                     <div class="item-icon">🏢</div>
                     <span>Company Master</span>
@@ -605,6 +610,11 @@
                     const label = (user.name || user.email || '').trim();
                     if (avatar && label) avatar.textContent = label.charAt(0).toUpperCase();
                     if (nameEl) nameEl.textContent = user.name || user.email || '';
+
+                    const guardrailsItem = document.getElementById('guardrailsMenuItem');
+                    if (guardrailsItem && user.role === 'admin') {
+                        guardrailsItem.style.display = '';
+                    }
 
                     const companyMasterItem = document.getElementById('companyMasterMenuItem');
                     if (companyMasterItem && user.is_superadmin) {

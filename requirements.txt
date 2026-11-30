@@ -61,6 +61,12 @@ python-docx
 docx2txt
 PyMuPDF
 
+# --- Optional: cloud guardrail providers (Management > Guardrails & Governance) ---
+# Install only for the providers you enable:
+# boto3            # AWS Bedrock Guardrails
+# google-auth      # GCP Model Armor / Sensitive Data Protection
+# azure-identity   # Azure Entra ID authentication
+
 # --- Testing ---
 pytest
 flasgger>=0.9.5

@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify
 from app.services.router_service import RouterService
+from app.services.guardrails.pipeline import run_guarded
 from flask_jwt_extended import jwt_required
 from app import limiter
 from app.utils.auth_helpers import get_current_user
@@ -125,8 +126,11 @@ def chat():
         system_instructions = current_user.effective_query_instructions(system_instructions)
 
     try:
-        response = router_service.get_smart_response(
+        response = run_guarded(
+            router_service,
             query,
+            channel="api",
+            user=current_user,
             model_name=model,
             session_id=session_id,
             chat_history=chat_history,
@@ -142,6 +146,7 @@ def chat():
             "chart": response.get("chart", {}),
             "insights": response.get("insights", []),
             "steps": response.get("steps", []),
+            "guardrails": response.get("guardrails"),
         })
     except Exception as e:
         print(f"Error in /api/v1/chat: {e}")
