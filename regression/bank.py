@@ -7,6 +7,8 @@ from typing import Optional
 import yaml
 
 BANK_DIR = Path(__file__).resolve().parent / "question_bank"
+REWRITE_DIR = Path(__file__).resolve().parent / "rewrites"
+WORDINGS = ("original", "rewritten")
 _PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
 
 
@@ -68,11 +70,27 @@ _KNOWN_KEYS = {"id", "category", "sources", "question", "expected_logic", "refer
                "extra_parts", "compare", "expected_facts"}
 
 
-def load_bank(domain: str) -> Bank:
+def load_rewrites(domain: str) -> dict:
+    """id -> rewritten wording (rewrites/<domain>.yaml); {} when there is none."""
+    path = REWRITE_DIR / f"{domain}.yaml"
+    if not path.exists():
+        return {}
+    return {str(k): " ".join(str(v).split()) for k, v in (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).items()}
+
+
+def load_bank(domain: str, wording: str = "original") -> Bank:
+    """wording "rewritten" asks each question in its rewrites/<domain>.yaml
+    wording (same meaning, every value spelled out); questions without a
+    rewrite keep the original text. The original stays in notes["original_question"]."""
+    if wording not in WORDINGS:
+        raise ValueError(f"wording must be one of {WORDINGS}")
     raw = yaml.safe_load((BANK_DIR / f"{domain}.yaml").read_text(encoding="utf-8"))
     values = {**(raw.get("params") or {}), **(raw.get("snippets") or {})}
+    rewrites = load_rewrites(domain) if wording == "rewritten" else {}
     questions = []
     for q in raw.get("questions") or []:
+        if q["id"] in rewrites:
+            q = {**q, "original_question": q["question"], "question": rewrites[q["id"]]}
         questions.append(Question(
             id=q["id"],
             domain=raw["domain"],

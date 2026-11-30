@@ -90,7 +90,9 @@ def _resolve_model_runtime_settings(model_name: str):
     }
 
 
-def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='', ollama_config=None,display_query=None,system_instructions=''):
+def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='',
+                                 ollama_config=None, display_query=None, system_instructions='',
+                                 feedback_context='', hint_tool_name=''):
     """
     Dynamically routes queries to models, strictly enforcing tool execution,
     performs the actual API execution, and returns a fully parsed response context.
@@ -149,6 +151,10 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     )
     if system_instructions.strip():
         system_prompt += f"\n\nUSER CUSTOM FORMATTING INSTRUCTIONS:\n{system_instructions}"
+    # Liked / rejected past answers to similar questions (router_service
+    # _build_feedback_context), the same guidance the other tracks receive.
+    if feedback_context and feedback_context.strip():
+        system_prompt += f"\n\n{feedback_context.strip()}"
 
     try:
         runtime_settings = _resolve_model_runtime_settings(model_name)

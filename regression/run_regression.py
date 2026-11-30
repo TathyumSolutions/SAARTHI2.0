@@ -129,6 +129,29 @@ def cmd_pipeline(bank, questions, model, api_key, use_judge=True) -> list:
     return out
 
 
+def cmd_app(bank, questions, model, api_key) -> list:
+    """Every question through the whole chat router, with the domain's
+    database, Excel cards and policy documents loaded (app_runner.py)."""
+    from regression.app_runner import AppSession
+    from regression.evaluator import grade_full
+
+    target = demo_db_target(bank.database)
+    out = []
+    with AppSession(bank.domain, target, model=model, api_key=api_key) as session:
+        for q in questions:
+            expected = load_snapshot(bank.domain, q.id)
+            if expected is None and q.has_reference:
+                expected = run_reference(q, target)
+            outcome = session.ask(q.id, q.question)
+            verdict = grade_full(q, expected, outcome)
+            print(f"  {q.id:8} {verdict.status:7} {outcome.duration_s:6.1f}s  [{outcome.route}] {verdict.detail[:100]}",
+                  flush=True)
+            out.append({"id": q.id, "category": q.category, "sources": q.sources, "question": q.question,
+                        "status": verdict.status, "status_reason": "results and required facts (no judge)",
+                        "verdict": verdict.to_json(), "outcome": outcome.to_json()})
+    return out
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--domain", default="all", help=f"one of {available_domains()} or 'all'")
@@ -137,26 +160,30 @@ def main(argv=None) -> int:
     parser.add_argument("--check-params", action="store_true", help="check placeholder values exist in the data")
     parser.add_argument("--stages", action="store_true", help="run the stage checks that need no LLM")
     parser.add_argument("--pipeline", action="store_true", help="ask the real pipeline and grade its answers")
+    parser.add_argument("--app", action="store_true",
+                        help="ask the whole chat router with the database, Excel cards and documents loaded")
     parser.add_argument("--db-only", action="store_true", help="with --pipeline: only questions whose sources are just DB")
+    parser.add_argument("--wording", default="original", choices=["original", "rewritten"],
+                        help="ask the bank's original wording or regression/rewrites/<domain>.yaml")
     parser.add_argument("--model", default=None, help="overrides REGRESSION_MODEL")
     parser.add_argument("--judge-model", default=None, help="overrides REGRESSION_JUDGE_MODEL")
     parser.add_argument("--no-judge", action="store_true", help="grade on executed results only, without the LLM judge")
     args = parser.parse_args(argv)
 
-    if not any((args.snapshot, args.check_params, args.stages, args.pipeline)):
-        parser.error("choose at least one of --snapshot, --check-params, --stages, --pipeline")
+    if not any((args.snapshot, args.check_params, args.stages, args.pipeline, args.app)):
+        parser.error("choose at least one of --snapshot, --check-params, --stages, --pipeline, --app")
 
     domains = available_domains() if args.domain == "all" else [args.domain]
     model = args.model or pipeline_model()
     if args.judge_model:
         os.environ["REGRESSION_JUDGE_MODEL"] = args.judge_model
     run = {"started": datetime.datetime.now().isoformat(timespec="seconds"),
-           "model": model if args.pipeline else None,
+           "model": model if (args.pipeline or args.app) else None, "wording": args.wording,
            "judge_model": (judge_model() if not args.no_judge else None) if args.pipeline else None,
            "domains": {}}
     exit_code = 0
     for domain in domains:
-        bank = load_bank(domain)
+        bank = load_bank(domain, args.wording)
         questions = _select(bank, args.ids)
         print(f"\n== {domain} ({bank.database}, {len(questions)} questions)")
         parts = {}
@@ -173,6 +200,12 @@ def main(argv=None) -> int:
             counts = Counter(r["status"] for r in parts["pipeline"])
             print("  summary:", dict(counts))
             exit_code |= 1 if counts.get("FAIL") or counts.get("ERROR") or counts.get("REVIEW") else 0
+        if args.app:
+            asked = [q for q in questions if q.is_db_only] if args.db_only else questions
+            parts["pipeline"] = cmd_app(bank, asked, model, pipeline_api_key())
+            counts = Counter(r["status"] for r in parts["pipeline"])
+            print("  summary:", dict(counts))
+            exit_code |= 1 if counts.get("FAIL") or counts.get("ERROR") else 0
         if parts:
             run["domains"][domain] = parts
     if run["domains"]:
