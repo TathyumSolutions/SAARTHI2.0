@@ -33,8 +33,7 @@ TXT-M4: >-
   agent name, number of loans and total sanctioned amount.
 TXT-M5: >-
   For customers who have at least one loan with status 'Active', what are the average CIBIL score and
-  average monthly income by occupation? Count each customer once, even if they have several active
-  loans. Show occupation, average CIBIL score and average monthly income.
+  average monthly income by occupation? Count each customer once.
 TXT-C1: >-
   Group loans by disbursement month and product. For each group, what percentage of loans had an
   installment with more than 90 days past due, where that installment reached 91 days past due within
@@ -97,10 +96,10 @@ C3: >-
   current DPD is above 90, or the latest NPA snapshot classification on or before 2026-08-22 not
   matching that (Standard only when DPD is 90 or less)?
 T1: >-
-  Put each active agent into a commission volume slab from the agent commission slab spreadsheet
-  (below Rs 10 lakh, Rs 10 lakh to 50 lakh, Rs 50 lakh to 2 crore, above Rs 2 crore) by the total
-  disbursed amount of loans they sourced from 2026-04-01 to 2026-06-30, and count active agents in
-  each slab. Count agents with no disbursements in that period separately.
+  Using the volume slabs in the agent commission slab spreadsheet (below Rs 10 lakh, Rs 10 lakh to 50
+  lakh, Rs 50 lakh to 2 crore, above Rs 2 crore), how many active agents fall into each slab based on
+  the amount of their sourced loans disbursed from 2026-04-01 to 2026-06-30? Show agents with no
+  disbursements separately.
 T2: >-
   On the latest NPA snapshot on or before 2026-08-22, show the provisioning % used for each asset
   classification and DPD bucket, with the number of loans and how many have a provisioning amount

@@ -717,6 +717,71 @@
         margin-top: 8px;
     }
 
+    /* Data sources identified for the answer (cot_details.py) */
+    .cot-sources {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .cot-source {
+        border: 1px solid var(--cot-rail);
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: rgba(2, 6, 23, 0.35);
+    }
+
+    .cot-source-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .cot-source-type {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--cot-faint);
+    }
+
+    .cot-source-name {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #E2E8F0;
+        overflow-wrap: anywhere;
+    }
+
+    .cot-source-desc,
+    .cot-source-q {
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--cot-muted);
+        margin-top: 3px;
+        overflow-wrap: anywhere;
+    }
+
+    .cot-source-q {
+        font-style: italic;
+    }
+
+    .cot-source-facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 5px;
+    }
+
+    .cot-source-fact {
+        font-size: 11px;
+        color: var(--cot-faint);
+        border: 1px solid var(--cot-rail);
+        border-radius: 6px;
+        padding: 1px 7px;
+        overflow-wrap: anywhere;
+    }
+
     .cot-details summary {
         display: inline-flex;
         align-items: center;
@@ -1521,6 +1586,7 @@
         "Understanding What You Need": { label: "Understanding your request" },
         "Matching the Right Data Source": { label: "Finding the right resource" },
         "Identified Data Sources": { label: "Identified data sources" },
+        "Data Sources Used": { label: "Data sources used" },
         "Checking Self-Learning Feedback": { label: "Checking past feedback" },
         "Finding Relevant Documents": { label: "Searching your documents" },
         "Checking Data Source Status": { label: "Checking data availability" },
@@ -1595,6 +1661,35 @@
                     ${extraHtml}
                 </div>
             </div>`;
+    }
+
+    /**
+     * Cards for the data sources a step identified - type, name,
+     * description, key facts and the sub-question each one answers (sent
+     * by the backend as the event's "details", see cot_details.py).
+     */
+    function cotSourcesHtml(details) {
+        if (!Array.isArray(details) || !details.length) return "";
+        const cards = details.map(card => {
+            const facts = (card.facts || []).map(f => `<span class="cot-source-fact">${escapeAttr(f)}</span>`).join("");
+            return `<div class="cot-source">
+                <div class="cot-source-head">
+                    <span class="cot-source-type">${escapeAttr(card.type || "Data source")}</span>
+                    <span class="cot-source-name">${escapeAttr(card.name || "")}</span>
+                </div>
+                ${card.description ? `<div class="cot-source-desc">${escapeAttr(card.description)}</div>` : ""}
+                ${facts ? `<div class="cot-source-facts">${facts}</div>` : ""}
+                ${card.question ? `<div class="cot-source-q">Answers: “${escapeAttr(card.question)}”</div>` : ""}
+            </div>`;
+        }).join("");
+        return `<div class="cot-sources">${cards}</div>`;
+    }
+
+    function showStepSources(stepEl, details) {
+        const html = cotSourcesHtml(details);
+        if (!stepEl || !html) return;
+        stepEl.querySelector('.cot-sources')?.remove();
+        stepEl.querySelector('.cot-body')?.insertAdjacentHTML('beforeend', html);
     }
 
     function setStepState(stepEl, state) {
@@ -1744,7 +1839,8 @@
                     event: eventType,
                     title,
                     description,
-                    is_sql
+                    is_sql,
+                    details
                 } = data;
 
                 if (shouldSkipRawStep(title)) return;
@@ -1763,6 +1859,7 @@
                         true,
                         title
                     );
+                    showStepSources(document.getElementById(`live-step-${liveStepIndex}`), details);
                     liveStepIndex++;
                 }
                 else if (eventType === "complete") {
@@ -1790,6 +1887,7 @@
                     if (descEl && humanized.description) {
                         await updateStepDescriptionWithTyping(descEl, humanized.description);
                     }
+                    showStepSources(currentStep, details);
                 }
             }).catch((err) => {
                 console.error("Step render queue failure:", err);
