@@ -337,7 +337,11 @@
             select.className = 'form-select step-model-select';
             select.dataset.step = stepName;
 
-            addOption(select, USE_MAIN, 'Use main model');
+            // Name the main model, so a step that follows it shows what it
+            // runs on (e.g. under the Paid API preset, steps whose
+            // recommended model isn't configured follow GPT-4o).
+            const mainEntry = findEntry(document.getElementById('mainModelSelect').value);
+            addOption(select, USE_MAIN, mainEntry ? `Use main model (${mainEntry.label})` : 'Use main model');
             const recommended = findEntry(state.recommendations[stepName]);
             sameKindEntries().forEach(entry => {
                 const star = recommended && entry.value === recommended.value ? ' ⭐ (Recommended)' : '';
