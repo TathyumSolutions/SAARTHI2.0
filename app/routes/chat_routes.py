@@ -18,6 +18,7 @@ from app.models.user import User
 from app.models.chat import ChatSession
 from app.services.router_service import RouterService
 from app.services.guardrails.pipeline import run_guarded
+from app.services.visual_bundle import attach_visual_bundle
 from app.routes.model_config_routes import _resolve_company_context
 from app.utils.auth_helpers import get_current_user
 from app.services.audit_service import log_event
@@ -563,6 +564,10 @@ def send_message():
             user_id=user_id,
             run_type=run_type,
         )
+
+        # The interactive visual pane (tabs, slicers, measure toggle) is
+        # described from the final, already-masked table - for every track.
+        attach_visual_bundle(ai_response, user_query, system_instructions)
 
         # Keep the full result set so the chat can show a readable slice
         # (top 5 bars / first rows) and still offer every record as Excel.

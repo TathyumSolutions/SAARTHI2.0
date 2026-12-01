@@ -640,7 +640,10 @@ def run_data_bridge_agent(user_query: str, max_retries: int = 2,session_id: int 
                 node_title = "Data Visualizer Agent"
                 chart_cfg = final_state.get("chart_configs") or {}
                 recommended = chart_cfg.get("recommended")
-                if chart_cfg.get("chart_worthy") and recommended:
+                bundle_views = [v.get("tab") for v in (chart_cfg.get("bundle") or {}).get("views", [])]
+                if bundle_views:
+                    desc = f"Built {len(bundle_views)} views to explore the results: {', '.join(bundle_views)}."
+                elif chart_cfg.get("chart_worthy") and recommended:
                     desc = f"Chose a {str(recommended).strip().lower()} chart to present the results."
                 else:
                     desc = "Presented the results as a table."

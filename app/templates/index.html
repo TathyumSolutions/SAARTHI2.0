@@ -2004,7 +2004,27 @@
                     const isNaValue = (value) => typeof value === 'string' && /^n\/a\b/i.test(value.trim());
                     const visibleRows = (ui.table || []).filter(row => !Object.values(row).every(isNaValue));
 
-                    if (ui.chart && ui.chart.recommended && ui.chart[ui.chart.recommended]) {
+                    const visualBundle = ui.chart && ui.chart.bundle;
+                    if (visualBundle && Array.isArray(ui.table) && ui.table.length >= 2 && window.SaarthiVisuals) {
+                        // Interactive visual pane: named tabs of charts over the
+                        // same rows, slicers, measure toggle and Explore panel
+                        // (app/static/js/visuals/pane.js).
+                        const paneId = 'sv-pane-' + Date.now();
+                        extraOutput += `<div id="${paneId}" class="sv-pane"></div>`;
+                        if (ui.export) {
+                            extraOutput += buildExportFollowUp(ui.export, '');
+                        }
+                        const paneQuestion = lastUserQuestion;
+                        pendingChartInit = () => {
+                            window.SaarthiVisuals.mount(document.getElementById(paneId), {
+                                bundle: visualBundle,
+                                rows: ui.table,
+                                exportId: ui.export ? ui.export.id : null,
+                                question: paneQuestion,
+                            });
+                        };
+                    }
+                    else if (ui.chart && ui.chart.recommended && ui.chart[ui.chart.recommended]) {
                         const chartId = 'chart-' + Date.now();
                         const chartCfg = ui.chart[ui.chart.recommended];
                         const chartHeight = Number(chartCfg.height) || 280;

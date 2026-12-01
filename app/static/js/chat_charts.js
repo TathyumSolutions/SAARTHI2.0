@@ -82,11 +82,17 @@
                     return;
                 }
                 requestAnimationFrame(() => draw(canvasEl, cfg));
+            } else if (canvasEl.closest('.sv-pane')) {
+                // Drawn by the visual pane - redrawn by SaarthiVisuals below.
             } else if (canvasEl.id && canvasEl.id.startsWith(LEGACY_ID_PREFIX)) {
                 // Saved before configs were persisted - nothing to redraw from.
                 showUnavailable(canvasEl);
             }
         });
+        // Interactive visual panes (tabs, slicers) saved with the chat.
+        if (window.SaarthiVisuals && typeof window.SaarthiVisuals.rehydrate === 'function') {
+            window.SaarthiVisuals.rehydrate(root === document ? document : root);
+        }
     }
 
     window.SaarthiCharts = { mount, rehydrate };

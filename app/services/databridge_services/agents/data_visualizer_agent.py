@@ -45,6 +45,7 @@ DataVisualizerAgent - Self-contained chart configuration generator
 """
 from typing import Dict, Any, List, Optional
 from app.services.databridge_services.result_summary import SINGLE_FIGURE_CHART_NOTE
+from app.services.visual_bundle import build_visual_bundle, describe_bundle
 import requests
 import json
 import re
@@ -105,11 +106,27 @@ class DataVisualizerAgent:
             data, columns, user_query, target_model=chosen_model, top_n=top_n,
             preferred_measure=state.get("preferred_measure"),
         )
+        # The interactive pane's spec: several named views over the same
+        # rows (trend, breakdown, ranking, ...) plus slicers, instead of the
+        # single chart above - see app/services/visual_bundle/.
+        bundle = None
+        try:
+            bundle = build_visual_bundle(
+                data, columns, question=user_query, top_n=top_n,
+                preferred_measure=state.get("preferred_measure"),
+            )
+        except Exception as exc:
+            print(f"⚠️ [DataVisualizerAgent] Visual bundle failed: {exc}")
+        if bundle:
+            chart_configs["bundle"] = bundle
+
         state["chart_configs"] = chart_configs
         state["current_step"] = "data_visualizer"
 
         note = chart_configs.get("note") or ""
-        if chart_configs.get("chart_worthy"):
+        if bundle:
+            state["steps"].append(f"Data Visualization: SUCCESS. {describe_bundle(bundle)}")
+        elif chart_configs.get("chart_worthy"):
             recommended = chart_configs.get("recommended")
             state["steps"].append(
                 f"Data Visualization: SUCCESS. Recommended a {recommended} chart. {note}".strip()

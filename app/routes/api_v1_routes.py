@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from app.services.router_service import RouterService
 from app.services.guardrails.pipeline import run_guarded
+from app.services.visual_bundle import attach_visual_bundle
 from flask_jwt_extended import jwt_required
 from app import limiter
 from app.utils.auth_helpers import get_current_user
@@ -151,6 +152,10 @@ def chat():
             company_code=current_user.company_code if current_user else None,
             user_id=user_id,
         )
+
+        # chart.bundle describes an interactive view of `table` - see
+        # API_DOCUMENTATION.md ("Visual bundle").
+        attach_visual_bundle(response, query, system_instructions)
 
         return jsonify({
             "answer": response.get("answer"),
