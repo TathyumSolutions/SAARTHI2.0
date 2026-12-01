@@ -10,6 +10,7 @@ from typing import Dict, Any, List
 #import ollama
 import requests
 import os
+from app.utils.instruction_settings import relative_date_rule
 from langchain_openai import ChatOpenAI
 from app.services.llm_call_logger import tracked_invoke
 from app.services.databridge_services.ollama_client import (
@@ -510,6 +511,10 @@ this specific question.
                 if system_instructions and system_instructions.strip() else ""
             )
 
+            # Relative periods ("last 6 months") count back from the newest
+            # date in the data, not today - see relative_date_rule().
+            date_rule = relative_date_rule(system_instructions)
+
             #prompt = f"""
 #You are QuerySense — an expert SQL planner.
 
@@ -568,6 +573,8 @@ or listed with a word that matches the listed values of a column (e.g.
 'Major Breakdown'), add a filter on that column - use ILIKE '%<word>%' when
 the word matches several values, or = '<value>' for one exact value. Never
 ignore such a word, and never invent a column for it.
+5. {date_rule}
+Put this as an expression in "filters".
 
 Return a concise JSON with:
 - tables: list of table names

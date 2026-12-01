@@ -43,6 +43,7 @@
 """
 DataVisualizerAgent - Self-contained chart configuration generator
 """
+from decimal import Decimal
 from typing import Dict, Any, List, Optional
 from app.services.databridge_services.result_summary import SINGLE_FIGURE_CHART_NOTE
 import requests
@@ -63,11 +64,30 @@ DATE_NAME_PATTERN = re.compile(
     r"(date|_dt$|timestamp|_at$|\bperiod\b|\bmonth\b|\byear\b|\bweek\b)",
     re.IGNORECASE,
 )
+# A NUMBER whose name says it is a calendar period (month = 7, year = 2025,
+# order_month, week_no) is a time axis, not a measure. EXTRACT(MONTH ...)
+# returns a number, and without this "month" was picked as the measure and
+# summed per region ("Month by Region" bars of ~300).
+PERIOD_NAME_PATTERN = re.compile(
+    r"(^|_)(year|month|quarter|qtr|week|day|period)(_?(num|no|number|of_year))?$|^(yr|mth|yyyymm)$",
+    re.IGNORECASE,
+)
+# Measures that are averages, not totals: a rate or a percentage must never
+# be summed across rows (six months of 2% is not 12%).
+NON_ADDITIVE_NAME_HINTS = (
+    "rate", "ratio", "pct", "percent", "share", "margin", "avg", "average",
+    "mean", "yield", "efficiency", "utilization", "utilisation",
+)
 MEASURE_NAME_HINTS = (
     "amount", "revenue", "value", "price", "qty", "quantity", "total",
     "sum", "cost", "net_value", "billed", "sales", "stock", "weight",
     "balance", "count",
-)
+) + NON_ADDITIVE_NAME_HINTS
+
+
+def is_non_additive(col: str) -> bool:
+    cl = str(col or "").lower()
+    return any(h in cl for h in NON_ADDITIVE_NAME_HINTS)
 
 
 class DataVisualizerAgent:
@@ -147,9 +167,14 @@ class DataVisualizerAgent:
             non_null = [row.get(c) for row in data if row.get(c) is not None]
             distinct = len({str(v) for v in non_null})
             is_numeric = bool(non_null) and all(
-                isinstance(v, (int, float)) and not isinstance(v, bool) for v in non_null
+                isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) for v in non_null
             )
-            is_date = (not is_numeric) and (
+            # A numeric calendar period (month = 7) is a time axis - never a
+            # measure to sum, and never a grouping dimension.
+            is_period = is_numeric and bool(PERIOD_NAME_PATTERN.search(c))
+            if is_period:
+                is_numeric = False
+            is_date = is_period or (
                 bool(DATE_NAME_PATTERN.search(c)) or (bool(non_null) and all(self._looks_like_date_value(v) for v in non_null))
             )
             # A column reads as an identifier either by name (sales_document,
@@ -159,7 +184,10 @@ class DataVisualizerAgent:
             looks_like_id = bool(ID_NAME_PATTERN.search(c)) or (n > 1 and distinct >= max(2, int(n * 0.9)))
             info[c] = {
                 "numeric": is_numeric,
-                "fractional": is_numeric and any(isinstance(v, float) and not v.is_integer() for v in non_null),
+                "fractional": is_numeric and any(
+                    isinstance(v, (float, Decimal)) and v != int(v) for v in non_null
+                ),
+                "period": is_period,
                 "date": is_date,
                 "distinct": distinct,
                 "looks_like_id": looks_like_id,
@@ -189,8 +217,21 @@ class DataVisualizerAgent:
         return sorted(candidates, key=score)[0]
 
     def _pick_date_column(self, columns_info: Dict[str, Dict[str, Any]]) -> Optional[str]:
+        # A real date/month column beats a bare "year" next to it.
         dates = [c for c, i in columns_info.items() if i["date"]]
+        dates.sort(key=lambda c: bool(re.search(r"(^|_)(year|yr)$", c, re.I)))
         return dates[0] if dates else None
+
+    @staticmethod
+    def _year_column(columns_info: Dict[str, Dict[str, Any]], date_col: str) -> Optional[str]:
+        """The numeric year column to pair with a numeric month/quarter/week,
+        so 2025-12 and 2026-01 are told apart and ordered correctly."""
+        if not columns_info.get(date_col, {}).get("period"):
+            return None
+        for c, i in columns_info.items():
+            if c != date_col and i.get("period") and re.search(r"(^|_)(year|yr)$", c, re.I):
+                return c
+        return None
 
     def _pick_dimension_columns(self, columns_info: Dict[str, Dict[str, Any]], exclude: str) -> List[str]:
         # A numeric column that looks like an id (branch_id, customer_id, ...)
@@ -209,6 +250,25 @@ class DataVisualizerAgent:
     # -----------------------------
     # Aggregation helpers
     # -----------------------------
+    @staticmethod
+    def _period_label(row: Dict[str, Any], date_col: str, year_col: Optional[str]) -> str:
+        value = row.get(date_col)
+        if isinstance(value, (int, float, Decimal)) and value == int(value):
+            value = int(value)
+        if year_col and row.get(year_col) is not None:
+            year = row.get(year_col)
+            year = int(year) if isinstance(year, (int, float, Decimal)) else year
+            return f"{year}-{value:02d}" if isinstance(value, int) else f"{year}-{value}"
+        return str(value)
+
+    @staticmethod
+    def _period_sort_key(label: str):
+        # Numeric periods sort as numbers ("9" before "10"), others as text.
+        parts = re.findall(r"\d+", label)
+        if parts and re.fullmatch(r"[\d\-./ ]+", label):
+            return (0, [int(p) for p in parts], label)
+        return (1, [], label)
+
     def _numeric(self, raw_val: Any) -> float:
         try:
             return float(raw_val) if raw_val is not None else 0.0
@@ -223,20 +283,29 @@ class DataVisualizerAgent:
         reads as the biggest category - the full list goes to the Excel
         download instead."""
         groups: Dict[str, float] = {}
+        counts: Dict[str, int] = {}
         for row in data:
             raw_key = row.get(dim_col)
             key = str(raw_key) if raw_key is not None else "Unknown"
             groups[key] = groups.get(key, 0.0) + (1.0 if agg == "count" else self._numeric(row.get(measure_col)))
+            counts[key] = counts.get(key, 0) + 1
+        if agg == "avg":
+            groups = {k: round(v / counts[k], 4) for k, v in groups.items()}
 
         items = sorted(groups.items(), key=lambda kv: (-kv[1], kv[0]))
         return [k for k, _ in items[:top_n]], [v for _, v in items[:top_n]], len(items)
 
-    def _aggregate_by_date(self, data: List[Dict[str, Any]], date_col: str, measure_col: str):
+    def _aggregate_by_date(self, data: List[Dict[str, Any]], date_col: str, measure_col: str,
+                           agg: str = "sum", year_col: Optional[str] = None):
         groups: Dict[str, float] = {}
+        counts: Dict[str, int] = {}
         for row in data:
-            key = str(row.get(date_col))
+            key = self._period_label(row, date_col, year_col)
             groups[key] = groups.get(key, 0.0) + self._numeric(row.get(measure_col))
-        labels = sorted(groups.keys())
+            counts[key] = counts.get(key, 0) + 1
+        if agg == "avg":
+            groups = {k: round(v / counts[k], 4) for k, v in groups.items()}
+        labels = sorted(groups.keys(), key=self._period_sort_key)
         return labels, [groups[l] for l in labels]
 
     # -----------------------------
@@ -343,28 +412,32 @@ class DataVisualizerAgent:
 
         configs: Dict[str, Any] = {}
         measure_label = self._pretty(measure_col)
+        # Rates/percentages/averages are averaged across rows, never summed.
+        agg = "avg" if is_non_additive(measure_col) else "sum"
+        agg_word = "Averaged" if agg == "avg" else "Aggregated"
         truncated = False
         total_categories = None
 
         if date_col:
-            labels, values = self._aggregate_by_date(data, date_col, measure_col)
+            year_col = self._year_column(columns_info, date_col)
+            labels, values = self._aggregate_by_date(data, date_col, measure_col, agg=agg, year_col=year_col)
             title = f"{measure_label} by {self._pretty(date_col)}"
             configs["line"] = self._generate_line_chart(labels, values, date_col, measure_col, title=title)
             configs["bar"] = self._generate_bar_chart(labels, values, date_col, measure_col, title=title)
             configs["pie"] = {}
             recommended = "line"
-            note = f"Aggregated {measure_col} over {date_col} across {len(labels)} time bucket(s)."
+            note = f"{agg_word} {measure_col} over {date_col} across {len(labels)} time bucket(s)."
 
         elif usable_dims:
             dim_col = usable_dims[0]
-            labels, values, total_categories = self._aggregate_topn(data, dim_col, measure_col, top_n=top_n)
+            labels, values, total_categories = self._aggregate_topn(data, dim_col, measure_col, top_n=top_n, agg=agg)
             truncated = total_categories > len(labels)
             dim_label = self._pretty(dim_col)
             title = (f"Top {len(labels)} {dim_label} by {measure_label}" if truncated
                      else f"{measure_label} by {dim_label}")
             configs["bar"] = self._generate_bar_chart(labels, values, dim_col, measure_col, title=title)
             configs["line"] = {}
-            configs["pie"] = {} if truncated or len(labels) > self.PIE_MAX_SLICES else self._generate_pie_chart(labels, values, dim_col, measure_col, title=title)
+            configs["pie"] = {} if truncated or agg == "avg" or len(labels) > self.PIE_MAX_SLICES else self._generate_pie_chart(labels, values, dim_col, measure_col, title=title)
             recommended = "bar"
             if truncated:
                 note = (
@@ -372,7 +445,7 @@ class DataVisualizerAgent:
                     f"{measure_label} to keep the chart readable."
                 )
             else:
-                note = f"Grouped {row_count} row(s) by {dim_col} and aggregated {measure_col} across {total_categories} categories, sorted descending."
+                note = f"Grouped {row_count} row(s) by {dim_col} and {agg_word.lower()} {measure_col} across {total_categories} categories, sorted descending."
         else:
             # Only a measure column, no usable grouping dimension - plot it
             # across rows rather than forcing a bar-per-row chart.
