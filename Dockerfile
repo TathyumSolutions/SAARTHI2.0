@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y \
     python3-pkg-resources \
     libmagic-dev \
     pandoc \
+    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 # Upgrade pip, setuptools, and wheel before installing requirements

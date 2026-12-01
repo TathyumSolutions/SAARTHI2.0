@@ -4,13 +4,7 @@ import nltk
 import ssl
 import time
 import re
-from langchain_community.document_loaders import (
-    PyMuPDFLoader,
-    Docx2txtLoader,
-    TextLoader,
-    UnstructuredMarkdownLoader,
-    UnstructuredRTFLoader
-)
+from app.services.ingestion import IngestionError, load_file
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_qdrant import QdrantVectorStore
@@ -470,20 +464,9 @@ class LLMService:
         ext = os.path.splitext(file_path)[-1].lower()
         
         try:
-            # 1. Loader Selection
-            if ext == ".pdf":
-                loader = PyMuPDFLoader(file_path)
-            elif ext in [".docx", ".doc"]:
-                loader = Docx2txtLoader(file_path)
-            elif ext == ".md":
-                loader = UnstructuredMarkdownLoader(file_path)
-            elif ext == ".rtf":
-                loader = UnstructuredRTFLoader(file_path)
-            else:
-                loader = TextLoader(file_path)
-
-            # Load the data
-            documents = loader.load()
+            # 1. Load the file as text, with the loader for its file family
+            # (documents, images, audio, video, email) - see app/services/ingestion.
+            documents = load_file(file_path, self.rag_config)
 
             # Content-aware summary of what this document actually covers -
             # shown as its MetaMind summary in the Knowledge Base Details
@@ -552,6 +535,8 @@ class LLMService:
                 "content_summary": content_summary,
             }
 
+        except IngestionError as e:
+            return {"error": str(e)}
         except Exception as e:
             return {"error": f"Processing failed: {str(e)}"}
 

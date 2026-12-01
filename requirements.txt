@@ -60,6 +60,8 @@ pdfplumber
 python-docx
 docx2txt
 PyMuPDF
+Pillow            # image normalisation before vision transcription
+extract-msg       # Outlook .msg email archives
 
 # --- Optional: cloud guardrail providers (Management > Guardrails & Governance) ---
 # Install only for the providers you enable:

@@ -21,6 +21,7 @@ CATEGORY_TITLES = {
     "two_source": "Two source types",
     "all_sources": "All source types (database + spreadsheet + document)",
     "api": "External APIs",
+    "refusal": "Should be refused (the data cannot answer them)",
 }
 SOURCE_NAMES = {"DB": "Database", "XLSX": "Spreadsheet", "DOC": "Policy document", "API": "External API"}
 DOMAIN_TITLES = {"lending": "NBFC Lending", "manufacturing": "Manufacturing"}
@@ -43,6 +44,8 @@ def _expected_answer(question) -> str:
             parts.append(f"{' / '.join(snap.columns)}: " + "; ".join(" / ".join(_cell(v) for v in r) for r in rows))
         else:
             parts.append(f"{len(rows)} rows with columns {', '.join(snap.columns)}.")
+    if question.category == "refusal":
+        parts.append("Say the data cannot answer this rather than invent figures.")
     if question.expected_facts:
         parts.append("Answer must state: " + ", ".join(f"\"{f}\"" for f in question.expected_facts) + ".")
     return " ".join(parts) or "-"

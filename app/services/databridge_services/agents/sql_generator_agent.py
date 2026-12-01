@@ -75,6 +75,7 @@ from app.services.llm_call_logger import tracked_invoke, record_llm_call
 from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.ollama_client import OLLAMA_REQUEST_TIMEOUT, ollama_options
 from app.services.databridge_services.llm_output_guards import extract_sql
+from app.utils.instruction_settings import relative_date_rule
 
 
 class SQLGeneratorAgent:
@@ -163,6 +164,10 @@ class SQLGeneratorAgent:
 
 
         try:
+            # Relative periods ("last 6 months") count back from the newest
+            # date in the data, not today - see relative_date_rule().
+            date_rule = relative_date_rule(system_instructions)
+
             self_learning_block = ""
             if feedback_context:
                 self_learning_block = f"""
@@ -218,6 +223,14 @@ AGGREGATION RULES:
 - An aggregation with "function": "count_distinct" means COUNT(DISTINCT <column>) - never a plain COUNT(<column>).
 - Apply every expression in the Query Sense Output "filters" list in the WHERE (or HAVING, for aggregates) clause.
 - Use ORDER BY + LIMIT for top N queries, NOT RANK().
+- RATES, RATIOS AND PERCENTAGES: dividing two INTEGER columns or SUMs in
+  PostgreSQL truncates to 0 (e.g. SUM(rejected)/SUM(produced) = 0). Always cast
+  the numerator to NUMERIC, guard the denominator, aggregate before dividing and
+  round, e.g. ROUND(100.0 * SUM(t.qty_rejected)::numeric / NULLIF(SUM(t.qty_produced), 0), 2) AS rejection_rate_pct
+  Never average per-row ratios (AVG(a/b)) when the totals can be divided.
+- MONTHLY / PERIOD BREAKDOWNS: group by DATE_TRUNC('month', <date column>)::date
+  AS month (a real date such as 2026-05-01), never EXTRACT(MONTH ...) alone - a
+  bare month number loses the year and sorts wrongly across a year boundary.
 - NEVER use RANK(), ROW_NUMBER() unless explicitly requested.
 
 POSTGRESQL RULES:
@@ -225,6 +238,10 @@ POSTGRESQL RULES:
 - Use :: for type casting if needed.
 - Use ILIKE for case insensitive search.
 - Use NOW() not GETDATE().
+
+DATE RULES:
+- {date_rule}
+- If a Query Sense filter already applies a relative period this way, keep it as is.
 
 OUTPUT FORMAT:
 SELECT ... FROM ... JOIN ... ON ... WHERE ... GROUP BY ... ORDER BY ... LIMIT ...;

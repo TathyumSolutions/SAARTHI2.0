@@ -18,6 +18,26 @@ ingestion:
     extract_from_docx: true
     describe_with_vision_model: false
     min_image_size_bytes: 5000
+    # Uploaded images (incl. handwritten notes/scans) are transcribed by this
+    # OpenAI vision model; gpt-4o reads handwriting far better than gpt-4o-mini.
+    vision_model: gpt-4o
+    max_image_dimension: 2048
+  # PDF pages with no text layer (scans, handwritten pages) are rendered and
+  # read by the vision model above.
+  scanned_pdf:
+    ocr_pages_without_text: true
+    min_text_chars_per_page: 20
+    max_pages: 50
+  audio:
+    transcription_model: gpt-4o-transcribe
+    segment_seconds: 600
+  videos:
+    transcribe_audio: true
+    frame_count: 4
+  emails:
+    max_messages: 500
+    process_attachments: true
+    max_attachment_bytes: 20000000
 chunking:
   strategy: fixed_size
   chunk_size: 800
@@ -80,6 +100,9 @@ llm_logging:
     gpt-4o-mini:
       input_per_1k: 0.00015
       output_per_1k: 0.0006
+    gpt-4o-transcribe:
+      input_per_1k: 0.006
+      output_per_1k: 0.01
     gpt-4o:
       input_per_1k: 0.0025
       output_per_1k: 0.01
