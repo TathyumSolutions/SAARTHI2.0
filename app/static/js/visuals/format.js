@@ -76,6 +76,9 @@
         if (!key) return '';
         const parts = String(key).split('-');
         switch (grain) {
+            case 'month_of_year': return MONTHS[+key - 1] || String(key);
+            case 'quarter_of_year': return String(key);
+            case 'week_of_year': return `Week ${+String(key).slice(1)}`;
             case 'month': return `${MONTHS[+parts[1] - 1]} ${parts[0]}`;
             case 'quarter': return `${parts[1]} ${parts[0]}`;
             case 'week': return `Week ${+parts[1].slice(1)}, ${parts[0]}`;
@@ -91,6 +94,9 @@
     }
 
     function stepPeriod(key, grain) {
+        if (grain === 'month_of_year') return pad(+key + 1);
+        if (grain === 'quarter_of_year') return `Q${+String(key).slice(1) + 1}`;
+        if (grain === 'week_of_year') return `W${pad(+String(key).slice(1) + 1)}`;
         const p = String(key).split('-');
         if (grain === 'year') return pad(+key + 1, 4);
         if (grain === 'quarter') {
@@ -119,6 +125,34 @@
         const cap = limit || 400;
         while (out[out.length - 1] < last && out.length < cap) out.push(stepPeriod(out[out.length - 1], grain));
         return out;
+    }
+
+    /**
+     * Period key from numeric calendar parts (bundle column `parts`), the
+     * same keys as period_parts.composite_key on the server:
+     * {year, month} -> "2026-06", {year, quarter} -> "2026-Q2",
+     * {year, week} -> "2026-W07", {yyyymm} -> "2026-06", {month} -> "06".
+     */
+    function compositeKey(row, parts) {
+        const int = (v) => {
+            const n = toNumber(v);
+            return n === null || !Number.isInteger(n) ? null : n;
+        };
+        if (parts.yyyymm) {
+            const v = int(row[parts.yyyymm]);
+            return v === null ? null : `${pad(Math.floor(v / 100), 4)}-${pad(v % 100)}`;
+        }
+        const year = parts.year ? int(row[parts.year]) : null;
+        if (parts.year && year === null) return null;
+        for (const kind of ['month', 'quarter', 'week']) {
+            if (!parts[kind]) continue;
+            const v = int(row[parts[kind]]);
+            if (v === null) return null;
+            if (kind === 'month') return year !== null ? `${pad(year, 4)}-${pad(v)}` : pad(v);
+            if (kind === 'quarter') return year !== null ? `${pad(year, 4)}-Q${v}` : `Q${v}`;
+            return year !== null ? `${pad(year, 4)}-W${pad(v)}` : `W${pad(v)}`;
+        }
+        return null;
     }
 
     const RE_NUMERIC_TEXT = /^\s*-?[\d,]*\.?\d+\s*$/;
@@ -187,6 +221,7 @@
             const n = toNumber(value);
             return n === null ? String(value) : formatValue(n, col, { units });
         }
+        if (col && col.role === 'time_part') return String(value);
         if (col && col.role === 'time') {
             const t = parseTime(value, col.grain === 'year');
             return t ? periodLabel(periodKey(t, col.grain === 'day' ? 'day' : col.grain), col.grain) : String(value);
@@ -201,7 +236,7 @@
     }
 
     SV.format = {
-        parseTime, periodKey, periodLabel, periodTick, stepPeriod, periodsBetween,
+        parseTime, periodKey, periodLabel, periodTick, stepPeriod, periodsBetween, compositeKey,
         toNumber, formatValue, formatCell, compact, getUnits, setUnits, esc,
     };
 })();

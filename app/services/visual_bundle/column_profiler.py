@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 from .time_utils import (
     parse_time, detect_grain, bucket_grain, is_quarter_text,
 )
+from .period_parts import detect_period_part
 
 ID_NAME = re.compile(
     r"(^id$|_id$|\bid\b|^id_|code$|_code$|number$|_no$|^no$|_num$|document|key$|_key$|uuid|guid|account$|_ref$|^ref_)",
@@ -58,7 +59,7 @@ LONG_TEXT_CHARS = 60
 class ColumnProfile:
     name: str
     label: str
-    role: str                       # time | measure | dimension | identifier | text
+    role: str                       # time | time_part | measure | dimension | identifier | text
     dtype: str                      # number | string | date | boolean
     distinct: int
     nulls: int
@@ -69,6 +70,9 @@ class ColumnProfile:
     integer: bool = False
     percent_scale: Optional[int] = None  # 1 when 0-1 fractions, 100 when 0-100
     has_negative: bool = False
+    part: Optional[str] = None          # numeric calendar part: year | month | quarter | week | yyyymm
+    parts: Optional[Dict[str, str]] = None  # virtual period column: {part: source column}
+    virtual: bool = False               # not a column of the rows (built from `parts`)
     mentioned_at: Optional[int] = None  # position the question names it (lower = earlier)
     extras: Dict[str, Any] = field(default_factory=dict)
 
@@ -150,9 +154,17 @@ def _profile_one(col: str, non_null: List[Any], distinct: int, nulls: int, n: in
         if parsed and len(parsed) == len(non_null) and (named_time or not all_numeric):
             grain = detect_grain(parsed, col, quarter_text=is_quarter_text(non_null))
             if named_year and all_numeric:
-                grain = "year"
+                return ColumnProfile(role="time", dtype="number", format="date", grain="year", bucket="year",
+                                     part="year", integer=True, **base)
             return ColumnProfile(role="time", dtype="date", format="date", grain=grain,
                                  bucket=bucket_grain(grain, parsed), **base)
+
+    # A number that names a calendar period (month = 7 from EXTRACT(MONTH ...),
+    # quarter = 2, yyyymm = 202606) is a time axis - never a measure to sum.
+    if all_numeric:
+        part = detect_period_part(col, numbers)
+        if part:
+            return ColumnProfile(role="time_part", dtype="number", format="date", part=part, integer=True, **base)
 
     # ---- numbers ----
     if all_numeric:

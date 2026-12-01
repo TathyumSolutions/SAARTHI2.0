@@ -35,7 +35,7 @@
     // ---------------- grid ----------------
     function renderGrid(body, ctx, ui) {
         const { records, bundle, cols, units, totalRows } = ctx;
-        const columns = (bundle.columns || []).filter((c) => c.name !== E().RECORDS);
+        const columns = (bundle.columns || []).filter((c) => c.name !== E().RECORDS && !c.virtual);
         const sort = ui.sort || { col: null, dir: 1 };
         let rows = records;
         if (sort.col) {

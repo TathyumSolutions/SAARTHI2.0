@@ -47,6 +47,7 @@ from decimal import Decimal
 from typing import Dict, Any, List, Optional
 from app.services.databridge_services.result_summary import SINGLE_FIGURE_CHART_NOTE
 from app.services.visual_bundle import build_visual_bundle, describe_bundle
+from app.utils.instruction_settings import relative_dates_use_today
 import requests
 import json
 import re
@@ -134,6 +135,7 @@ class DataVisualizerAgent:
             bundle = build_visual_bundle(
                 data, columns, question=user_query, top_n=top_n,
                 preferred_measure=state.get("preferred_measure"),
+                anchor_today=relative_dates_use_today(state.get("system_instructions", "") or ""),
             )
         except Exception as exc:
             print(f"⚠️ [DataVisualizerAgent] Visual bundle failed: {exc}")

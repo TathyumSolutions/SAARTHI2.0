@@ -142,6 +142,12 @@ def period_key(d: date, grain: str) -> str:
 
 def period_label(key: str, grain: str) -> str:
     try:
+        if grain == "month_of_year":
+            return MONTH_LABELS[int(key) - 1]
+        if grain == "quarter_of_year":
+            return key
+        if grain == "week_of_year":
+            return f"Week {int(key[1:])}"
         if grain == "month":
             y, m = key.split("-")
             return f"{MONTH_LABELS[int(m) - 1]} {y}"
@@ -161,6 +167,12 @@ def period_label(key: str, grain: str) -> str:
 
 def step_period(key: str, grain: str, steps: int = 1) -> str:
     """The key `steps` periods after `key` (negative goes back)."""
+    if grain == "month_of_year":
+        return f"{int(key) + steps:02d}"
+    if grain == "quarter_of_year":
+        return f"Q{int(key[1:]) + steps}"
+    if grain == "week_of_year":
+        return f"W{int(key[1:]) + steps:02d}"
     if grain == "year":
         return f"{int(key) + steps:04d}"
     if grain == "quarter":

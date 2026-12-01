@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from .column_profiler import ColumnProfile
 from .question_intent import QuestionIntent
 from .time_utils import (
-    GRAINS, parse_time, period_key, period_label, periods_between, step_period, period_bounds,
+    GRAINS, period_key, period_label, periods_between, step_period, period_bounds,
 )
 
 # A first/last period missing more than this share of its days is called
@@ -41,11 +41,13 @@ def _join(parts: List[str]) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
-def check_coverage(rows: List[Dict[str, Any]], time_col: ColumnProfile, intent: QuestionIntent,
-                   today: Optional[date] = None) -> Dict[str, Any]:
+def check_coverage(dates: List[date], time_col: ColumnProfile, intent: QuestionIntent,
+                   today: Optional[date] = None, anchor_today: bool = False) -> Dict[str, Any]:
+    """dates: each row's date (see period_parts.dates_of).
+    anchor_today: relative periods ("last 6 months") count back from today
+    rather than from the newest date in the data - the same rule the SQL
+    step follows (app/utils/instruction_settings.relative_date_rule)."""
     today = today or date.today()
-    year_col = time_col.grain == "year"
-    dates = [d for d in (parse_time(r.get(time_col.name), year_column=year_col) for r in rows) if d]
     if not dates:
         return {"notes": []}
 
@@ -60,20 +62,27 @@ def check_coverage(rows: List[Dict[str, Any]], time_col: ColumnProfile, intent: 
     req_n, req_grain = intent.requested_periods, intent.requested_grain
     if req_n and req_grain in GRAINS and GRAINS.index(req_grain) >= GRAINS.index(bucket if bucket in GRAINS else "day"):
         have = sorted({period_key(d, req_grain) for d in dates})
-        # The window the question meant: the last N *complete* periods
-        # before the current one.
-        current = period_key(today, req_grain)
-        window_end = step_period(current, req_grain, -1)
+        # The window the question meant: the last N complete periods before
+        # today, or - by default - the last N periods up to the newest one
+        # in the data (the SQL already leaves out a partial latest period).
+        if anchor_today:
+            window_end = step_period(period_key(today, req_grain), req_grain, -1)
+        else:
+            window_end = have[-1]
         window = periods_between(step_period(window_end, req_grain, -(req_n - 1)), window_end, req_grain)
         missing = [k for k in window if k not in set(have)]
-        result.update({"requested": req_n, "requested_grain": req_grain, "covered": len(window) - len(missing)})
+        result.update({"requested": req_n, "requested_grain": req_grain, "covered": len(window) - len(missing),
+                       "anchor": "today" if anchor_today else "data"})
         if missing and len(have) < req_n:
             unit = req_grain + ("s" if req_n != 1 else "")
             span = _join(_ranges(have, req_grain)) if len(have) <= 3 else f"{period_label(have[0], req_grain)} – {period_label(have[-1], req_grain)}"
+            window_text = f"{period_label(window[0], req_grain)} – {period_label(window[-1], req_grain)}"
+            asked = (f"You asked for the last {req_n} {unit} ({window_text})" if anchor_today else
+                     f"You asked for the last {req_n} {unit}; counting back from the newest data "
+                     f"({period_label(window_end, req_grain)}) that is {window_text}")
             notes.append(
-                f"You asked for the last {req_n} {unit} ({period_label(window[0], req_grain)} – "
-                f"{period_label(window[-1], req_grain)}), but the data only has {len(have)} "
-                f"({span}). No rows for {_join(_ranges(missing, req_grain))}."
+                f"{asked}, but only {len(have)} have rows ({span}). "
+                f"No rows for {_join(_ranges(missing, req_grain))}."
             )
 
     # 2. Holes inside the series.

@@ -73,7 +73,7 @@ def test_monthly_region_category_question_gets_trend_breakdown_and_data_tabs():
 def test_coverage_note_when_fewer_periods_than_asked():
     b = build_visual_bundle(_monthly_rows(), question=MONTHLY_Q, today=TODAY)
     assert b["coverage"]["requested"] == 6 and b["coverage"]["covered"] == 3
-    assert any("last 6 months" in n and "Sep 2026 – Nov 2026" in n for n in b["notes"])
+    assert any("last 6 months" in n and "No rows for Mar 2026 – May 2026" in n for n in b["notes"])
 
 
 def test_bundle_holds_no_cell_values():
@@ -317,3 +317,64 @@ def test_filtered_export_rejects_bad_indices(client):
     export_id = _save(_monthly_rows())
     assert client.post(f"/api/export/results/{export_id}/filtered", json={"row_indices": "1,2"}).status_code == 400
     assert client.post(f"/api/export/results/{export_id}/filtered", json={"row_indices": [True]}).status_code == 400
+
+
+# ---------------- numeric period parts & date anchoring ----------------
+
+def test_numeric_year_and_month_become_one_time_axis_not_a_measure():
+    """EXTRACT(YEAR ...), EXTRACT(MONTH ...) next to a rate: month must never
+    be summed as a measure, and 2025-12 must sort before 2026-01."""
+    rows = [{"region": r, "year": y, "month": m, "rejection_rate": 0.05 + 0.01 * i}
+            for i, (y, m) in enumerate([(2025, 11), (2025, 12), (2026, 1), (2026, 2), (2026, 3)])
+            for r in REGIONS]
+    b = build_visual_bundle(rows, question="monthly rejection rate by region")
+    roles = _roles(b)
+    assert roles["month"] == "time_part" and roles["year"] == "time_part"
+    assert b["measures"] == ["rejection_rate"]
+    period = next(c for c in b["columns"] if c["name"] == b["time"])
+    assert period["virtual"] and period["grain"] == "month" and period["parts"] == {"month": "month", "year": "year"}
+    trend = b["views"][0]
+    assert trend["kind"] == "trend" and trend["x"] == b["time"] and trend["tab"] == "Monthly trend · Region"
+    rate = next(c for c in b["columns"] if c["name"] == "rejection_rate")
+    assert rate["aggregation"] == "avg" and rate["format"] == "percent"
+
+
+def test_month_number_without_year_and_yyyymm():
+    from app.services.visual_bundle.period_parts import composite_key
+    alone = [{"month": m, "amount": m * 10} for m in range(1, 7)]
+    b = build_visual_bundle(alone, question="amount by month")
+    period = next(c for c in b["columns"] if c["name"] == b["time"])
+    assert period["grain"] == "month_of_year" and b["coverage"] == {}
+    ym = [{"yyyymm": 202600 + m, "amount": m} for m in range(1, 5)]
+    b2 = build_visual_bundle(ym, question="amount by month")
+    assert next(c for c in b2["columns"] if c["name"] == b2["time"])["parts"] == {"yyyymm": "yyyymm"}
+    assert composite_key({"yyyymm": 202604}, {"yyyymm": "yyyymm"}) == "2026-04"
+    assert composite_key({"year": 2026, "quarter": 2}, {"year": "year", "quarter": "quarter"}) == "2026-Q2"
+
+
+def test_attach_keeps_pipeline_bundle_with_virtual_period_column():
+    rows = [{"year": 2026, "month": m, "amount": m} for m in range(1, 6)]
+    existing = build_visual_bundle(rows, question="amount by month")
+    response = {"table": rows, "chart": {"bundle": existing}}
+    attach_visual_bundle(response, "amount by month")
+    assert response["chart"]["bundle"] is existing
+
+
+def test_coverage_counts_back_from_newest_data_by_default():
+    """Relative periods anchor to the data's newest date (the SQL step's
+    rule), so data ending in Aug is not reported as missing Sep-Nov."""
+    rows = [{"month": f"2026-{m:02d}-01", "amount": 1} for m in (6, 7, 8)]
+    b = build_visual_bundle(rows, question="amount over the last 6 complete months", today=TODAY)
+    assert b["coverage"]["anchor"] == "data"
+    note = next(n for n in b["notes"] if "last 6 months" in n)
+    assert "counting back from the newest data (Aug 2026)" in note and "No rows for Mar 2026 – May 2026" in note
+
+
+def test_coverage_counts_back_from_today_when_instructed():
+    rows = [{"month": f"2026-{m:02d}-01", "amount": 1} for m in (6, 7, 8)]
+    response = {"table": rows, "chart": {}}
+    attach_visual_bundle(response, "amount over the last 6 complete months",
+                         system_instructions="Use today's date as the current date for relative periods.")
+    cov = response["chart"]["bundle"]["coverage"]
+    assert cov["anchor"] == "today"
+    assert any("Sep 2026 – Nov 2026" in n for n in response["chart"]["bundle"]["notes"])

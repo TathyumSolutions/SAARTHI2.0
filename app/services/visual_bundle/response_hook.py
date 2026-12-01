@@ -13,6 +13,8 @@ table's columns.
 """
 from typing import Any, Dict, Optional
 
+from app.utils.instruction_settings import relative_dates_use_today
+
 from .bundle_builder import build_visual_bundle
 
 
@@ -54,7 +56,8 @@ def attach_visual_bundle(response: Any, question: str = "", system_instructions:
     columns = _table_columns(table)
     existing = chart.get("bundle")
     if isinstance(existing, dict) and existing.get("row_count") == len(table) and \
-            {c["name"] for c in existing.get("columns", []) if c.get("name") != "__records__"} == set(columns):
+            {c["name"] for c in existing.get("columns", [])
+             if not c.get("virtual") and c.get("name") != "__records__"} == set(columns):
         return response
 
     preferred = existing.get("default_measure") if isinstance(existing, dict) else None
@@ -63,6 +66,7 @@ def attach_visual_bundle(response: Any, question: str = "", system_instructions:
             table, columns, question=question,
             top_n=_top_n_from_instructions(system_instructions),
             preferred_measure=preferred if preferred in columns else None,
+            anchor_today=relative_dates_use_today(system_instructions or ""),
         )
     except Exception as exc:  # a pane is a nice-to-have; never fail the answer
         print(f"⚠️ [VisualBundle] Could not build visual bundle: {exc}")

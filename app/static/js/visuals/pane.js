@@ -163,7 +163,7 @@
 
         exportCsv() {
             const records = this.filtered();
-            const columns = (this.bundle.columns || []).filter((c) => c.name !== E().RECORDS).map((c) => c.name);
+            const columns = (this.bundle.columns || []).filter((c) => c.name !== E().RECORDS && !c.virtual).map((c) => c.name);
             const lines = [columns.map(csvCell).join(',')].concat(records.map((r) => columns.map((c) => csvCell(r.row[c])).join(',')));
             download(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
                 `saarthi_${slug(this.question)}${this.store.hasFilters() ? '_filtered' : ''}.csv`);

@@ -431,6 +431,8 @@ lookup with nothing to measure or count, or an error.
 | `views[].chart` | `line` or `bar` (trend: bars when there are 4 or fewer periods), `hbar` (ranking, top `top_n`), `heatmap` (`rows` × `cols`), `stacked_bar` (`x` stacked by `series`), `donut` (share; 6 or fewer slices), `scatter` (`x_measure` vs `y_measure`, one point per `label`), `table` (rows or a pivot) |
 | `views[].title`, `question` | Fill in `{measure}` with the shown measure's label, and `{top}` with `"Top N "` when the view is cut to the top N |
 | `views[].measure_mode` | `selectable`: one measure at a time, the user's choice. `fixed`: the view sets its own measures (scatter) |
+| `columns[].parts` | On the virtual `__period__` column only (`virtual: true`, not in `table`). It is built from numeric period columns: `{"year": "year", "month": "month"}` gives keys like `2026-06`, `{"yyyymm": "yyyymm"}` gives `2026-06`, and `{"month": "month"}` alone gives `06` (grain `month_of_year`). The source columns have role `time_part` |
+| `coverage.anchor` | `data`: "last N months" counts back from the newest period in the data, the same rule the SQL step follows. `today`: it counts back from today, used when the Query Instructions say so |
 | `max_series` | Colour at most this many series; fold the rest into "Others" |
 | `notes` | Coverage warnings to show with the visuals: fewer periods than asked, gaps, a partial first or last period |
 

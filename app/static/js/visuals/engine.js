@@ -33,7 +33,9 @@
         const records = (rows || []).map((row, i) => {
             const rec = { i, row, t: null, d: {}, m: {} };
             if (timeCol) {
-                rec.t = F().periodKey(F().parseTime(row[timeCol.name], timeCol.grain === 'year'), bucket);
+                rec.t = timeCol.parts
+                    ? F().compositeKey(row, timeCol.parts)
+                    : F().periodKey(F().parseTime(row[timeCol.name], timeCol.grain === 'year'), bucket);
                 if (rec.t) periodSet.add(rec.t);
             }
             dims.forEach((d) => { rec.d[d] = dimValue(row[d]); });

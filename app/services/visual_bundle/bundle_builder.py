@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional
 from .column_profiler import profile_columns, mark_mentions
 from .coverage import check_coverage
 from .question_intent import read_intent
-from .time_utils import parse_time, period_key
+from .period_parts import combine_parts, period_of, dates_of
 from .view_recommender import recommend_views, order_measures, MAX_COLOR_SERIES
 
 BUNDLE_VERSION = 1
@@ -41,6 +41,7 @@ def build_visual_bundle(
     top_n: Optional[int] = None,
     preferred_measure: Optional[str] = None,
     today: Optional[date] = None,
+    anchor_today: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """The bundle for `rows`, or None when there's nothing to visualise
     (fewer than 2 rows, or a lookup with nothing to measure or count)."""
@@ -50,18 +51,19 @@ def build_visual_bundle(
 
     profiles = profile_columns(rows, columns)
     mark_mentions(profiles, question)
+    # Numeric year + month (EXTRACT(...)) or yyyymm become one period column.
+    virtual_period = combine_parts(profiles)
+    if virtual_period is not None:
+        profiles.append(virtual_period)
     intent = read_intent(question)
 
     time_profile = next((p for p in profiles if p.role == "time"), None)
     period_count = 0
     coverage: Dict[str, Any] = {"notes": []}
     if time_profile:
-        year_col = time_profile.grain == "year"
-        bucket = time_profile.bucket or time_profile.grain or "day"
-        keys = {period_key(d, bucket) for d in
-                (parse_time(r.get(time_profile.name), year_column=year_col) for r in rows) if d}
-        period_count = len(keys)
-        coverage = check_coverage(rows, time_profile, intent, today=today)
+        period_count = len({k for k in (period_of(r, time_profile) for r in rows) if k})
+        coverage = check_coverage(dates_of(rows, time_profile), time_profile, intent, today=today,
+                                  anchor_today=anchor_today)
 
     rec = recommend_views(profiles, intent, period_count=period_count, row_count=len(rows))
     chart_views = [v for v in rec["views"] if v["kind"] != "data"]

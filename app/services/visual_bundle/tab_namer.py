@@ -15,13 +15,18 @@ _GRAIN_ADJ = {"day": "Daily", "week": "Weekly", "month": "Monthly", "quarter": "
 _GRAIN_NOUN = {"day": "day", "week": "week", "month": "month", "quarter": "quarter", "year": "year"}
 
 
+def _base(grain: Optional[str]) -> str:
+    # "month_of_year" (month numbers with no year) reads as a month too.
+    return (grain or "").replace("_of_year", "")
+
+
 def grain_adjective(grain: Optional[str]) -> str:
-    return _GRAIN_ADJ.get(grain or "", "Trend")
+    return _GRAIN_ADJ.get(_base(grain), "Trend")
 
 
 def trend(grain: str, series_label: Optional[str]) -> Dict[str, str]:
     adj = grain_adjective(grain)
-    noun = _GRAIN_NOUN.get(grain, "period")
+    noun = _GRAIN_NOUN.get(_base(grain), "period")
     if series_label:
         return {
             "tab": f"{adj} trend · {series_label}",
@@ -36,7 +41,7 @@ def trend(grain: str, series_label: Optional[str]) -> Dict[str, str]:
 
 
 def time_heatmap(grain: str, dim_label: str) -> Dict[str, str]:
-    noun = _GRAIN_NOUN.get(grain, "period")
+    noun = _GRAIN_NOUN.get(_base(grain), "period")
     return {
         "tab": f"{dim_label} × {noun.title()}",
         "title": f"{{measure}} by {dim_label} and {noun}",
