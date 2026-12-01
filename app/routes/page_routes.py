@@ -76,7 +76,8 @@ def llm_calls_page():
 def unstructured_data():
     print( "Rendering unstructured_data.html" )
     """Main unstructured data upload page"""
-    return render_template('unstructured_data.html')
+    from app.services.ingestion.file_types import FILE_TYPE_EXTENSIONS
+    return render_template('unstructured_data.html', file_type_extensions=FILE_TYPE_EXTENSIONS)
 
 # Legacy routes (can be removed if not needed)
 @bp.route('/unstructured-data/documents')
