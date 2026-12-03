@@ -239,6 +239,105 @@
         width: 0%;
         transition: width 0.3s;
     }
+
+    /* ---- Source picker: computer / ZIP folder / SharePoint ---- */
+    .source-tabs {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+    }
+
+    .source-tab {
+        background: var(--dark-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        padding: 16px;
+        cursor: pointer;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        transition: all 0.3s;
+    }
+
+    .source-tab:hover { border-color: var(--primary-blue); }
+    .source-tab.selected { border-color: var(--accent-green); background: var(--hover-bg); }
+    .source-tab-icon { font-size: 32px; }
+    .source-tab-name { font-weight: 600; color: var(--text-primary); }
+    .source-tab-desc { font-size: 12px; color: var(--text-secondary); }
+
+    .source-panel { display: none; }
+    .source-panel.active { display: block; }
+
+    .field-label {
+        display: block;
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+        font-weight: 500;
+    }
+
+    .text-input {
+        width: 100%;
+        padding: 10px 12px;
+        background: var(--dark-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        color: var(--text-primary);
+        font-size: 14px;
+        font-family: inherit;
+    }
+
+    .muted { color: var(--text-secondary); font-size: 13px; }
+
+    .import-report { margin-top: 16px; font-size: 13px; }
+    .import-report ul { margin: 6px 0 0 18px; color: var(--text-secondary); }
+
+    .source-badge {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 10px;
+        font-weight: 600;
+        background: var(--hover-bg);
+        color: var(--text-secondary);
+        border: 1px solid var(--border-color);
+    }
+
+    .linked-tables { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+
+    /* ---- SharePoint browser ---- */
+    .sp-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; }
+    .sp-row > .sp-grow { flex: 1; min-width: 220px; }
+
+    .sp-breadcrumb { font-size: 13px; margin-bottom: 8px; color: var(--text-secondary); }
+    .sp-breadcrumb a { color: var(--primary-blue); cursor: pointer; text-decoration: none; }
+
+    .sp-list {
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        max-height: 360px;
+        overflow-y: auto;
+        background: var(--dark-bg);
+    }
+
+    .sp-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--border-color);
+        font-size: 14px;
+        color: var(--text-primary);
+    }
+
+    .sp-item:last-child { border-bottom: none; }
+    .sp-item.folder { cursor: pointer; }
+    .sp-item.folder:hover, .sp-item.site:hover { background: var(--hover-bg); }
+    .sp-item.site { cursor: pointer; }
+    .sp-item.disabled { opacity: 0.45; }
+    .sp-item .sp-name { flex: 1; }
+    .sp-item .sp-meta { font-size: 12px; color: var(--text-secondary); }
 </style>
 {% endblock %}
 
@@ -246,7 +345,9 @@
 <div style="max-width: 1400px;">
     <h1 style="font-size: 28px; margin-bottom: 8px; color: var(--text-primary);">Files</h1>
     <p style="color: var(--text-secondary); margin-bottom: 24px;">
-        Upload documents, images, videos, audio files, and email archives for processing and analysis.
+        Upload documents, images, videos, audio files, and email archives for processing and analysis -
+        or import a whole ZIP folder or files from SharePoint. Process detects each file's type and sends
+        documents to the RAG engine and Excel/CSV files to the spreadsheet engine.
     </p>
 
     <!-- Alert Messages -->
@@ -257,6 +358,36 @@
         <strong>Error!</strong> <span id="alertErrorMessage"></span>
     </div>
 
+    <!-- Source Selection -->
+    <div class="upload-section">
+        <h2 style="font-size: 18px; margin-bottom: 16px; color: var(--accent-green);">Add Files From</h2>
+        <div class="source-tabs">
+            <div class="source-tab selected" data-source="local">
+                <div class="source-tab-icon">💻</div>
+                <div>
+                    <div class="source-tab-name">This Computer</div>
+                    <div class="source-tab-desc">Upload individual files</div>
+                </div>
+            </div>
+            <div class="source-tab" data-source="zip">
+                <div class="source-tab-icon">🗜️</div>
+                <div>
+                    <div class="source-tab-name">ZIP Folder</div>
+                    <div class="source-tab-desc">Extract every document &amp; spreadsheet in a .zip</div>
+                </div>
+            </div>
+            <div class="source-tab" data-source="sharepoint">
+                <div class="source-tab-icon">☁️</div>
+                <div>
+                    <div class="source-tab-name">SharePoint</div>
+                    <div class="source-tab-desc">Sign in with Microsoft and pick files</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Source: this computer -->
+    <div class="source-panel active" id="panelLocal">
     <!-- File Type Selection -->
     <div class="upload-section">
         <h2 style="font-size: 18px; margin-bottom: 16px; color: var(--accent-green);">Select File Type</h2>
@@ -316,10 +447,90 @@
             <button class="btn btn-primary" id="uploadBtn">Upload Files</button>
         </div>
     </div>
+    </div>
+
+    <!-- Source: ZIP folder -->
+    <div class="source-panel" id="panelZip">
+        <div class="upload-section">
+            <h2 style="font-size: 18px; margin-bottom: 16px; color: var(--accent-green);">Upload ZIP Folder</h2>
+            <input type="file" id="zipInput" accept=".zip,application/zip" multiple style="display: none;">
+            <div class="upload-area" id="zipArea">
+                <div class="upload-icon">🗜️</div>
+                <div class="upload-text">Drag &amp; drop .zip files here or click to browse</div>
+                <div class="upload-subtext">Supported inside: .pdf, .docx, .txt, .md, .xlsx, .xls, .csv - max 100MB per archive</div>
+            </div>
+
+            <label for="zipDescription" class="field-label">Description (optional, applied to every extracted file)</label>
+            <textarea id="zipDescription" class="text-input" style="min-height: 60px; resize: vertical;" placeholder="What do these files contain, and when should they be used?"></textarea>
+
+            <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 16px;">
+                <button class="btn btn-secondary" id="zipClearBtn">Clear Selection</button>
+                <button class="btn btn-primary" id="zipUploadBtn">Upload &amp; Extract</button>
+            </div>
+            <div class="import-report" id="zipReport"></div>
+        </div>
+    </div>
+
+    <!-- Source: SharePoint -->
+    <div class="source-panel" id="panelSharePoint">
+        <div class="upload-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap;">
+                <h2 style="font-size: 18px; color: var(--accent-green);">Import from SharePoint</h2>
+                <div id="spAccount" class="muted"></div>
+            </div>
+
+            <div id="spNotConfigured" class="muted" style="display: none;"></div>
+
+            <div id="spSignedOut" style="display: none;">
+                <p class="muted" style="margin-bottom: 16px;">
+                    Sign in with your Microsoft 365 work account. You will only see the SharePoint sites and files your account can already open; Saarthi only reads them.
+                </p>
+                <button class="btn btn-primary" id="spSignInBtn">Sign in with Microsoft</button>
+            </div>
+
+            <div id="spSignedIn" style="display: none;">
+                <div class="sp-row">
+                    <div class="sp-grow">
+                        <label for="spSiteSearch" class="field-label">Find a site</label>
+                        <input type="text" id="spSiteSearch" class="text-input" placeholder="Site name (leave empty to list sites)">
+                    </div>
+                    <button class="btn btn-secondary" id="spSiteSearchBtn">Search</button>
+                    <div>
+                        <label for="spDriveSelect" class="field-label">Document library</label>
+                        <select id="spDriveSelect" class="text-input" style="min-width: 220px;" disabled>
+                            <option value="">Select a site first</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sp-breadcrumb" id="spBreadcrumb"></div>
+                <div class="sp-list" id="spList">
+                    <div class="sp-item"><span class="muted">Search for a site to start browsing.</span></div>
+                </div>
+
+                <div style="margin-top: 16px;">
+                    <label for="spDescription" class="field-label">Description (optional, applied to every imported file)</label>
+                    <textarea id="spDescription" class="text-input" style="min-height: 60px; resize: vertical;" placeholder="What do these files contain, and when should they be used?"></textarea>
+                </div>
+
+                <div style="display: flex; gap: 12px; justify-content: space-between; align-items: center; margin-top: 16px; flex-wrap: wrap;">
+                    <span class="muted" id="spSelectionCount">0 files selected</span>
+                    <div style="display: flex; gap: 12px;">
+                        <button class="btn btn-secondary" id="spSelectAllBtn">Select All in Folder</button>
+                        <button class="btn btn-primary" id="spImportBtn" disabled>Import Selected</button>
+                    </div>
+                </div>
+                <div class="import-report" id="spReport"></div>
+            </div>
+        </div>
+    </div>
 
     <!-- Uploaded Files List -->
     <div class="upload-section">
-        <h2 style="font-size: 18px; margin-bottom: 16px; color: var(--accent-green);">Uploaded Files</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px;">
+            <h2 style="font-size: 18px; color: var(--accent-green);">Uploaded Files</h2>
+            <button class="btn btn-primary" id="processAllBtn" title="Process every file that is not processed yet">Process All Pending</button>
+        </div>
         
         <table class="uploaded-files-table">
             <thead>
@@ -470,6 +681,14 @@
                 updateUI();
             });
             
+            const processAllBtn = document.getElementById('processAllBtn');
+            if (processAllBtn) {
+                processAllBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    processAllPending();
+                });
+            }
+
             // Load uploaded files on page load
             loadUploadedFiles();
             
@@ -550,10 +769,13 @@
                 error: { cls: 'status-error', text: 'Error' }
             };
 
+            const SOURCE_LABEL = { zip: 'ZIP', sharepoint: 'SharePoint' };
+
             let html = '';
             files.forEach(function(file) {
                 const typeIcon = {
                     'documents': '📄',
+                    'spreadsheets': '📊',
                     'images': '🖼️',
                     'videos': '🎥',
                     'audio': '🎵',
@@ -562,11 +784,19 @@
 
                 const sizeFormatted = formatFileSize(file.file_size);
                 const display = STATUS_DISPLAY[file.status] || STATUS_DISPLAY.uploaded;
+                const sourceLabel = SOURCE_LABEL[file.source];
+                const sourceBadge = sourceLabel
+                    ? '<span class="source-badge" title="' + escapeHtmlText(file.source_ref || '') + '">' + sourceLabel + '</span>'
+                    : '';
+                const linked = (file.linked_connection_ids || []).length;
+                const linkedNote = file.file_type === 'spreadsheets' && linked
+                    ? '<div class="linked-tables">' + linked + ' table(s) on the <a href="/spreadsheets" style="color: var(--primary-blue);">Spreadsheet page</a></div>'
+                    : '';
 
                 html += '<tr>' +
-                    '<td><span class="document-code">' + file.document_code + '</span></td>' +
-                    '<td>' + file.file_name + '</td>' +
-                    '<td>' + typeIcon + ' ' + capitalizeFirst(file.file_type) + '</td>' +
+                    '<td><span class="document-code">' + escapeHtmlText(file.document_code) + '</span></td>' +
+                    '<td>' + escapeHtmlText(file.file_name) + sourceBadge + linkedNote + '</td>' +
+                    '<td>' + typeIcon + ' ' + capitalizeFirst(file.file_type || 'file') + '</td>' +
                     '<td>' + sizeFormatted + '</td>' +
                     '<td>' + file.upload_date + '</td>' +
                     '<td><span class="status-badge ' + display.cls + '">' + display.text + '</span>' +
@@ -698,20 +928,10 @@
             })
             .then(function(data) {
                 if (data.status === 'success') {
-                    resultContainer.innerHTML = `
-                        <div style="color: var(--accent-green); font-weight: bold;">
-                            ✅ ${data.message}
-                        </div>
-                        <div style="color: var(--text-secondary);">
-                            ${data.processing_message || 'File processed successfully'}
-                        </div>
-                        <div style="color: var(--text-secondary);">
-                            Chunks Created: ${data.data.chunk_count}
-                        </div>
-                    `;
+                    resultContainer.innerHTML = describeProcessResult(data);
                 } else {
                     btn.disabled = false;
-                    resultContainer.innerHTML = `<span style="color: #ff6b6b;">❌ ${data.message}</span>`;
+                    resultContainer.innerHTML = '<span style="color: #ff6b6b;">❌ ' + escapeHtmlText(data.message) + '</span>';
                 }
                 loadUploadedFiles();
             })
@@ -721,9 +941,72 @@
                 loadUploadedFiles();
             });
         };
+
+        // Which engine the backend picked for this file (it inspects the
+        // file's real type: documents -> RAG, Excel/CSV -> spreadsheet engine).
+        function describeProcessResult(data) {
+            const info = data.data || {};
+            const engine = info.engine === 'excel'
+                ? '📊 Spreadsheet engine' + (info.detected_type ? ' (' + info.detected_type + ')' : '')
+                : '📄 RAG engine' + (info.detected_type ? ' (' + info.detected_type + ')' : '');
+            const detail = info.engine === 'excel'
+                ? 'Tables: ' + (info.tables || []).map(escapeHtmlText).join(', ')
+                : 'Chunks Created: ' + escapeHtmlText(info.chunk_count);
+            return '<div style="color: var(--accent-green); font-weight: bold;">✅ ' + escapeHtmlText(data.message) + '</div>' +
+                '<div style="color: var(--text-secondary);">' + engine + '</div>' +
+                '<div style="color: var(--text-secondary);">' + detail + '</div>';
+        }
+
+        // Processes every file not processed yet, one at a time (each one
+        // can take a while - embedding or LLM table summaries).
+        function processAllPending() {
+            const btn = document.getElementById('processAllBtn');
+            authFetch('/api/upload/files')
+                .then(function(r) { return r.ok ? r.json() : { files: [] }; })
+                .then(async function(data) {
+                    const pending = (data.files || []).filter(function(f) {
+                        return f.status === 'uploaded' || f.status === 'error';
+                    });
+                    if (!pending.length) {
+                        showAlert('success', 'Every file is already processed.');
+                        return;
+                    }
+                    btn.disabled = true;
+                    let ok = 0, failed = 0;
+                    for (let i = 0; i < pending.length; i++) {
+                        btn.textContent = 'Processing ' + (i + 1) + ' of ' + pending.length + '...';
+                        try {
+                            const res = await authFetch('/api/datasources/unstructured/' + encodeURIComponent(pending[i].document_code) + '/process', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' }
+                            });
+                            const body = await res.json();
+                            if (body.status === 'success') { ok++; } else { failed++; }
+                        } catch (e) {
+                            failed++;
+                        }
+                        loadUploadedFiles();
+                    }
+                    showAlert(failed ? 'error' : 'success',
+                        'Processed ' + ok + ' file(s)' + (failed ? ', ' + failed + ' failed - see the Status column.' : '.'));
+                })
+                .catch(function() { showAlert('error', 'Could not load the file list.'); })
+                .finally(function() {
+                    btn.disabled = false;
+                    btn.textContent = 'Process All Pending';
+                });
+        }
+
+        // Shared with static/js/files_import.js (ZIP + SharePoint imports).
+        window.SaarthiFiles = {
+            reload: loadUploadedFiles,
+            showAlert: showAlert,
+            escapeHtml: escapeHtmlText,
+            formatFileSize: formatFileSize
+        };
         
         window.deleteFile = function(documentCode) {
-            if (!confirm('Are you sure you want to delete this file?')) {
+            if (!confirm('Are you sure you want to delete this file? For a spreadsheet, the tables created from it are deleted too.')) {
                 return;
             }
             
@@ -747,4 +1030,5 @@
         };
     })();
 </script>
+<script src="{{ asset_url('js/files_import.js') }}"></script>
 {% endblock %}

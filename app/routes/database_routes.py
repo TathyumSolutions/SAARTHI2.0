@@ -842,11 +842,21 @@ def process_database_connection(db_id):
     current_user = get_current_user()
     if not current_user:
         return jsonify({"status": "error", "message": "Authentication required"}), 401
-    try:
-        connection = DatabaseConnection.query.get(db_id)
-        if not connection or not _can_view_connection(current_user, connection):
-            return jsonify({"status": "error", "message": "Connection not found"}), 404
+    connection = DatabaseConnection.query.get(db_id)
+    if not connection or not _can_view_connection(current_user, connection):
+        return jsonify({"status": "error", "message": "Connection not found"}), 404
+    payload, http_status = run_connection_process(current_user, connection)
+    return jsonify(payload), http_status
 
+
+def run_connection_process(current_user, connection):
+    """
+    The Process engine for one DatabaseConnection (the Excel engine for
+    Excel/CSV connections). Visibility checks are the caller's job. Returns
+    (response payload, HTTP status) - shared by the route above and the
+    Files page's Process dispatcher (file_processing_service.py).
+    """
+    try:
         from app.services.automated_metamind import generate_router_config
         from app.models.resource_mapping import ResourceMapping
         affected_user_ids = {current_user.id, connection.created_by_user_id} | {
@@ -872,7 +882,7 @@ def process_database_connection(db_id):
                 connection.status = 'error'
                 connection.error_message = message
                 db.session.commit()
-                return jsonify({"status": "error", "message": message}), 404
+                return {"status": "error", "message": message}, 404
 
             try:
                 for table_name in tables:
@@ -886,7 +896,7 @@ def process_database_connection(db_id):
                 connection.status = 'error'
                 connection.error_message = 'Something went wrong while summarizing these tables. Please try again.'
                 db.session.commit()
-                return jsonify({"status": "error", "message": "Something went wrong while summarizing these tables. Please try again."}), 500
+                return {"status": "error", "message": "Something went wrong while summarizing these tables. Please try again."}, 500
 
             for uid in affected_user_ids:
                 generate_router_config(user_id=uid, **refresh_kwargs)
@@ -894,10 +904,10 @@ def process_database_connection(db_id):
             connection.error_message = None
             db.session.commit()
             described = ", ".join(f'"{t}"' for t in tables)
-            return jsonify({
+            return {
                 "status": "success",
                 "message": f"Tables ready for queries: {described}."
-            })
+            }, 200
 
         try:
             if (connection.type or '').lower() == 'postgresql':
@@ -933,7 +943,7 @@ def process_database_connection(db_id):
             # set with a blanket 'processed'.
             if connection.status == 'error':
                 db.session.commit()
-                return jsonify({"status": "error", "message": connection.error_message or "Could not connect to this database."}), 502
+                return {"status": "error", "message": connection.error_message or "Could not connect to this database."}, 502
             if (connection.type or '').lower() == 'postgresql':
                 # Best-effort: what each column means, from its sample values
                 # (see enrich_db_column_semantics) - picked up by the next
@@ -948,13 +958,13 @@ def process_database_connection(db_id):
             connection.status = 'processed'
             connection.error_message = None
             db.session.commit()
-            return jsonify({"status": "success", "message": "This connection's tables are now ready for queries."})
+            return {"status": "success", "message": "This connection's tables are now ready for queries."}, 200
         except Exception as e:
             print(f"Router config regeneration error: {e}")
             connection.status = 'error'
             connection.error_message = 'Something went wrong while activating this connection. Please try again.'
             db.session.commit()
-            return jsonify({"status": "error", "message": "Something went wrong while activating this connection. Please try again."}), 500
+            return {"status": "error", "message": "Something went wrong while activating this connection. Please try again."}, 500
     except Exception as e:
         print(f"Process connection error: {str(e)}")
         print(traceback.format_exc())
@@ -964,7 +974,7 @@ def process_database_connection(db_id):
             db.session.commit()
         except Exception:
             db.session.rollback()
-        return jsonify({"status": "error", "message": "Something went wrong. Please try again."}), 500
+        return {"status": "error", "message": "Something went wrong. Please try again."}, 500
 
 
 @bp.route('/test', methods=['POST'])

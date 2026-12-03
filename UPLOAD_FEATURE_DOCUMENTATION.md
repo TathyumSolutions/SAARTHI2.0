@@ -82,6 +82,52 @@ VID-DEM-20240122-161545  (demo-video.mp4 uploaded on 2024-01-22 at 16:15:45)
 - Physical file is saved as: `{DOCUMENT_CODE}{extension}`
 - Example: `DOC-SAM-20240122-143052.pdf`
 
+## ZIP Folder & SharePoint Import
+
+The Files page has three sources: **This Computer**, **ZIP Folder** and **SharePoint**.
+ZIP and SharePoint only *import*: each supported file (`.pdf .docx .txt .md .xlsx .xls .csv`)
+becomes its own row in Uploaded Files with status *Uploaded*. Unsupported entries are skipped
+and listed with a reason.
+
+### Process: type detection and engine dispatch
+
+`POST /api/datasources/unstructured/<document_code>/process` (the row's **Process** button, or
+**Process All Pending**) inspects the file's actual content, not just its extension
+(`app/services/file_type_detection.py`), then dispatches (`app/services/file_processing_service.py`):
+
+| Detected type | Engine | Result |
+|---|---|---|
+| PDF, Word (.docx), text, Markdown | RAG engine | Chunks embedded into Qdrant |
+| Excel (.xlsx/.xls), CSV | Spreadsheet engine | One Parquet-backed connection per sheet, summarized for the router - also listed on the Spreadsheet page |
+
+A mislabeled file (e.g. an Excel workbook named `.docx`) goes to the engine its content matches.
+Re-processing a spreadsheet reuses its tables; deleting its Files row deletes them too.
+
+### ZIP upload
+
+`POST /api/upload/zip` - multipart `files` (one or more `.zip`), optional `description`.
+Response: `{ "files": [...], "skipped": [{ "name", "reason" }] }`. Extraction is safe against
+zip-slip and zip bombs: paths are flattened, max 500 files and 500 MB uncompressed per archive,
+100 MB per file, and nested or password-protected archives are skipped.
+
+### SharePoint
+
+Users sign in with their own Microsoft 365 account (MSAL auth code flow + PKCE, delegated,
+read-only), then browse **site -> document library -> folders** and tick files to import.
+
+Setup (once, by an administrator):
+1. In Microsoft Entra ID, register an app. Add a **Web** redirect URI
+   `<Saarthi base URL>/api/sharepoint/callback`.
+2. Add delegated Microsoft Graph permissions **Sites.Read.All** and **Files.Read.All**, then grant admin consent.
+3. Create a client secret and set `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_TENANT_ID`
+   (and `SHAREPOINT_REDIRECT_URI` behind a reverse proxy). Set `ENCRYPTION_KEY` so tokens are encrypted at rest.
+
+Endpoints (`/api/sharepoint/...`): `GET status`, `POST auth-url`, `GET callback`, `POST logout`,
+`GET sites?q=`, `GET sites/<site_id>/drives`, `GET drives/<drive_id>/children?item=<folder_id>`,
+`POST import` `{ drive_id, item_ids[], description }` (max 50 files per import, 100 MB each).
+
+---
+
 ## API Endpoints
 
 ### 1. Upload Files

@@ -805,10 +805,13 @@ def visible_document_codes(user_id, chat_session_id=None):
     (or not shared with) another user - or attached in a different chat -
     never surfaces in this user's answers.
     """
-    from app.models.file_resource import FileResource
+    from app.models.file_resource import FileResource, rag_document_filter
 
+    # Spreadsheet rows are served by their linked Excel connections, not
+    # Qdrant - see file_processing_service.py.
     resources = FileResource.query.filter(
-        _visible_filter(FileResource, user_id, 'file', chat_session_id)
+        _visible_filter(FileResource, user_id, 'file', chat_session_id),
+        rag_document_filter(),
     ).all()
     return [r.document_code for r in resources]
 

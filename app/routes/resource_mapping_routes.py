@@ -11,7 +11,7 @@ from flask_jwt_extended import jwt_required
 from app import db
 from app.models.user import User
 from app.models.database_connection import DatabaseConnection
-from app.models.file_resource import FileResource
+from app.models.file_resource import FileResource, rag_document_filter
 from app.models.api_connector import ApiConnector
 from app.models.model_config import ModelConfiguration
 from app.models.resource_mapping import ResourceMapping, RESOURCE_TYPES
@@ -86,7 +86,8 @@ def list_resources(current_user):
     for conn in DatabaseConnection.query.filter_by(company_code=company_code, scope=SCOPE_SHARED).all():
         resources.append({"type": "database", "id": conn.id, "name": conn.name})
 
-    for f in FileResource.query.filter_by(company_code=company_code, scope=SCOPE_SHARED).all():
+    # Spreadsheet files are shared through the connections made from them.
+    for f in FileResource.query.filter_by(company_code=company_code, scope=SCOPE_SHARED).filter(rag_document_filter()).all():
         resources.append({"type": "file", "id": f.id, "name": f.file_name})
 
     for tool in ApiConnector.query.filter_by(company_code=company_code, scope=SCOPE_SHARED).all():

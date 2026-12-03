@@ -5,7 +5,7 @@ Database Models
   - core:      Company, User, ResourceMapping, AuditLog
   - resources: DatabaseConnection, ApiConnector, FileResource
   - workspace: ChatSession, ModelConfiguration, ResponseFeedback, QueryLog,
-    LLMCallLog, ScheduledJob, ScheduledJobRun
+    LLMCallLog, ScheduledJob, ScheduledJobRun, SharePointAccount
 
 The router config (which datasources/tables/tools a user's smart router
 considers) used to be a persisted RouterConfig row per user here. It's
@@ -30,6 +30,7 @@ from .feedback import ResponseFeedback
 from .query_log import QueryLog
 from .llm_call_log import LLMCallLog
 from .scheduled_job import ScheduledJob, ScheduledJobRun
+from .sharepoint_account import SharePointAccount
 
 __all__ = [
     'Company',
@@ -46,4 +47,5 @@ __all__ = [
     'LLMCallLog',
     'ScheduledJob',
     'ScheduledJobRun',
+    'SharePointAccount',
 ]

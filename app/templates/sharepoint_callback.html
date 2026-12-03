@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SharePoint sign-in – Saarthi</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0;
+               display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+        .box { max-width: 420px; padding: 32px; border: 1px solid #334155; border-radius: 8px; text-align: center; background: #1e293b; }
+        .ok { color: #4ec9b0; } .err { color: #ff6b6b; }
+        a { color: #60a5fa; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2 class="{{ 'ok' if ok else 'err' }}">{{ '✅ Connected to SharePoint' if ok else '❌ SharePoint sign-in failed' }}</h2>
+        <p>{{ message }}</p>
+        <p id="hint">You can close this window.</p>
+        <p><a href="/unstructured_data">Back to Files</a></p>
+    </div>
+    <script>
+        (function () {
+            var result = {{ {'type': 'saarthi-sharepoint-auth', 'ok': ok, 'message': message} | tojson }};
+            if (window.opener && !window.opener.closed) {
+                // Same origin only - never hand the result to another site.
+                window.opener.postMessage(result, window.location.origin);
+                if (result.ok) { setTimeout(function () { window.close(); }, 800); }
+            }
+        })();
+    </script>
+</body>
+</html>

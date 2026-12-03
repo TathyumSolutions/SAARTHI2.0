@@ -7,7 +7,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 import os
 from app import db
 from app.services.llm_service import LLMService
-from app.models.file_resource import FileResource
+from app.models.file_resource import FileResource, rag_document_filter
 from app.models.database_connection import DatabaseConnection
 from app.models.api_connector import ApiConnector
 from app.models.resource_mapping import ResourceMapping
@@ -73,8 +73,11 @@ def get_visible_datasources(user):
     databases = DatabaseConnection.query.filter(
         visibility_filter(DatabaseConnection, user.id, granted_by_type['database'])
     ).all()
+    # A spreadsheet imported on the Files page is listed here through the
+    # Excel connections Processing made from it, not as a file as well.
     files = FileResource.query.filter(
-        visibility_filter(FileResource, user.id, granted_by_type['file'])
+        visibility_filter(FileResource, user.id, granted_by_type['file']),
+        rag_document_filter(),
     ).all()
     apis = ApiConnector.query.filter(
         visibility_filter(ApiConnector, user.id, granted_by_type['api'])
@@ -448,6 +451,19 @@ def delete_file_resource(resource, strict=True):
                 raise
             print(f"⚠️ Could not remove {resource.file_path}: {e}")
 
+    # A spreadsheet's tables were made from this file by Process - they go
+    # with it (see file_processing_service.py).
+    if resource.linked_connection_ids:
+        from app.routes.database_routes import delete_connection_resource
+        from app.services.file_processing_service import linked_connections
+        for connection in linked_connections(resource):
+            try:
+                delete_connection_resource(connection)
+            except Exception as e:
+                if strict:
+                    raise
+                print(f"⚠️ Could not delete connection {connection.id} made from {resource.document_code}: {e}")
+
     ResourceMapping.query.filter_by(resource_type='file', resource_id=resource.id).delete()
     db.session.delete(resource)
     db.session.commit()
@@ -492,18 +508,35 @@ def delete_datasource(document_code):
 @bp.route('/unstructured/<document_code>/process', methods=['POST'])
 @jwt_required()
 def process_unstructured_file(document_code):
+    """
+    Process one file. Its real type is inspected first (see
+    app/services/file_processing_service.py): documents go to the RAG
+    engine below, Excel/CSV to the Excel engine.
+    """
     current_user = get_current_user()
     if not current_user:
         return jsonify({"status": "error", "message": "Authentication required"}), 401
 
+    resource = FileResource.query.filter_by(document_code=document_code).first()
+    if not resource:
+        return jsonify({"status": "error", "message": f"Document code {document_code} not found."}), 404
+
+    if resource.created_by_user_id != current_user.id and (current_user.role != 'admin' or is_session_local(resource)):
+        return jsonify({"status": "error", "message": "Only the uploader or a company admin can process this file"}), 403
+
+    from app.services.file_processing_service import process_file_resource
+    payload, http_status = process_file_resource(current_user, resource)
+    return jsonify(payload), http_status
+
+
+def run_unstructured_process(current_user, resource):
+    """
+    The RAG engine: embeds one document's chunks into Qdrant and checks the
+    router can see it. Permission checks are the caller's job. Returns
+    (response payload, HTTP status).
+    """
+    document_code = resource.document_code
     try:
-        resource = FileResource.query.filter_by(document_code=document_code).first()
-        if not resource:
-            return jsonify({"status": "error", "message": f"Document code {document_code} not found."}), 404
-
-        if resource.created_by_user_id != current_user.id and (current_user.role != 'admin' or is_session_local(resource)):
-            return jsonify({"status": "error", "message": "Only the uploader or a company admin can process this file"}), 403
-
         # A chat attachment is embedded exactly like any other file - its
         # chunks just also carry which chat they belong to, and the router
         # check below has to look inside that chat to see it.
@@ -529,7 +562,7 @@ def process_unstructured_file(document_code):
                 resource.status = 'error'
                 resource.error_message = str(result['error'])
                 db.session.commit()
-                return jsonify({"status": "error", "message": "Something went wrong while processing this file. Please try again."}), 500
+                return {"status": "error", "message": "Something went wrong while processing this file. Please try again."}, 500
 
             # Content-aware topic summary generated once, from the document's
             # actual text - see llm_service.process_to_embeddings(). Set here
@@ -560,7 +593,7 @@ def process_unstructured_file(document_code):
                 resource.status = 'error'
                 resource.error_message = 'Processed successfully, but the AI router could not be verified.'
                 db.session.commit()
-                return jsonify({"status": "error", "message": "Something went wrong while activating this file. Please try again."}), 500
+                return {"status": "error", "message": "Something went wrong while activating this file. Please try again."}, 500
 
             resource.status = 'processed'
             resource.error_message = None
@@ -569,7 +602,7 @@ def process_unstructured_file(document_code):
             log_event('file_processed', company_code=current_user.company_code, user_id=current_user.id,
                        resource_type='file', resource_id=resource.id, details={'document_code': document_code})
 
-            return jsonify({
+            return {
                 "status": "success",
                 "message": "File processed and added to your knowledge base.",
                 "processing_message": result.get("message"),
@@ -577,12 +610,12 @@ def process_unstructured_file(document_code):
                     "filename": resource.file_name,
                     "chunk_count": result.get("chunk_count")
                 }
-            }), 200
+            }, 200
         else:
             resource.status = 'error'
             resource.error_message = 'Physical file could not be located on disk.'
             db.session.commit()
-            return jsonify({"status": "error", "message": "Physical file could not be located on disk."}), 404
+            return {"status": "error", "message": "Physical file could not be located on disk."}, 404
 
     except Exception as e:
         # Catch-all for system errors
@@ -593,6 +626,6 @@ def process_unstructured_file(document_code):
             db.session.commit()
         except Exception:
             db.session.rollback()
-        return jsonify({"status": "error", "message": "Something went wrong while processing this file. Please try again."}), 500
+        return {"status": "error", "message": "Something went wrong while processing this file. Please try again."}, 500
 
 # Minimal GET route to keep the blueprint valid

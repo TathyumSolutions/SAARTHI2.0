@@ -8,11 +8,10 @@ from werkzeug.utils import secure_filename
 from datetime import datetime
 from flask_jwt_extended import jwt_required
 from app import db, limiter
-from app.models.file_resource import FileResource
+from app.models.file_resource import FileResource, SOURCE_UPLOAD
 from app.models.resource_mapping import ResourceMapping
 from app.utils.auth_helpers import get_current_user
 from app.services.audit_service import log_event
-from app.services.llm_service import delete_document_vectors
 from app.models.resource_scope import SCOPE_SHARED, is_session_local
 
 try:
@@ -23,7 +22,9 @@ except ImportError:
 upload_bp = Blueprint('upload_bp', __name__)
 
 UPLOAD_FOLDER = os.path.join(os.getcwd(), 'uploads')
-ALLOWED_EXTENSIONS = set(['pdf', 'docx', 'txt', 'md', 'jpg', 'png', 'gif', 'svg', 'mp4', 'avi', 'mov', 'mkv', 'mp3', 'wav', 'flac', 'm4a', 'eml', 'msg', 'mbox'])
+# xlsx/xls/csv arrive through the Files page's ZIP and SharePoint imports;
+# Process sends them to the Excel engine (see file_processing_service.py).
+ALLOWED_EXTENSIONS = set(['pdf', 'docx', 'txt', 'md', 'xlsx', 'xls', 'csv', 'jpg', 'png', 'gif', 'svg', 'mp4', 'avi', 'mov', 'mkv', 'mp3', 'wav', 'flac', 'm4a', 'eml', 'msg', 'mbox'])
 
 # Regardless of what extension a file claims, its actual bytes should
 # never sniff as one of these - executables and scripts disguised with a
@@ -69,12 +70,14 @@ def sniff_dangerous_content(file_path):
 
 
 def save_unstructured_upload(current_user, file, file_type, description=None,
-                             scope=SCOPE_SHARED, chat_session_id=None):
+                             scope=SCOPE_SHARED, chat_session_id=None,
+                             source=SOURCE_UPLOAD, source_ref=None):
     """
     Saves one uploaded file to disk and creates its FileResource row
     (status 'uploaded' - embedding happens on Process, same as always).
     Shared by the Unstructured Data upload and the chat attach (+) button,
-    which passes scope='session_local' + its chat_session_id.
+    which passes scope='session_local' + its chat_session_id, and by the
+    Files page's ZIP/SharePoint imports, which pass source + source_ref.
 
     Returns the FileResource. Raises ValueError (message safe to show the
     user) for a disallowed or dangerous file.
@@ -110,7 +113,8 @@ def save_unstructured_upload(current_user, file, file_type, description=None,
         'images': 'IMG',
         'videos': 'VID',
         'audio': 'AUD',
-        'emails': 'EML'
+        'emails': 'EML',
+        'spreadsheets': 'XLS',
     }.get(file_type, 'FILE')
     initials = filename[:3].upper()
     doc_code = f"{code_prefix}-{initials}-{now.strftime('%Y%m%d-%H%M%S')}"
@@ -133,13 +137,15 @@ def save_unstructured_upload(current_user, file, file_type, description=None,
         created_by_user_id=current_user.id,
         scope=scope,
         chat_session_id=chat_session_id,
+        source=source,
+        source_ref=source_ref,
     )
     db.session.add(resource)
     db.session.commit()
 
     log_event('file_uploaded', company_code=current_user.company_code, user_id=current_user.id,
                resource_type='file', resource_id=resource.id,
-               details={'file_name': filename, 'scope': scope,
+               details={'file_name': filename, 'scope': scope, 'source': source,
                         **({'chat_session_id': chat_session_id} if chat_session_id else {})})
     return resource
 
@@ -280,22 +286,58 @@ def delete_file(document_code):
     if resource.created_by_user_id != current_user.id and (current_user.role != 'admin' or is_session_local(resource)):
         return jsonify({'error': 'Only the uploader or a company admin can delete this file'}), 403
 
+    resource_id = resource.id
+    from app.routes.datasource_routes import delete_file_resource
     try:
-        delete_document_vectors(document_code)
+        # Vectors, file on disk, grants, linked spreadsheet tables, the row.
+        delete_file_resource(resource)
     except Exception as e:
-        return jsonify({'error': f'Failed to delete vector embeddings: {str(e)}'}), 500
-
-    if resource.file_path and os.path.exists(resource.file_path):
-        try:
-            os.remove(resource.file_path)
-        except Exception as e:
-            return jsonify({'error': f'Failed to delete file: {str(e)}'}), 500
-
-    ResourceMapping.query.filter_by(resource_type='file', resource_id=resource.id).delete()
-    db.session.delete(resource)
-    db.session.commit()
+        db.session.rollback()
+        return jsonify({'error': f'Failed to delete file: {str(e)}'}), 500
 
     log_event('file_deleted', company_code=current_user.company_code, user_id=current_user.id,
-               resource_type='file', resource_id=resource.id)
+               resource_type='file', resource_id=resource_id)
 
     return jsonify({'message': 'File deleted successfully'}), 200
+
+
+@upload_bp.route('/api/upload/zip', methods=['POST'])
+@jwt_required()
+@limiter.limit("10 per minute")
+def upload_zip():
+    """
+    Uploads one or more ZIP folders and extracts every supported file
+    (PDF, Word, text, Markdown, Excel, CSV) into its own Files row, ready
+    for Process - which then sends each to the RAG or Excel engine by its
+    type. Unsupported or unsafe entries are skipped and reported.
+    Form data: files (one or more .zip), description (optional).
+    Response: { "files": [...], "skipped": [{"name", "reason"}] }
+    """
+    from app.services.file_import_service import import_zip, safe_archive_name
+
+    current_user = get_current_user()
+    if not current_user:
+        return jsonify({'error': 'Authentication required'}), 401
+
+    archives = [f for f in request.files.getlist('files') if f and f.filename]
+    if not archives:
+        return jsonify({'error': 'No ZIP file selected'}), 400
+    description = (request.form.get('description') or '').strip() or None
+
+    imported, skipped = [], []
+    for archive in archives:
+        name = safe_archive_name(archive.filename)
+        if not name.lower().endswith('.zip'):
+            skipped.append({'name': name, 'reason': 'Not a .zip file.'})
+            continue
+        try:
+            report = import_zip(current_user, archive.stream, name, description=description)
+        except ValueError as e:
+            skipped.append({'name': name, 'reason': str(e)})
+            continue
+        imported.extend(report.imported)
+        skipped.extend(report.skipped)
+
+    if not imported:
+        return jsonify({'error': 'No supported files were found in the ZIP.', 'files': [], 'skipped': skipped}), 400
+    return jsonify({'files': imported, 'skipped': skipped}), 200

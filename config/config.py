@@ -88,6 +88,18 @@ class Config:
     AZURE_OPENAI_KEY = os.getenv('AZURE_OPENAI_KEY')
     AZURE_OPENAI_ENDPOINT = os.getenv('AZURE_OPENAI_ENDPOINT')
     
+    # SharePoint import on the Files page - Microsoft sign-in (MSAL auth
+    # code flow, delegated Graph permissions Sites.Read.All + Files.Read.All).
+    # Register an app in Microsoft Entra ID, add a Web redirect URI of
+    # <app base URL>/api/sharepoint/callback, and set these. TENANT_ID may
+    # be a tenant GUID/domain, or 'organizations' for any work account.
+    # REDIRECT_URI is optional - it defaults to the callback URL derived from
+    # the request, which is wrong behind a TLS-terminating proxy.
+    SHAREPOINT_CLIENT_ID = os.getenv('SHAREPOINT_CLIENT_ID')
+    SHAREPOINT_CLIENT_SECRET = os.getenv('SHAREPOINT_CLIENT_SECRET')
+    SHAREPOINT_TENANT_ID = os.getenv('SHAREPOINT_TENANT_ID', 'organizations')
+    SHAREPOINT_REDIRECT_URI = os.getenv('SHAREPOINT_REDIRECT_URI')
+
     # AWS
     AWS_ACCESS_KEY_ID = os.getenv('AWS_ACCESS_KEY_ID')
     AWS_SECRET_ACCESS_KEY = os.getenv('AWS_SECRET_ACCESS_KEY')

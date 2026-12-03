@@ -118,7 +118,8 @@ def create_app(config_name='development'):
         resource_mapping_routes,
         warehouse_routes,
         user_model_pipeline_routes,
-        alert_routes
+        alert_routes,
+        sharepoint_routes
     )
 
     # HTML page routes (no prefix)
@@ -145,6 +146,7 @@ def create_app(config_name='development'):
     app.register_blueprint(warehouse_routes.bp)
     app.register_blueprint(user_model_pipeline_routes.bp)
     app.register_blueprint(alert_routes.bp)
+    app.register_blueprint(sharepoint_routes.bp)
 
     # `flask run-due-jobs` - the every-minute scheduler for alerts and
     # subscriptions (see app/commands.py).
