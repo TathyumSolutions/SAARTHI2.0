@@ -7,6 +7,9 @@ Every imported file becomes an ordinary FileResource row (status
 Pressing Process later inspects each file's real type and sends it to the
 RAG engine or the Excel engine (see file_processing_service.py).
 
+Importable types are ingestion/file_types.py's IMPORTABLE_EXTENSIONS:
+every Files-page category plus Excel/CSV.
+
 ZIP archives are untrusted input, so extraction never uses extractall():
 each member is read individually through a size-capped stream, paths are
 flattened to a safe basename (no zip-slip), and archive-wide limits stop
@@ -24,10 +27,9 @@ from werkzeug.datastructures import FileStorage
 
 from app.models.file_resource import SOURCE_ZIP
 from app.services.file_type_detection import (
-    FILE_TYPE_FOR_ENGINE,
     SUPPORTED_EXTENSIONS,
-    engine_for_extension,
     extension_of,
+    file_type_for_extension,
 )
 
 MAX_ZIP_MEMBERS = 500                     # files considered per archive
@@ -51,9 +53,9 @@ class ImportReport:
 
 
 def file_type_for_name(filename: str) -> str | None:
-    """The Files-page file_type a name claims (documents / spreadsheets),
-    or None when no engine handles that extension."""
-    return FILE_TYPE_FOR_ENGINE.get(engine_for_extension(extension_of(filename)))
+    """The Files-page file_type a name claims (documents, images, ...,
+    spreadsheets), or None when no engine handles that extension."""
+    return file_type_for_extension(extension_of(filename))
 
 
 def save_imported_file(user, filename, stream, *, source, source_ref=None, description=None):

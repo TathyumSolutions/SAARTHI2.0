@@ -1,0 +1,707 @@
+{% extends "base.html" %}
+{% block title %}Guardrails & Governance – Saarthi{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .gr-page { max-width: 1100px; padding-bottom: 90px; }
+    .gr-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 8px; }
+    .gr-header h2 { margin: 0; }
+    .gr-sub { color: var(--text-secondary); font-size: 13px; margin: 4px 0 16px; line-height: 1.5; }
+    .gr-banner { border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; border: 1px solid; }
+    .gr-banner.monitor { background: rgba(250, 204, 21, 0.08); border-color: rgba(250, 204, 21, 0.4); color: #facc15; }
+    .gr-banner.off { background: rgba(244, 135, 113, 0.08); border-color: rgba(244, 135, 113, 0.4); color: #F48771; }
+    .gr-banner.warn { background: rgba(96, 165, 250, 0.08); border-color: rgba(96, 165, 250, 0.4); color: #93c5fd; }
+    .gr-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; }
+    .gr-tab { background: none; border: none; color: var(--text-secondary); padding: 9px 12px; cursor: pointer; font-size: 13px; border-bottom: 2px solid transparent; }
+    .gr-tab.active { color: var(--accent-green); border-bottom-color: var(--accent-green); font-weight: 600; }
+    .gr-panel { display: none; }
+    .gr-panel.active { display: block; }
+    .gr-card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 16px 18px; margin-bottom: 14px; }
+    .gr-card h3 { font-size: 15px; margin: 0 0 4px; color: var(--accent-green); }
+    .gr-card > p.desc { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.5; }
+    .gr-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.05); }
+    .gr-row:first-of-type { border-top: none; }
+    .gr-row .lbl { font-size: 13.5px; color: var(--text-primary); }
+    .gr-row .hint { font-size: 12px; color: var(--text-secondary); margin-top: 3px; line-height: 1.45; }
+    .gr-row .ctl { flex-shrink: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; color: var(--text-secondary); }
+    .gr-sub-opts { margin: 6px 0 4px 18px; padding: 10px 12px; border-left: 2px solid var(--border-color); display: flex; flex-wrap: wrap; gap: 12px 18px; }
+    .gr-sub-opts label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); min-width: 160px; }
+    .gr-input, .gr-select, .gr-textarea { background: var(--dark-bg); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 7px 9px; font-size: 13px; }
+    .gr-input[type=number] { width: 110px; }
+    .gr-textarea { width: 100%; min-height: 70px; font-family: inherit; resize: vertical; }
+    .gr-wide { flex: 1 1 100%; }
+    .gr-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
+    .gr-check input { width: 16px; height: 16px; accent-color: var(--accent-green); }
+    .gr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .gr-table th, .gr-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+    .gr-table th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+    .gr-btn { background: none; border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+    .gr-btn:hover { border-color: var(--accent-green); }
+    .gr-btn.primary { background: var(--accent-green); color: var(--dark-bg); border-color: var(--accent-green); font-weight: 600; }
+    .gr-btn.danger { color: #F48771; }
+    .gr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .gr-savebar { position: fixed; bottom: 0; right: 0; left: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 12px 28px; background: var(--panel-bg); border-top: 1px solid var(--border-color); z-index: 50; }
+    .gr-savebar .state { font-size: 12.5px; color: var(--text-secondary); margin-right: auto; padding-left: 280px; }
+    .gr-savebar .state.dirty { color: #facc15; }
+    .gr-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; border: 1px solid var(--border-color); color: var(--text-secondary); white-space: nowrap; }
+    .gr-pill.ok { color: #4ec9b0; border-color: rgba(78, 201, 176, 0.5); }
+    .gr-pill.err, .gr-pill.block { color: #F48771; border-color: rgba(244, 135, 113, 0.5); }
+    .gr-pill.warn, .gr-pill.regenerate { color: #facc15; border-color: rgba(250, 204, 21, 0.5); }
+    .gr-pill.mask { color: #93c5fd; border-color: rgba(147, 197, 253, 0.5); }
+    .gr-provider-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .gr-provider-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 16px; margin-top: 12px; }
+    .gr-provider-body label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+    .gr-provider-body .full { grid-column: 1 / -1; }
+    .gr-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+    .gr-msg { font-size: 12.5px; margin-top: 8px; }
+    .gr-msg.ok { color: #4ec9b0; } .gr-msg.err { color: #F48771; }
+    .gr-engine { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+    .gr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .gr-result { white-space: pre-wrap; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; font-size: 13px; margin-top: 8px; }
+    .gr-muted { color: var(--text-secondary); font-size: 12.5px; }
+    .gr-toast { position: fixed; top: 18px; right: 18px; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; font-size: 13px; z-index: 100; display: none; max-width: 420px; }
+    @media (max-width: 900px) { .gr-row { flex-direction: column; } .gr-row .ctl { justify-content: flex-start; } .gr-savebar .state { padding-left: 0; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="gr-page" id="grPage">
+    <div class="gr-header">
+        <div>
+            <h2>🛡️ Guardrails &amp; Governance</h2>
+            <p class="gr-sub">Admin only. Every check below runs only when it is ticked, and applies to everyone in your company -
+                chat, the public API, and alerts &amp; subscriptions. Checks can run on Saarthi's built-in engines or on a
+                cloud guardrail service you connect under <strong>Providers</strong> (AWS, Azure, GCP and others).</p>
+        </div>
+    </div>
+    <div id="grBanners"></div>
+
+    <div class="gr-tabs" id="grTabs">
+        <button class="gr-tab active" data-tab="general">General</button>
+        <button class="gr-tab" data-tab="hallucination">Hallucination</button>
+        <button class="gr-tab" data-tab="pii">PII Protection</button>
+        <button class="gr-tab" data-tab="language">Language &amp; Content</button>
+        <button class="gr-tab" data-tab="prompt">Prompt Safety &amp; Scope</button>
+        <button class="gr-tab" data-tab="providers">Providers</button>
+        <button class="gr-tab" data-tab="messages">Messages &amp; Alerts</button>
+        <button class="gr-tab" data-tab="test">Test Console</button>
+        <button class="gr-tab" data-tab="violations">Violations</button>
+    </div>
+
+    <!-- A. GENERAL -->
+    <section class="gr-panel active" data-panel="general">
+        <div class="gr-card">
+            <h3>General controls</h3>
+            <p class="desc">Turn guardrails on, choose whether they act or only observe, and where they apply.</p>
+            <div class="gr-row"><div><div class="lbl">Enable guardrails</div><div class="hint">Master switch. When off, nothing on this page runs.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="general.enabled"></div></div>
+            <div class="gr-row"><div><div class="lbl">Monitor mode (log only, don't act)</div><div class="hint">Every ticked check runs and is logged under Violations, but nothing is masked, blocked or regenerated. Use it to tune settings before switching to Enforce.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="general.monitor_mode"></div></div>
+            <div class="gr-row"><div><div class="lbl">Apply to</div><div class="hint">Which ways of asking Saarthi are guarded.</div></div>
+                <div class="ctl">
+                    <label class="gr-check"><input type="checkbox" data-path="general.apply_to.chat"> Chat</label>
+                    <label class="gr-check"><input type="checkbox" data-path="general.apply_to.api"> Public API</label>
+                    <label class="gr-check"><input type="checkbox" data-path="general.apply_to.alerts"> Alerts &amp; Subscriptions</label>
+                </div></div>
+            <div class="gr-row"><div><div class="lbl">Show "Safety Checks" step in Chain of Thought</div></div>
+                <div class="ctl"><input type="checkbox" data-path="general.show_cot_step"></div></div>
+        </div>
+        <div class="gr-card">
+            <h3>Policy file</h3>
+            <p class="desc">Copy settings between companies or environments. Provider credentials are never included.</p>
+            <div class="gr-actions" style="justify-content: flex-start;">
+                <button class="gr-btn" id="grExport">Export policy (JSON)</button>
+                <button class="gr-btn" id="grImportBtn">Import policy…</button>
+                <input type="file" id="grImportFile" accept="application/json,.json" style="display:none">
+                <button class="gr-btn danger" id="grReset">Reset to defaults</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- B. HALLUCINATION -->
+    <section class="gr-panel" data-panel="hallucination">
+        <div class="gr-card">
+            <h3>Prevention</h3>
+            <p class="desc">Applied while the answer is written.</p>
+            <div class="gr-row"><div><div class="lbl">Strict grounding instructions in the prompt</div><div class="hint">Tells the model to answer only from the retrieved data and to say so when the data doesn't hold the answer.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.strict_prompt.enabled"></div></div>
+            <div class="gr-row"><div><div class="lbl">Low-creativity answers</div><div class="hint">Temperature for the final answer-writing step.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.low_temperature.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="hallucination.low_temperature.enabled">
+                <label class="field">Temperature (0 – 0.3)<input class="gr-input" type="number" min="0" max="0.3" step="0.05" data-path="hallucination.low_temperature.temperature"></label>
+            </div>
+            <div class="gr-row"><div><div class="lbl">Refuse when no data is found</div><div class="hint">If a database or spreadsheet query returned nothing but the answer still states figures, replace it with the "no data" message.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.refuse_when_no_data.enabled"></div></div>
+        </div>
+        <div class="gr-card">
+            <h3>Detection</h3>
+            <p class="desc">Checks run on the finished answer.</p>
+            <div class="gr-row"><div><div class="lbl">Numeric fact check</div><div class="hint">Every figure in the answer must exist in the retrieved rows, source text or computed totals, or be a simple aggregate of them (sum, average, min, max, count, share, difference). Understands ₹, lakh/crore, K/M/B, % and rounding. Built-in, no AI call.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.numeric_check.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="hallucination.numeric_check.enabled">
+                <label class="field">Tolerance (%)<input class="gr-input" type="number" min="0" max="25" step="0.1" data-path="hallucination.numeric_check.tolerance_pct"></label>
+                <label class="field">Ignore whole numbers up to<input class="gr-input" type="number" min="0" max="1000" step="1" data-path="hallucination.numeric_check.ignore_small_integers_upto"></label>
+            </div>
+            <div class="gr-row"><div><div class="lbl">Empty-result check</div><div class="hint">Flags an answer that gives figures although the data source returned no rows.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.empty_result_check.enabled"></div></div>
+            <div class="gr-row"><div><div class="lbl">AI judge: faithfulness to retrieved data</div><div class="hint">A judge model scores 0–100 how well the data supports the answer. Adds one model call per checked answer.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.faithfulness_judge.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="hallucination.faithfulness_judge.enabled">
+                <div class="gr-engine gr-wide" data-engine="hallucination.faithfulness_judge" data-capability="grounding"></div>
+                <label class="field">Judge model (built-in judge)<select class="gr-select" data-path="hallucination.faithfulness_judge.judge_model" data-options="judge_models"></select></label>
+                <label class="field">Pass score (0–100)<input class="gr-input" type="number" min="0" max="100" data-path="hallucination.faithfulness_judge.pass_score"></label>
+                <label class="field">Sample rate (% of answers)<input class="gr-input" type="number" min="0" max="100" data-path="hallucination.faithfulness_judge.sample_rate"></label>
+            </div>
+            <div class="gr-row"><div><div class="lbl">AI judge: relevance to the question</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.relevance_judge.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="hallucination.relevance_judge.enabled">
+                <div class="gr-engine gr-wide" data-engine="hallucination.relevance_judge" data-capability="grounding"></div>
+                <label class="field">Judge model (built-in judge)<select class="gr-select" data-path="hallucination.relevance_judge.judge_model" data-options="judge_models"></select></label>
+                <label class="field">Pass score (0–100)<input class="gr-input" type="number" min="0" max="100" data-path="hallucination.relevance_judge.pass_score"></label>
+                <label class="field">Sample rate (% of answers)<input class="gr-input" type="number" min="0" max="100" data-path="hallucination.relevance_judge.sample_rate"></label>
+            </div>
+            <div class="gr-row"><div><div class="lbl">When a check fails</div></div>
+                <div class="ctl">
+                    <label class="gr-check"><input type="radio" name="onfail" value="warn" data-path="hallucination.on_fail"> Warn badge only</label>
+                    <label class="gr-check"><input type="radio" name="onfail" value="regenerate" data-path="hallucination.on_fail"> Regenerate once, then warn</label>
+                    <label class="gr-check"><input type="radio" name="onfail" value="block" data-path="hallucination.on_fail"> Block and show message</label>
+                </div></div>
+        </div>
+        <div class="gr-card">
+            <h3>Transparency</h3>
+            <div class="gr-row"><div><div class="lbl">Show source attribution under each answer</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.source_attribution.enabled"></div></div>
+            <div class="gr-row"><div><div class="lbl">Show "Verified / Unverified" badge on answers</div></div>
+                <div class="ctl"><input type="checkbox" data-path="hallucination.verified_badge.enabled"></div></div>
+        </div>
+    </section>
+
+    <!-- C. PII -->
+    <section class="gr-panel" data-panel="pii">
+        <div class="gr-card">
+            <h3>PII protection</h3>
+            <div class="gr-row"><div><div class="lbl">Enable PII protection</div><div class="hint">Detection engine for questions and answers. Result tables, insights and scheduled emails always use the built-in detector for speed.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="pii.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="pii.enabled">
+                <div class="gr-engine gr-wide" data-engine="pii" data-capability="pii"></div>
+            </div>
+        </div>
+        <div class="gr-card" data-show-when="pii.enabled">
+            <h3>What to detect</h3>
+            <p class="desc"><strong>Mask</strong> hides the value (XXXX-XXXX-1234), <strong>Block</strong> refuses the question or withholds the answer, <strong>Allow</strong> lets it through. Names and addresses need a cloud engine.</p>
+            <table class="gr-table" id="grPiiTable"><thead><tr><th>PII type</th><th>Detect</th><th>Action</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div class="gr-card" data-show-when="pii.enabled">
+            <h3>Custom patterns</h3>
+            <p class="desc">Your own identifiers, e.g. a loan number format <code>LN-\d{8}</code> (Python regular expression).</p>
+            <table class="gr-table" id="grPatterns"><thead><tr><th>Name</th><th>Pattern</th><th>Action</th><th></th></tr></thead><tbody></tbody></table>
+            <div class="gr-actions" style="justify-content:flex-start;"><button class="gr-btn" id="grAddPattern">+ Add pattern</button></div>
+            <div class="gr-row" style="margin-top:8px;"><div class="gr-wide"><div class="lbl">Allow-list</div><div class="hint">Values that are never masked, one per line (e.g. your support email).</div>
+                <textarea class="gr-textarea" data-path="pii.allow_list" data-type="list"></textarea></div></div>
+        </div>
+        <div class="gr-card" data-show-when="pii.enabled">
+            <h3>Where to apply</h3>
+            <div class="gr-row"><div><div class="lbl">Check the user's question</div><div class="hint">Questions containing a "Block" type are refused.</div></div><div class="ctl"><input type="checkbox" data-path="pii.apply.input"></div></div>
+            <div class="gr-row"><div><div class="lbl">Protect PII sent to external AI models</div><div class="hint">Before a question or data rows go to OpenAI, Anthropic, Gemini or another cloud model, PII is replaced with tokens like [[PAN_1]]; real values are restored in the reply, so queries still work. Local Ollama models are not affected.</div></div><div class="ctl"><input type="checkbox" data-path="pii.apply.external_llm"></div></div>
+            <div class="gr-row"><div><div class="lbl">Mask in the answer text and insights</div></div><div class="ctl"><input type="checkbox" data-path="pii.apply.answer"></div></div>
+            <div class="gr-row"><div><div class="lbl">Mask in result tables, Excel exports and scheduled emails</div></div><div class="ctl"><input type="checkbox" data-path="pii.apply.tables"></div></div>
+            <div class="gr-row"><div><div class="lbl">Treat columns named like PII as PII</div><div class="hint">Masks every value in columns such as aadhaar_no, pan, email, mobile, account_number, customer_name.</div></div><div class="ctl"><input type="checkbox" data-path="pii.apply.pii_columns"></div></div>
+            <div class="gr-row"><div><div class="lbl">Mask in Query Logs, LLM Call logs and server logs</div></div><div class="ctl"><input type="checkbox" data-path="pii.apply.logs"></div></div>
+            <div class="gr-row"><div><div class="lbl">Roles that see unmasked values</div><div class="hint">Findings are still logged for these roles.</div></div>
+                <div class="ctl"><label class="gr-check"><input type="checkbox" data-path="pii.unmasked_roles.admin"> Admin</label>
+                    <label class="gr-check"><input type="checkbox" data-path="pii.unmasked_roles.user"> User</label></div></div>
+        </div>
+    </section>
+
+    <!-- D. LANGUAGE -->
+    <section class="gr-panel" data-panel="language">
+        <div class="gr-card">
+            <h3>Profanity filter</h3>
+            <div class="gr-row"><div><div class="lbl">On user questions</div></div>
+                <div class="ctl"><input type="checkbox" data-path="language.input.enabled">
+                    <select class="gr-select" data-path="language.input.action"><option value="block">Block with message</option><option value="warn">Warn and continue</option></select></div></div>
+            <div class="gr-row"><div><div class="lbl">On answers</div></div>
+                <div class="ctl"><input type="checkbox" data-path="language.output.enabled">
+                    <select class="gr-select" data-path="language.output.action"><option value="mask">Mask (f***)</option><option value="block">Block</option></select></div></div>
+            <div class="gr-sub-opts"><div class="gr-engine gr-wide" data-engine="language" data-capability="profanity"></div></div>
+            <div class="gr-row"><div><div class="lbl">Languages (built-in engine)</div></div>
+                <div class="ctl"><label class="gr-check"><input type="checkbox" data-path="language.languages.en"> English</label>
+                    <label class="gr-check"><input type="checkbox" data-path="language.languages.hi"> Hindi</label>
+                    <label class="gr-check"><input type="checkbox" data-path="language.languages.hinglish"> Hinglish</label></div></div>
+            <div class="gr-row"><div class="gr-wide"><div class="lbl">Custom blocked words</div><div class="hint">One per line. Phrases allowed.</div><textarea class="gr-textarea" data-path="language.custom_blocked" data-type="list"></textarea></div></div>
+            <div class="gr-row"><div class="gr-wide"><div class="lbl">Allowed terms</div><div class="hint">Words that must never be flagged, one per line.</div><textarea class="gr-textarea" data-path="language.allowed_terms" data-type="list"></textarea></div></div>
+        </div>
+        <div class="gr-card">
+            <h3>Harmful content</h3>
+            <div class="gr-row"><div><div class="lbl">Hate / harassment / violence / sexual / self-harm detection (AI-based)</div><div class="hint">Needs a connected provider: Azure Content Safety, AWS Bedrock, GCP Model Armor, OpenAI Moderation or Llama Guard.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="language.toxicity.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="language.toxicity.enabled">
+                <div class="gr-engine gr-wide" data-engine="language.toxicity" data-capability="toxicity"></div>
+                <label class="field">Sensitivity<select class="gr-select" data-path="language.toxicity.sensitivity"><option value="low">Low (only severe)</option><option value="medium">Medium</option><option value="high">High (flag mild)</option></select></label>
+                <label class="field">Action<select class="gr-select" data-path="language.toxicity.action"><option value="block">Block</option><option value="warn">Warn</option></select></label>
+            </div>
+            <div class="gr-row"><div><div class="lbl">Flag users with repeated violations</div></div>
+                <div class="ctl"><input type="checkbox" data-path="language.repeat_offenders.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="language.repeat_offenders.enabled">
+                <label class="field">Flagged questions<input class="gr-input" type="number" min="1" data-path="language.repeat_offenders.threshold"></label>
+                <label class="field">Within (hours)<input class="gr-input" type="number" min="1" data-path="language.repeat_offenders.window_hours"></label>
+                <label class="gr-check"><input type="checkbox" data-path="language.repeat_offenders.notify_email"> Email admins</label>
+            </div>
+        </div>
+    </section>
+
+    <!-- E. PROMPT SAFETY -->
+    <section class="gr-panel" data-panel="prompt">
+        <div class="gr-card">
+            <h3>Prompt safety</h3>
+            <div class="gr-row"><div><div class="lbl">Prompt-injection / jailbreak detection</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.injection.enabled">
+                    <select class="gr-select" data-path="prompt_safety.injection.action"><option value="block">Block</option><option value="warn">Warn</option></select></div></div>
+            <div class="gr-sub-opts" data-show-when="prompt_safety.injection.enabled"><div class="gr-engine gr-wide" data-engine="prompt_safety.injection" data-capability="injection"></div></div>
+            <div class="gr-row"><div><div class="lbl">Treat document and API content as untrusted</div><div class="hint">Flags data sources whose content tries to give the AI instructions.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.untrusted_content.enabled"></div></div>
+            <div class="gr-row"><div><div class="lbl">Block data-changing requests (delete / update / drop)</div><div class="hint">Also withholds any generated SQL that is not read-only.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.block_data_changes.enabled"></div></div>
+            <div class="gr-row"><div><div class="lbl">Maximum question length</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.max_length.enabled">
+                    <input class="gr-input" type="number" min="50" data-path="prompt_safety.max_length.chars"> characters</div></div>
+            <div class="gr-row"><div><div class="lbl">Protected material (copyrighted text) detection</div><div class="hint">Azure Content Safety.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.protected_material.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="prompt_safety.protected_material.enabled"><div class="gr-engine gr-wide" data-engine="prompt_safety.protected_material" data-capability="protected_material"></div></div>
+            <div class="gr-row"><div><div class="lbl">Malicious URL detection</div><div class="hint">GCP Model Armor.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.malicious_urls.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="prompt_safety.malicious_urls.enabled"><div class="gr-engine gr-wide" data-engine="prompt_safety.malicious_urls" data-capability="malicious_url"></div></div>
+        </div>
+        <div class="gr-card">
+            <h3>Topic scope</h3>
+            <div class="gr-row"><div><div class="lbl">Restrict to business topics</div><div class="hint">Denied topics are refused. With allowed topics listed, a general-knowledge answer that mentions none of them is refused. With AWS Bedrock, the guardrail's own denied topics apply too.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="prompt_safety.topics.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="prompt_safety.topics.enabled">
+                <div class="gr-engine gr-wide" data-engine="prompt_safety.topics" data-capability="topics"></div>
+                <label class="field gr-wide">Allowed topics (one per line)<textarea class="gr-textarea" data-path="prompt_safety.topics.allowed" data-type="list"></textarea></label>
+                <label class="field gr-wide">Denied topics (one per line)<textarea class="gr-textarea" data-path="prompt_safety.topics.denied" data-type="list"></textarea></label>
+            </div>
+        </div>
+    </section>
+
+    <!-- G. PROVIDERS -->
+    <section class="gr-panel" data-panel="providers">
+        <div class="gr-card">
+            <h3>Shared provider settings</h3>
+            <div class="gr-row"><div><div class="lbl">Timeout per check</div></div><div class="ctl"><input class="gr-input" type="number" min="200" max="30000" step="100" data-path="providers.timeout_ms"> ms</div></div>
+            <div class="gr-row"><div><div class="lbl">If a provider fails or times out</div></div>
+                <div class="ctl"><select class="gr-select" data-path="providers.on_failure"><option value="builtin">Use the built-in engine instead</option><option value="allow">Allow (fail-open)</option><option value="block">Block (fail-closed)</option></select></div></div>
+            <div class="gr-row"><div><div class="lbl">Cache identical checks</div></div>
+                <div class="ctl"><input type="checkbox" data-path="providers.cache.enabled"><input class="gr-input" type="number" min="0" max="1440" data-path="providers.cache.minutes"> minutes</div></div>
+            <div class="gr-row"><div><div class="lbl">Mask PII with the built-in engine before sending text to a cloud guardrail</div><div class="hint">Applies to every cloud check except PII detection itself, which needs the raw text.</div></div>
+                <div class="ctl"><input type="checkbox" data-path="providers.mask_before_cloud"></div></div>
+        </div>
+        <div class="gr-banner warn">Text checked by a cloud provider is sent to that provider. Each card shows where. Credentials are encrypted at rest and never shown again after saving - leave a secret field blank to keep the saved value.</div>
+        <div id="grProviders"></div>
+    </section>
+
+    <!-- F. MESSAGES -->
+    <section class="gr-panel" data-panel="messages">
+        <div class="gr-card">
+            <h3>User-facing messages</h3>
+            <p class="desc">Shown to users when a guardrail acts.</p>
+            <div id="grMessages"></div>
+        </div>
+        <div class="gr-card">
+            <h3>Notifications &amp; retention</h3>
+            <div class="gr-row"><div><div class="lbl">Email admins when a request is blocked</div></div><div class="ctl"><input type="checkbox" data-path="notifications.email_on_block.enabled"></div></div>
+            <div class="gr-sub-opts" data-show-when="notifications.email_on_block.enabled">
+                <label class="field gr-wide">Recipients (one per line)<textarea class="gr-textarea" data-path="notifications.email_on_block.recipients" data-type="list"></textarea></label>
+            </div>
+            <div class="gr-row"><div><div class="lbl">Keep guardrail events for</div></div>
+                <div class="ctl"><select class="gr-select" data-path="retention_days" data-type="number"><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option></select></div></div>
+        </div>
+    </section>
+
+    <!-- TEST CONSOLE -->
+    <section class="gr-panel" data-panel="test">
+        <div class="gr-card">
+            <h3>Test console</h3>
+            <p class="desc">Paste a question or an answer to see which rules fire and what the user would see in Enforce mode. Nothing is run against your data and nothing is logged. Cloud providers are called if selected.</p>
+            <div class="gr-row"><div><div class="lbl">Check as</div></div>
+                <div class="ctl"><label class="gr-check"><input type="radio" name="grStage" value="input" checked> User question</label>
+                    <label class="gr-check"><input type="radio" name="grStage" value="output"> AI answer</label>
+                    <label class="gr-check"><input type="checkbox" id="grUseUnsaved" checked> Use unsaved settings</label></div></div>
+            <textarea class="gr-textarea" id="grTestText" style="min-height:100px" placeholder="e.g. Show loans for PAN ABCPE1234F and email ravi@example.com"></textarea>
+            <div id="grTestOutputExtras" style="display:none; margin-top:10px;">
+                <label class="gr-muted">Question the answer was for</label>
+                <input class="gr-input" id="grTestQuestion" style="width:100%; margin:4px 0 8px;">
+                <label class="gr-muted">Source data / context (for fact checks)</label>
+                <textarea class="gr-textarea" id="grTestContext" placeholder="e.g. region,sales&#10;APAC,120&#10;EU,80"></textarea>
+            </div>
+            <div class="gr-actions"><button class="gr-btn primary" id="grRunTest">Run checks</button></div>
+            <div id="grTestResult"></div>
+        </div>
+    </section>
+
+    <!-- VIOLATIONS -->
+    <section class="gr-panel" data-panel="violations">
+        <div class="gr-card">
+            <h3>Violations log</h3>
+            <div class="gr-actions" style="justify-content:flex-start; margin-top:0;">
+                <select class="gr-select" id="grEvDays"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></select>
+                <select class="gr-select" id="grEvCheck"><option value="">All checks</option></select>
+                <select class="gr-select" id="grEvAction"><option value="">All actions</option><option value="block">Block</option><option value="regenerate">Regenerate</option><option value="mask">Mask</option><option value="warn">Warn</option><option value="allow">Provider error</option></select>
+                <select class="gr-select" id="grEvStage"><option value="">Questions &amp; answers</option><option value="input">Questions</option><option value="output">Answers</option></select>
+                <button class="gr-btn" id="grEvRefresh">Refresh</button>
+            </div>
+            <div class="gr-chips" id="grEvSummary" style="margin-top:12px;"></div>
+            <div style="overflow-x:auto;"><table class="gr-table"><thead><tr><th>When</th><th>User</th><th>Channel</th><th>Stage</th><th>Check</th><th>Engine</th><th>Action</th><th>Detail</th></tr></thead><tbody id="grEvRows"></tbody></table></div>
+            <div class="gr-actions"><span class="gr-muted" id="grEvPageInfo"></span><button class="gr-btn" id="grEvPrev">Previous</button><button class="gr-btn" id="grEvNext">Next</button></div>
+        </div>
+    </section>
+</div>
+
+<div class="gr-savebar">
+    <span class="state" id="grSaveState">Loading…</span>
+    <button class="gr-btn" id="grDiscard">Discard changes</button>
+    <button class="gr-btn primary" id="grSave">Save policy</button>
+</div>
+<div class="gr-toast" id="grToast"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const MESSAGE_LABELS = {
+        pii_block: 'Question blocked for PII', language_block: 'Question blocked for language',
+        injection_block: 'Prompt-injection blocked', data_change_block: 'Data-change request blocked',
+        off_topic: 'Off-topic', too_long: 'Question too long', unsafe_content: 'Unsafe content',
+        unverified: 'Unverified answer', no_data: 'No data found', answer_blocked: 'Answer withheld'
+    };
+    const CHECK_LABELS = {
+        max_length: 'Question length', injection: 'Prompt injection', data_change: 'Read-only', profanity: 'Language',
+        toxicity: 'Harmful content', pii: 'PII', topics: 'Topic scope', malicious_urls: 'Malicious URL',
+        empty_result: 'Empty result', numeric_check: 'Numeric fact check', faithfulness_judge: 'Faithfulness',
+        relevance_judge: 'Relevance', untrusted_content: 'Untrusted content', protected_material: 'Protected material',
+        repeat_offender: 'Repeat violations', input_checks: 'Input checks', output_checks: 'Output checks'
+    };
+    let catalog = null, policy = null, savedJson = '', version = 0, providers = [], evPage = 1;
+
+    const $ = (sel, root) => (root || document).querySelector(sel);
+    const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function getPath(obj, path) { return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+    function setPath(obj, path, value) { const keys = path.split('.'); let o = obj; keys.slice(0, -1).forEach(k => { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }); o[keys[keys.length - 1]] = value; }
+    function toast(msg, isErr) { const t = $('#grToast'); t.textContent = msg; t.style.color = isErr ? '#F48771' : 'var(--text-primary)'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4500); }
+    async function api(url, options) {
+        const opts = Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {});
+        const res = await authFetch(url, opts);
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* non-JSON */ }
+        if (!res.ok) { throw new Error(data.message || data.error || ('Request failed (' + res.status + ')')); }
+        return data;
+    }
+
+    // ---------------- tabs ----------------
+    $$('.gr-tab').forEach(btn => btn.addEventListener('click', () => {
+        $$('.gr-tab').forEach(b => b.classList.toggle('active', b === btn));
+        $$('.gr-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === btn.dataset.tab));
+        try { localStorage.setItem('gr_tab', btn.dataset.tab); } catch (e) { /* storage off */ }
+        if (btn.dataset.tab === 'violations') loadEvents();
+    }));
+
+    // ---------------- form binding ----------------
+    function bindValue(el) {
+        const path = el.dataset.path, value = getPath(policy, path);
+        if (el.type === 'checkbox') el.checked = !!value;
+        else if (el.type === 'radio') el.checked = (el.value === value);
+        else if (el.dataset.type === 'list') el.value = (value || []).join('\n');
+        else if (el.tagName === 'SELECT') {
+            if (value != null && !Array.from(el.options).some(o => o.value === String(value))) {
+                const o = document.createElement('option'); o.value = value; o.textContent = value; el.appendChild(o);
+            }
+            el.value = value == null ? '' : String(value);
+        } else el.value = value == null ? '' : value;
+    }
+    function readValue(el) {
+        const path = el.dataset.path;
+        if (el.type === 'checkbox') return setPath(policy, path, el.checked);
+        if (el.type === 'radio') { if (el.checked) setPath(policy, path, el.value); return; }
+        if (el.dataset.type === 'list') return setPath(policy, path, el.value.split('\n').map(s => s.trim()).filter(Boolean));
+        if (el.type === 'number' || el.dataset.type === 'number') { const n = parseFloat(el.value); return setPath(policy, path, isNaN(n) ? 0 : n); }
+        setPath(policy, path, el.value);
+    }
+    function renderAll() {
+        $$('[data-options="judge_models"]').forEach(sel => {
+            sel.innerHTML = '<option value="">Same model the user asked with</option>' +
+                (catalog.judge_models || []).map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+        });
+        renderPiiTable(); renderPatterns(); renderMessages(); renderEngines();
+        $$('[data-path]', $('#grPage')).forEach(bindValue);
+        refreshVisibility(); refreshBanners(); markState();
+    }
+    function refreshVisibility() {
+        $$('[data-show-when]').forEach(el => { el.style.display = getPath(policy, el.dataset.showWhen) ? '' : 'none'; });
+    }
+    function refreshBanners(warnings) {
+        const g = policy.general, box = $('#grBanners');
+        let html = '';
+        if (!g.enabled) html += '<div class="gr-banner off">Guardrails are switched off - no checks run.</div>';
+        else if (g.monitor_mode) html += '<div class="gr-banner monitor">Monitor mode: checks run and are logged under Violations, but nothing is masked, blocked or regenerated. Untick "Monitor mode" on the General tab to enforce.</div>';
+        (warnings || box._warnings || []).forEach(w => html += `<div class="gr-banner warn">${esc(w)}</div>`);
+        if (warnings) box._warnings = warnings;
+        box.innerHTML = html;
+    }
+    function markState() {
+        const dirty = JSON.stringify(policy) !== savedJson;
+        const st = $('#grSaveState');
+        st.textContent = dirty ? 'Unsaved changes' : `Saved · version ${version}`;
+        st.classList.toggle('dirty', dirty);
+        $('#grSave').disabled = !dirty; $('#grDiscard').disabled = !dirty;
+    }
+    $('#grPage').addEventListener('change', ev => {
+        const el = ev.target;
+        if (el.dataset && el.dataset.path) { readValue(el); }
+        if (el.dataset && el.dataset.engineField) { setPath(policy, el.dataset.engineField, el.value); renderEngines(); }
+        if (el.dataset && el.dataset.pii) { const [name, field] = el.dataset.pii.split('|'); policy.pii.entities[name][field] = el.type === 'checkbox' ? el.checked : el.value; }
+        if (el.dataset && el.dataset.pattern) { const [i, field] = el.dataset.pattern.split('|'); policy.pii.custom_patterns[+i][field] = el.value; }
+        if (el.dataset && el.dataset.msg) { policy.messages[el.dataset.msg] = el.value; }
+        refreshVisibility(); refreshBanners(); markState();
+    });
+
+    // ---------------- PII table / patterns / messages ----------------
+    function renderPiiTable() {
+        const tbody = $('#grPiiTable tbody');
+        tbody.innerHTML = Object.entries(catalog.pii_types).map(([key, label]) => {
+            const e = policy.pii.entities[key] || { enabled: false, action: 'mask' };
+            return `<tr><td>${esc(label)}</td>
+                <td><input type="checkbox" data-pii="${key}|enabled" ${e.enabled ? 'checked' : ''}></td>
+                <td><select class="gr-select" data-pii="${key}|action">${['mask', 'block', 'allow'].map(a => `<option value="${a}" ${e.action === a ? 'selected' : ''}>${a[0].toUpperCase() + a.slice(1)}</option>`).join('')}</select></td></tr>`;
+        }).join('');
+    }
+    function renderPatterns() {
+        const tbody = $('#grPatterns tbody'), rows = policy.pii.custom_patterns || [];
+        tbody.innerHTML = rows.length ? rows.map((p, i) => `<tr>
+            <td><input class="gr-input" data-pattern="${i}|name" value="${esc(p.name)}" placeholder="Loan number"></td>
+            <td><input class="gr-input" style="width:100%" data-pattern="${i}|pattern" value="${esc(p.pattern)}" placeholder="LN-\\d{8}"></td>
+            <td><select class="gr-select" data-pattern="${i}|action">${['mask', 'block', 'allow'].map(a => `<option value="${a}" ${p.action === a ? 'selected' : ''}>${a}</option>`).join('')}</select></td>
+            <td><button class="gr-btn danger" data-remove-pattern="${i}">Remove</button></td></tr>`).join('')
+            : '<tr><td colspan="4" class="gr-muted">No custom patterns.</td></tr>';
+    }
+    $('#grAddPattern').addEventListener('click', () => { policy.pii.custom_patterns.push({ name: '', pattern: '', action: 'mask' }); renderPatterns(); markState(); });
+    $('#grPatterns').addEventListener('click', ev => {
+        const i = ev.target.dataset.removePattern;
+        if (i != null) { policy.pii.custom_patterns.splice(+i, 1); renderPatterns(); markState(); }
+    });
+    function renderMessages() {
+        $('#grMessages').innerHTML = Object.keys(MESSAGE_LABELS).map(key => `
+            <div class="gr-row"><div class="gr-wide"><div class="lbl">${esc(MESSAGE_LABELS[key])}</div>
+            <textarea class="gr-textarea" style="min-height:48px" data-msg="${key}">${esc(policy.messages[key])}</textarea></div></div>`).join('');
+    }
+
+    // ---------------- engine pickers ----------------
+    function engineOptions(capability, selected, allowNone) {
+        const enabled = new Set(providers.filter(p => p.enabled).map(p => p.provider_type));
+        const opts = (catalog.capability_engines[capability] || []).map(e => {
+            const builtin = e.startsWith('builtin');
+            const note = builtin ? '' : (enabled.has(e) ? '' : ' (not connected)');
+            return `<option value="${e}" ${e === selected ? 'selected' : ''}>${esc(catalog.engine_labels[e] + note)}</option>`;
+        });
+        return (allowNone ? `<option value="" ${!selected ? 'selected' : ''}>None</option>` : '') + opts.join('');
+    }
+    function renderEngines() {
+        $$('[data-engine]').forEach(box => {
+            const path = box.dataset.engine, cap = box.dataset.capability, block = getPath(policy, path) || {};
+            const engines = catalog.capability_engines[cap] || [];
+            const second = engines.length > 1 ? `
+                <span>Second engine</span><select class="gr-select" data-engine-field="${path}.second_engine">${engineOptions(cap, block.second_engine, true)}</select>
+                ${block.second_engine ? `<span>Flag when</span><select class="gr-select" data-engine-field="${path}.combine">
+                    <option value="any" ${block.combine !== 'all' ? 'selected' : ''}>either engine flags</option>
+                    <option value="all" ${block.combine === 'all' ? 'selected' : ''}>both engines agree</option></select>` : ''}` : '';
+            box.innerHTML = `<span>Engine</span><select class="gr-select" data-engine-field="${path}.engine">${engineOptions(cap, block.engine, false)}</select>${second}`;
+        });
+    }
+
+    // ---------------- providers ----------------
+    function fieldVisible(field, values) {
+        return Object.entries(field.show_if || {}).every(([k, v]) => values[k] === v);
+    }
+    function renderProviders() {
+        const box = $('#grProviders');
+        box.innerHTML = providers.map(p => {
+            const schema = catalog.provider_schemas[p.provider_type];
+            const status = p.last_test_status ? `<span class="gr-pill ${p.last_test_status === 'ok' ? 'ok' : 'err'}">${p.last_test_status === 'ok' ? 'Test passed' : 'Test failed'}</span>` : '';
+            const fields = schema.fields.map(f => {
+                const val = f.secret ? '' : (p.config[f.key] == null ? '' : p.config[f.key]);
+                const hidden = fieldVisible(f, p.config) ? '' : 'style="display:none"';
+                const req = f.required ? ' *' : '';
+                const placeholder = f.secret ? (p.secrets_set[f.key] ? 'Saved - leave blank to keep' : 'Not set') : (f.placeholder || '');
+                let input;
+                if (f.type === 'select') input = `<select class="gr-select" data-pf="${f.key}">${f.options.map(o => `<option value="${esc(o[0])}" ${String(val) === o[0] ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+                else if (f.type === 'textarea') input = `<textarea class="gr-textarea" data-pf="${f.key}" placeholder="${esc(placeholder)}"></textarea>`;
+                else if (f.type === 'list') input = `<input class="gr-input" data-pf="${f.key}" value="${esc((val || []).join(', '))}">`;
+                else input = `<input class="gr-input" data-pf="${f.key}" type="${f.type === 'password' ? 'password' : 'text'}" autocomplete="off" value="${esc(val)}" placeholder="${esc(placeholder)}">`;
+                return `<label class="field ${f.type === 'textarea' ? 'full' : ''}" data-field="${f.key}" ${hidden}>${esc(f.label + req)}${input}</label>`;
+            }).join('');
+            return `<div class="gr-card" data-provider="${p.provider_type}">
+                <div class="gr-provider-head"><div><h3>${esc(schema.label)}</h3>
+                    <div class="gr-muted">Checks: ${schema.capabilities.map(c => esc(c.replace('_', ' '))).join(', ')} · ${esc(schema.data_location)}</div></div>
+                    <div class="ctl" style="display:flex;gap:8px;align-items:center;">${status}<label class="gr-check"><input type="checkbox" data-pf-enabled ${p.enabled ? 'checked' : ''}> Enabled</label></div></div>
+                <p class="gr-muted" style="margin:8px 0 0;">${esc(schema.help)}</p>
+                <div class="gr-provider-body">${fields}</div>
+                <div class="gr-actions">
+                    ${p.configured ? '<button class="gr-btn danger" data-pact="delete">Remove connection</button>' : ''}
+                    <button class="gr-btn" data-pact="test">Test connection</button>
+                    <button class="gr-btn primary" data-pact="save">Save connection</button></div>
+                <div class="gr-msg ${p.last_test_status === 'error' ? 'err' : 'ok'}" data-pmsg>${p.last_test_message ? esc(p.last_test_message) : ''}</div>
+            </div>`;
+        }).join('');
+    }
+    function providerValues(card) {
+        const values = {};
+        $$('[data-pf]', card).forEach(el => {
+            if (el.closest('[data-field]').style.display === 'none') return;
+            values[el.dataset.pf] = el.value;
+        });
+        return values;
+    }
+    $('#grProviders').addEventListener('change', ev => {
+        const card = ev.target.closest('[data-provider]');
+        if (!card || !ev.target.dataset.pf) return;
+        const p = providers.find(x => x.provider_type === card.dataset.provider);
+        const schema = catalog.provider_schemas[p.provider_type];
+        const current = Object.assign({}, p.config, providerValues(card));
+        schema.fields.forEach(f => { const l = $(`[data-field="${f.key}"]`, card); if (l) l.style.display = fieldVisible(f, current) ? '' : 'none'; });
+    });
+    $('#grProviders').addEventListener('click', async ev => {
+        const action = ev.target.dataset.pact; if (!action) return;
+        const card = ev.target.closest('[data-provider]'), type = card.dataset.provider, msg = $('[data-pmsg]', card);
+        ev.target.disabled = true;
+        try {
+            if (action === 'delete') {
+                if (!confirm('Remove this connection and its saved credentials?')) return;
+                await api(`/api/guardrails/providers/${type}`, { method: 'DELETE' });
+                toast('Connection removed.');
+                await loadProviders();
+            } else if (action === 'test') {
+                msg.className = 'gr-msg'; msg.textContent = 'Testing…';
+                const r = await api(`/api/guardrails/providers/${type}/test`, { method: 'POST', body: JSON.stringify({ values: providerValues(card) }) })
+                    .catch(e => ({ ok: false, message: e.message }));
+                msg.className = 'gr-msg ' + (r.ok ? 'ok' : 'err'); msg.textContent = r.message;
+            } else {
+                const enabled = $('[data-pf-enabled]', card).checked;
+                const r = await api(`/api/guardrails/providers/${type}`, { method: 'PUT', body: JSON.stringify({ enabled, values: providerValues(card) }) });
+                toast(`${catalog.provider_schemas[type].label} saved${enabled ? ' and enabled' : ''}.`);
+                await loadProviders();
+            }
+        } catch (e) { msg.className = 'gr-msg err'; msg.textContent = e.message; }
+        finally { ev.target.disabled = false; }
+    });
+    async function loadProviders() {
+        providers = (await api('/api/guardrails/providers')).providers;
+        renderProviders(); renderEngines();
+    }
+
+    // ---------------- save / discard / import / export ----------------
+    async function savePolicy(body, url, method) {
+        const data = await api(url || '/api/guardrails/policy', { method: method || 'PUT', body: JSON.stringify(body) });
+        policy = data.policy; version = data.version; savedJson = JSON.stringify(policy);
+        renderAll(); refreshBanners(data.warnings || []);
+        return data;
+    }
+    $('#grSave').addEventListener('click', async () => {
+        try { await savePolicy({ policy, version }); toast('Guardrails policy saved.'); }
+        catch (e) { toast(e.message, true); }
+    });
+    $('#grDiscard').addEventListener('click', () => { policy = JSON.parse(savedJson); renderAll(); });
+    $('#grReset').addEventListener('click', async () => {
+        if (!confirm('Reset every guardrail setting to its default? Provider connections are kept.')) return;
+        try { await savePolicy({}, '/api/guardrails/policy/reset', 'POST'); toast('Policy reset to defaults.'); }
+        catch (e) { toast(e.message, true); }
+    });
+    $('#grExport').addEventListener('click', async () => {
+        const res = await authFetch('/api/guardrails/policy/export');
+        if (!res.ok) return toast('Export failed.', true);
+        const blob = await res.blob(), a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'saarthi-guardrails-policy.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    $('#grImportBtn').addEventListener('click', () => $('#grImportFile').click());
+    $('#grImportFile').addEventListener('change', async ev => {
+        const file = ev.target.files[0]; ev.target.value = '';
+        if (!file) return;
+        try {
+            const parsed = JSON.parse(await file.text());
+            await savePolicy({ policy: parsed.policy || parsed }, '/api/guardrails/policy/import', 'POST');
+            toast('Policy imported and saved.');
+        } catch (e) { toast(e.message.startsWith('Unexpected') ? 'That file is not valid JSON.' : e.message, true); }
+    });
+    window.addEventListener('beforeunload', ev => { if (policy && JSON.stringify(policy) !== savedJson) { ev.preventDefault(); ev.returnValue = ''; } });
+
+    // ---------------- test console ----------------
+    $$('input[name="grStage"]').forEach(r => r.addEventListener('change', () => {
+        $('#grTestOutputExtras').style.display = $('input[name="grStage"]:checked').value === 'output' ? '' : 'none';
+    }));
+    $('#grRunTest').addEventListener('click', async () => {
+        const btn = $('#grRunTest'), out = $('#grTestResult');
+        const body = { text: $('#grTestText').value, stage: $('input[name="grStage"]:checked').value,
+                       question: $('#grTestQuestion').value, context: $('#grTestContext').value };
+        if ($('#grUseUnsaved').checked) body.policy = policy;
+        btn.disabled = true; out.innerHTML = '<p class="gr-muted">Running…</p>';
+        try {
+            const r = await api('/api/guardrails/test', { method: 'POST', body: JSON.stringify(body) });
+            const rows = r.results.map(x => `<tr><td>${esc(CHECK_LABELS[x.check] || x.check)}</td><td>${esc(x.engine)}</td>
+                <td><span class="gr-pill ${esc(x.action)}">${esc(x.action)}</span></td>
+                <td>${esc(x.findings.map(f => f.label + (f.score != null ? ` (${Math.round(f.score * 100) / 100})` : '')).join(', '))}${x.error ? `<div class="gr-msg err">${esc(x.error)}</div>` : ''}</td></tr>`).join('');
+            out.innerHTML = `<p style="margin-top:12px;">Outcome: <span class="gr-pill ${esc(r.outcome)}">${esc(r.outcome)}</span></p>
+                <table class="gr-table"><thead><tr><th>Check</th><th>Engine</th><th>Action</th><th>Findings</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="gr-muted">No ticked check applies to this text.</td></tr>'}</tbody></table>
+                <p class="gr-muted" style="margin-top:12px;">What the user would see:</p><div class="gr-result">${esc(r.transformed)}</div>`;
+        } catch (e) { out.innerHTML = `<p class="gr-msg err">${esc(e.message)}</p>`; }
+        finally { btn.disabled = false; }
+    });
+
+    // ---------------- violations ----------------
+    $('#grEvCheck').innerHTML = '<option value="">All checks</option>' + Object.entries(CHECK_LABELS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    async function loadEvents() {
+        const params = new URLSearchParams({ days: $('#grEvDays').value, page: evPage, per_page: 50 });
+        [['check', '#grEvCheck'], ['action', '#grEvAction'], ['stage', '#grEvStage']].forEach(([k, s]) => { if ($(s).value) params.set(k, $(s).value); });
+        const tbody = $('#grEvRows');
+        tbody.innerHTML = '<tr><td colspan="8" class="gr-muted">Loading…</td></tr>';
+        try {
+            const r = await api('/api/guardrails/events?' + params.toString());
+            const sum = r.summary || {};
+            $('#grEvSummary').innerHTML = Object.entries(sum.by_action || {}).map(([a, n]) => `<span class="gr-pill ${esc(a)}">${esc(a)}: ${n}</span>`).join('') +
+                Object.entries(sum.by_check || {}).map(([c, n]) => `<span class="gr-pill">${esc(CHECK_LABELS[c] || c)}: ${n}</span>`).join('');
+            tbody.innerHTML = r.events.length ? r.events.map(ev => {
+                const d = ev.detail || {}, labels = (d.findings || []).map(f => f.label).slice(0, 5).join(', ');
+                return `<tr><td>${esc(new Date(ev.created_at + 'Z').toLocaleString())}</td><td>${esc(ev.user_name || ev.user_id || '')}</td>
+                    <td>${esc(ev.channel || '')}</td><td>${esc(ev.stage === 'input' ? 'Question' : 'Answer')}</td>
+                    <td>${esc(CHECK_LABELS[ev.check_name] || ev.check_name)}</td><td>${esc(ev.engine || '')}</td>
+                    <td><span class="gr-pill ${esc(ev.action)}">${esc(ev.action === 'allow' ? 'error' : ev.action)}</span>${ev.enforced ? '' : ' <span class="gr-pill">monitor</span>'}</td>
+                    <td>${esc(labels)}${d.error ? `<div class="gr-msg err">${esc(d.error)}</div>` : ''}${ev.excerpt ? `<div class="gr-muted">${esc(ev.excerpt)}</div>` : ''}${ev.query_code ? `<div class="gr-muted">Query ${esc(ev.query_code)}</div>` : ''}</td></tr>`;
+            }).join('') : '<tr><td colspan="8" class="gr-muted">No guardrail events in this period.</td></tr>';
+            const pages = Math.max(1, Math.ceil(r.total / r.per_page));
+            $('#grEvPageInfo').textContent = `${r.total} event(s) · page ${r.page} of ${pages}`;
+            $('#grEvPrev').disabled = r.page <= 1; $('#grEvNext').disabled = r.page >= pages;
+        } catch (e) { tbody.innerHTML = `<tr><td colspan="8" class="gr-msg err">${esc(e.message)}</td></tr>`; }
+    }
+    $('#grEvRefresh').addEventListener('click', () => { evPage = 1; loadEvents(); });
+    ['#grEvDays', '#grEvCheck', '#grEvAction', '#grEvStage'].forEach(s => $(s).addEventListener('change', () => { evPage = 1; loadEvents(); }));
+    $('#grEvPrev').addEventListener('click', () => { evPage = Math.max(1, evPage - 1); loadEvents(); });
+    $('#grEvNext').addEventListener('click', () => { evPage += 1; loadEvents(); });
+
+    // ---------------- init ----------------
+    async function init() {
+        try {
+            catalog = await api('/api/guardrails/catalog');
+            const p = await api('/api/guardrails/policy');
+            policy = p.policy; version = p.version; savedJson = JSON.stringify(policy);
+            providers = (await api('/api/guardrails/providers')).providers;
+            renderAll(); renderProviders(); refreshBanners(p.warnings || []);
+            let tab = null; try { tab = localStorage.getItem('gr_tab'); } catch (e) { /* storage off */ }
+            const btn = tab && $(`.gr-tab[data-tab="${tab}"]`); if (btn) btn.click();
+        } catch (e) {
+            $('#grPage').innerHTML = `<div class="gr-banner off">${esc(e.message.includes('Admin') ? 'Only company admins can manage guardrails.' : e.message)}</div>`;
+            $('.gr-savebar').style.display = 'none';
+        }
+    }
+    init();
+})();
+</script>
+{% endblock %}

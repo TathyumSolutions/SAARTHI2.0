@@ -72,8 +72,10 @@ import os
 import time
 from langchain_openai import ChatOpenAI
 from app.services.llm_call_logger import tracked_invoke, record_llm_call
+from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.ollama_client import OLLAMA_REQUEST_TIMEOUT, ollama_options
 from app.services.databridge_services.llm_output_guards import extract_sql
+from app.utils.instruction_settings import relative_date_rule
 
 
 class SQLGeneratorAgent:
@@ -162,6 +164,10 @@ class SQLGeneratorAgent:
 
 
         try:
+            # Relative periods ("last 6 months") count back from the newest
+            # date in the data, not today - see relative_date_rule().
+            date_rule = relative_date_rule(system_instructions)
+
             self_learning_block = ""
             if feedback_context:
                 self_learning_block = f"""
@@ -217,6 +223,14 @@ AGGREGATION RULES:
 - An aggregation with "function": "count_distinct" means COUNT(DISTINCT <column>) - never a plain COUNT(<column>).
 - Apply every expression in the Query Sense Output "filters" list in the WHERE (or HAVING, for aggregates) clause.
 - Use ORDER BY + LIMIT for top N queries, NOT RANK().
+- RATES, RATIOS AND PERCENTAGES: dividing two INTEGER columns or SUMs in
+  PostgreSQL truncates to 0 (e.g. SUM(rejected)/SUM(produced) = 0). Always cast
+  the numerator to NUMERIC, guard the denominator, aggregate before dividing and
+  round, e.g. ROUND(100.0 * SUM(t.qty_rejected)::numeric / NULLIF(SUM(t.qty_produced), 0), 2) AS rejection_rate_pct
+  Never average per-row ratios (AVG(a/b)) when the totals can be divided.
+- MONTHLY / PERIOD BREAKDOWNS: group by DATE_TRUNC('month', <date column>)::date
+  AS month (a real date such as 2026-05-01), never EXTRACT(MONTH ...) alone - a
+  bare month number loses the year and sorts wrongly across a year boundary.
 - NEVER use RANK(), ROW_NUMBER() unless explicitly requested.
 
 POSTGRESQL RULES:
@@ -224,6 +238,10 @@ POSTGRESQL RULES:
 - Use :: for type casting if needed.
 - Use ILIKE for case insensitive search.
 - Use NOW() not GETDATE().
+
+DATE RULES:
+- {date_rule}
+- If a Query Sense filter already applies a relative period this way, keep it as is.
 
 OUTPUT FORMAT:
 SELECT ... FROM ... JOIN ... ON ... WHERE ... GROUP BY ... ORDER BY ... LIMIT ...;
@@ -272,22 +290,27 @@ Return ONLY the PostgreSQL query, nothing else.
                 "max_tokens": self.llm_backend.get("max_tokens", 1024),
                 "temperature": self.llm_backend.get("temperature", 0.0)
                 }
-                _t0 = time.monotonic()
-                response = requests.post(
-                self.llm_backend["url"],
-                json=payload,
-                timeout=self.llm_backend.get("timeout", 300)
-                )
-                response.raise_for_status()
-                raw_text = response.text
-                raw_sql = self._parse_ollama_ndjson(raw_text)
-                _p_tok, _c_tok = self._extract_ollama_usage(raw_text)
-                record_llm_call(
-                    purpose="sql_generator.generate_sql", model_name="llama3", provider="ollama",
-                    prompt_text=prompt, response_text=raw_sql,
-                    prompt_tokens=_p_tok, completion_tokens=_c_tok,
-                    duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(
+                        self.llm_backend["url"],
+                        json=payload,
+                        timeout=self.llm_backend.get("timeout", 300)
+                    )
+                    response.raise_for_status()
+                    raw_text = response.text
+                    text = self._parse_ollama_ndjson(raw_text)
+                    _p_tok, _c_tok = self._extract_ollama_usage(raw_text)
+                    record_llm_call(
+                        purpose="sql_generator.generate_sql", model_name="llama3", provider="ollama",
+                        prompt_text=prompt, response_text=text,
+                        prompt_tokens=_p_tok, completion_tokens=_c_tok,
+                        duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
+                    )
+                    return text
+
+                raw_sql = run_with_fallback(_call_ollama, prompt, purpose="sql_generator.generate_sql",
+                                            local_model="llama3")
 
             elif str(target_model).startswith("api://"):
                 actual_model = target_model.replace("api://", "").lower()
@@ -316,21 +339,26 @@ Return ONLY the PostgreSQL query, nothing else.
                     "stream": False,
                     "options": ollama_options(0.0)
                 }
-                _t0 = time.monotonic()
-                response = requests.post(self.llm_backend["url"], json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
-                response.raise_for_status()
-                raw_text = response.text
-                if "{" in raw_text and "}" in raw_text:
-                    raw_sql = self._parse_ollama_ndjson(raw_text)
-                else:
-                    raw_sql = raw_text.strip()
-                _p_tok, _c_tok = self._extract_ollama_usage(raw_text)
-                record_llm_call(
-                    purpose="sql_generator.generate_sql", model_name=actual_model, provider="ollama",
-                    prompt_text=prompt, response_text=raw_sql,
-                    prompt_tokens=_p_tok, completion_tokens=_c_tok,
-                    duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(self.llm_backend["url"], json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
+                    response.raise_for_status()
+                    raw_text = response.text
+                    if "{" in raw_text and "}" in raw_text:
+                        text = self._parse_ollama_ndjson(raw_text)
+                    else:
+                        text = raw_text.strip()
+                    _p_tok, _c_tok = self._extract_ollama_usage(raw_text)
+                    record_llm_call(
+                        purpose="sql_generator.generate_sql", model_name=actual_model, provider="ollama",
+                        prompt_text=prompt, response_text=text,
+                        prompt_tokens=_p_tok, completion_tokens=_c_tok,
+                        duration_ms=int((time.monotonic() - _t0) * 1000), user_id=user_id,
+                    )
+                    return text
+
+                raw_sql = run_with_fallback(_call_ollama, prompt, purpose="sql_generator.generate_sql",
+                                            local_model=actual_model)
             else:
                 raise ValueError(f"Requested model '{target_model}' has no active route configuration.") 
             # Keep only the SQL statement: small models often add a markdown
@@ -345,6 +373,9 @@ Return ONLY the PostgreSQL query, nothing else.
 
         except Exception as e:
             print(f"❌ [SQLGeneratorAgent] LLM SQL generation error: {e}")
+            # Kept for execute(): without it a missing API key or a refused
+            # call reached the user as "LLM returned empty response".
+            self.last_llm_error = f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"
             return ""
 
     def execute(self, state: Dict[str, Any]) -> Dict[str, Any]:
@@ -368,6 +399,7 @@ Return ONLY the PostgreSQL query, nothing else.
             if feedback_context:
                 print(f"🧠 [FEEDBACK-DEBUG] [SQL] Using feedback context for SQL generation:\n{feedback_context}")
 
+            self.last_llm_error = None
             sql = self.generate_sql_from_querysense(
                 user_query,
                 query_sense_output,
@@ -381,7 +413,9 @@ Return ONLY the PostgreSQL query, nothing else.
 
             if not sql:
                 print(f"⚠️ [SQLGeneratorAgent] No SQL generated!")
-                state["error"] = "SQL generation failed - LLM returned empty response"
+                llm_error = getattr(self, "last_llm_error", None)
+                state["error"] = (f"SQL generation failed - the LLM call raised {llm_error}" if llm_error
+                                  else "SQL generation failed - LLM returned empty response")
                 state["generated_sql"] = None
             else:
                 state["generated_sql"] = sql
@@ -427,21 +461,28 @@ Return ONLY the PostgreSQL query, nothing else.
                         ).content.strip()
 
                     elif chosen_model == "llama3":
-                        _t0 = time.monotonic()
-                        resp = requests.post(self.llm_backend["url"], json={
-                        "model": "llama3",
-                        "prompt": extra_narration_prompt,
-                        "stream": False,
-                        "temperature": 0.3
-                        }, timeout=300)
-                        resp_json = resp.json()
-                        description = resp_json.get("response", "").strip()
-                        record_llm_call(
-                            purpose="sql_generator.narration", model_name="llama3", provider="ollama",
-                            prompt_text=extra_narration_prompt, response_text=description,
-                            prompt_tokens=resp_json.get("prompt_eval_count"), completion_tokens=resp_json.get("eval_count"),
-                            duration_ms=int((time.monotonic() - _t0) * 1000), user_id=_uid,
-                        )
+                        def _call_ollama() -> str:
+                            _t0 = time.monotonic()
+                            resp = requests.post(self.llm_backend["url"], json={
+                                "model": "llama3",
+                                "prompt": extra_narration_prompt,
+                                "stream": False,
+                                "temperature": 0.3
+                            }, timeout=300)
+                            resp.raise_for_status()
+                            resp_json = resp.json()
+                            text = resp_json.get("response", "").strip()
+                            record_llm_call(
+                                purpose="sql_generator.narration", model_name="llama3", provider="ollama",
+                                prompt_text=extra_narration_prompt, response_text=text,
+                                prompt_tokens=resp_json.get("prompt_eval_count"), completion_tokens=resp_json.get("eval_count"),
+                                duration_ms=int((time.monotonic() - _t0) * 1000), user_id=_uid,
+                            )
+                            return text
+
+                        description = run_with_fallback(
+                            _call_ollama, extra_narration_prompt, purpose="sql_generator.narration",
+                            local_model="llama3", temperature=0.3)
                     elif str(chosen_model).startswith("api://"):
                         actual_model = chosen_model.replace("api://", "").lower()
 
@@ -460,26 +501,33 @@ Return ONLY the PostgreSQL query, nothing else.
 
                     elif str(chosen_model).startswith("ollama://"):
                         actual_model = chosen_model.replace("ollama://", "")
-                        _t0 = time.monotonic()
-                        resp = requests.post(self.llm_backend["url"], json={
-                            "model": actual_model,
-                            "prompt": extra_narration_prompt,
-                            "stream": False,
-                            "options": ollama_options(0.3)
-                        }, timeout=OLLAMA_REQUEST_TIMEOUT)
+                        def _call_ollama() -> str:
+                            _t0 = time.monotonic()
+                            resp = requests.post(self.llm_backend["url"], json={
+                                "model": actual_model,
+                                "prompt": extra_narration_prompt,
+                                "stream": False,
+                                "options": ollama_options(0.3)
+                            }, timeout=OLLAMA_REQUEST_TIMEOUT)
+                            resp.raise_for_status()
 
-                        raw_resp = resp.text
-                        if "{" in raw_resp and "}" in raw_resp:
-                            description = self._parse_ollama_ndjson(raw_resp)
-                        else:
-                            description = raw_resp.strip()
-                        _p_tok, _c_tok = self._extract_ollama_usage(raw_resp)
-                        record_llm_call(
-                            purpose="sql_generator.narration", model_name=actual_model, provider="ollama",
-                            prompt_text=extra_narration_prompt, response_text=description,
-                            prompt_tokens=_p_tok, completion_tokens=_c_tok,
-                            duration_ms=int((time.monotonic() - _t0) * 1000), user_id=_uid,
-                        )
+                            raw_resp = resp.text
+                            if "{" in raw_resp and "}" in raw_resp:
+                                text = self._parse_ollama_ndjson(raw_resp)
+                            else:
+                                text = raw_resp.strip()
+                            _p_tok, _c_tok = self._extract_ollama_usage(raw_resp)
+                            record_llm_call(
+                                purpose="sql_generator.narration", model_name=actual_model, provider="ollama",
+                                prompt_text=extra_narration_prompt, response_text=text,
+                                prompt_tokens=_p_tok, completion_tokens=_c_tok,
+                                duration_ms=int((time.monotonic() - _t0) * 1000), user_id=_uid,
+                            )
+                            return text
+
+                        description = run_with_fallback(
+                            _call_ollama, extra_narration_prompt, purpose="sql_generator.narration",
+                            local_model=actual_model, temperature=0.3)
                     else:
                         description = "Successfully generated an optimized SQL query."
             

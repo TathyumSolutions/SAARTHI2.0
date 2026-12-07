@@ -94,8 +94,10 @@
                     Standing rules applied to every question you ask Saarthi &mdash; not just this session. For example: <em>&ldquo;For &lsquo;top N&rsquo; questions, rank by total sales amount unless I say otherwise.&rdquo;</em>
                     Charts show the top 5 categories by default (all records stay downloadable as Excel); to change that, add e.g. <em>&ldquo;Show top 10 in charts.&rdquo;</em>
                     Self-learning only reuses liked past questions at least 80% similar to the new one; to change that, add e.g. <em>&ldquo;Query match threshold 90%.&rdquo;</em>
+                    Relative periods are counted from the data, not the calendar: <em>&ldquo;For relative periods such as &lsquo;last 6 months&rsquo;, &lsquo;past 30 days&rsquo; or &lsquo;this year&rsquo;, treat the most recent date in the table&rsquo;s date column as the current date, not today&rsquo;s date.&rdquo;</em>
+                    This is applied by default; to count back from today instead, add <em>&ldquo;Use today&rsquo;s date as the current date for relative periods.&rdquo;</em>
                 </div>
-                <textarea id="queryInstructions" placeholder="e.g. For &quot;top N&quot; questions, rank by total sales amount unless told otherwise. Always show currency in USD. Show top 10 in charts."></textarea>
+                <textarea id="queryInstructions" placeholder="e.g. For &quot;top N&quot; questions, rank by total sales amount unless told otherwise. Always show currency in USD. Show top 10 in charts. For relative periods such as &quot;last 6 months&quot;, treat the most recent date in the table's date column as the current date."></textarea>
                 <div class="instructions-save-row">
                     <span class="instructions-save-status" id="instructionsSaveStatus"></span>
                     <button class="btn btn-primary" type="button" onclick="saveQueryInstructions()">Save Instructions</button>

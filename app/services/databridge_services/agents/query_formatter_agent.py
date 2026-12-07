@@ -303,6 +303,7 @@
 QueryFormatterAgent - Self-contained agent with enhanced debugging
 Executes SQL and formats results with optional insights and charts
 """
+from app.services.guardrails.context import guarded_invoke
 from typing import Dict, Any
 import os
 import pandas as pd
@@ -311,6 +312,7 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 import json
 import requests
+from app.services.ollama_fallback import run_with_fallback
 import traceback
 import re
 import os
@@ -367,7 +369,7 @@ Return ONLY valid JSON.
                 temperature=0.3,
                 openai_api_key=self.openai_key
                 )
-                ai_response = llm.invoke(prompt)
+                ai_response = guarded_invoke(llm, prompt)
                 result = ai_response.content.strip()
 
             elif model_to_use == "gpt-4o-mini":
@@ -378,15 +380,20 @@ Return ONLY valid JSON.
                 temperature=0.3,
                 openai_api_key=self.openai_key
                 )
-                ai_response = llm.invoke(prompt)
+                ai_response = guarded_invoke(llm, prompt)
                 result = ai_response.content.strip()
 
             elif model_to_use == "llama3":
                 print(f"🦙 [DataInsightGenerator] Routing insights to Local Ollama [llama3] Container Layer...")
                 payload = {"model": "llama3", "prompt": prompt, "stream": False, "format": "json"}
-                resp = requests.post(self.llm_url, json=payload, timeout=600)
-                resp.raise_for_status()
-                result = resp.json().get("response", "")
+                def _call_ollama() -> str:
+                    resp = requests.post(self.llm_url, json=payload, timeout=600)
+                    resp.raise_for_status()
+                    result = resp.json().get("response", "")
+                    return result
+
+                result = run_with_fallback(_call_ollama, prompt, purpose="query_formatter.insights",
+                                            local_model="llama3")
 
             elif str(model_to_use).startswith("api://"):
                 actual_model = model_to_use.replace("api://", "").lower()
@@ -400,27 +407,37 @@ Return ONLY valid JSON.
                     openai_fallback_key=self.openai_key,
                     strict=True,
                 )
-                ai_response = dynamic_llm.invoke(prompt)
+                ai_response = guarded_invoke(dynamic_llm, prompt)
                 result = ai_response.content.strip()
 
             elif str(model_to_use).startswith("ollama://"):
                 actual_model = model_to_use.replace("ollama://", "")
                 print(f"📦 [DataInsightGenerator] Dynamic Routing insights to Custom Local Ollama model: {actual_model}")
                 payload = {"model": actual_model, "prompt": prompt, "stream": False, "format": "json"}
-                resp = requests.post(self.llm_url, json=payload, timeout=600)
-                resp.raise_for_status()
-                raw_text = resp.text
-                if "{" in raw_text and "}" in raw_text:
-                    result = resp.json().get("response", "")
-                else:
-                    result = raw_text.strip()    
+                def _call_ollama() -> str:
+                    resp = requests.post(self.llm_url, json=payload, timeout=600)
+                    resp.raise_for_status()
+                    raw_text = resp.text
+                    if "{" in raw_text and "}" in raw_text:
+                        result = resp.json().get("response", "")
+                    else:
+                        result = raw_text.strip()    
+                    return result
+
+                result = run_with_fallback(_call_ollama, prompt, purpose="query_formatter.insights",
+                                            local_model=actual_model)
 
             else:
                 print(f"🦙 [DataInsightGenerator] Routing insights to Local Ollama ({model_to_use})...")
                 payload = {"model": model_to_use, "prompt": prompt, "stream": False, "format": "json"}
-                resp = requests.post(self.llm_url, json=payload, timeout=60)
-                resp.raise_for_status()
-                result = resp.json().get("response", "")
+                def _call_ollama() -> str:
+                    resp = requests.post(self.llm_url, json=payload, timeout=60)
+                    resp.raise_for_status()
+                    result = resp.json().get("response", "")
+                    return result
+
+                result = run_with_fallback(_call_ollama, prompt, purpose="query_formatter.insights",
+                                            local_model=model_to_use)
             try:
                 return json.loads(result)
             except json.JSONDecodeError:

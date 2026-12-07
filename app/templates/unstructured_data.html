@@ -347,7 +347,7 @@
     <p style="color: var(--text-secondary); margin-bottom: 24px;">
         Upload documents, images, videos, audio files, and email archives for processing and analysis -
         or import a whole ZIP folder or files from SharePoint. Process detects each file's type and sends
-        documents to the RAG engine and Excel/CSV files to the spreadsheet engine.
+        documents, images, audio, video and email to the RAG engine and Excel/CSV files to the spreadsheet engine.
     </p>
 
     <!-- Alert Messages -->
@@ -373,7 +373,7 @@
                 <div class="source-tab-icon">🗜️</div>
                 <div>
                     <div class="source-tab-name">ZIP Folder</div>
-                    <div class="source-tab-desc">Extract every document &amp; spreadsheet in a .zip</div>
+                    <div class="source-tab-desc">Extract every supported file in a .zip</div>
                 </div>
             </div>
             <div class="source-tab" data-source="sharepoint">
@@ -395,27 +395,27 @@
             <div class="file-type-card" data-type="documents">
                 <div class="file-type-icon">📄</div>
                 <div class="file-type-name">Documents</div>
-                <div class="file-type-formats">.pdf, .docx, .txt, .md</div>
+                <div class="file-type-formats">.{{ file_type_extensions["documents"] | join(", .") }}</div>
             </div>
             <div class="file-type-card" data-type="images">
                 <div class="file-type-icon">🖼️</div>
                 <div class="file-type-name">Images</div>
-                <div class="file-type-formats">.jpg, .png, .gif, .svg</div>
+                <div class="file-type-formats">.{{ file_type_extensions["images"] | join(", .") }}</div>
             </div>
             <div class="file-type-card" data-type="videos">
                 <div class="file-type-icon">🎥</div>
                 <div class="file-type-name">Videos</div>
-                <div class="file-type-formats">.mp4, .avi, .mov, .mkv</div>
+                <div class="file-type-formats">.{{ file_type_extensions["videos"] | join(", .") }}</div>
             </div>
             <div class="file-type-card" data-type="audio">
                 <div class="file-type-icon">🎵</div>
                 <div class="file-type-name">Audio Files</div>
-                <div class="file-type-formats">.mp3, .wav, .flac, .m4a</div>
+                <div class="file-type-formats">.{{ file_type_extensions["audio"] | join(", .") }}</div>
             </div>
             <div class="file-type-card" data-type="emails">
                 <div class="file-type-icon">📧</div>
                 <div class="file-type-name">Email Archives</div>
-                <div class="file-type-formats">.eml, .msg, .mbox</div>
+                <div class="file-type-formats">.{{ file_type_extensions["emails"] | join(", .") }}</div>
             </div>
         </div>
     </div>
@@ -457,7 +457,7 @@
             <div class="upload-area" id="zipArea">
                 <div class="upload-icon">🗜️</div>
                 <div class="upload-text">Drag &amp; drop .zip files here or click to browse</div>
-                <div class="upload-subtext">Supported inside: .pdf, .docx, .txt, .md, .xlsx, .xls, .csv - max 100MB per archive</div>
+                <div class="upload-subtext">Supported inside: documents, images, audio, video, email, Excel &amp; CSV - max 100MB per archive</div>
             </div>
 
             <label for="zipDescription" class="field-label">Description (optional, applied to every extracted file)</label>
@@ -563,7 +563,29 @@
         
         let selectedFiles = [];
         let selectedFileType = null;
-        
+        const FILE_TYPE_EXTENSIONS = {{ file_type_extensions | tojson }};
+
+        // Keeps only files whose extension matches the selected type,
+        // telling the user about any that were left out.
+        function filterToSelectedType(files) {
+            const allowed = FILE_TYPE_EXTENSIONS[selectedFileType] || [];
+            const accepted = [];
+            const rejected = [];
+            files.forEach(function(f) {
+                const dot = f.name.lastIndexOf('.');
+                const ext = dot === -1 ? '' : f.name.slice(dot + 1).toLowerCase();
+                if (allowed.indexOf(ext) !== -1) {
+                    accepted.push(f);
+                } else {
+                    rejected.push(f.name);
+                }
+            });
+            if (rejected.length) {
+                showAlert('error', 'Not a supported ' + selectedFileType + ' format (.' + allowed.join(', .') + '): ' + rejected.join(', '));
+            }
+            return accepted;
+        }
+
         // Wait for DOM to be fully loaded
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', init);
@@ -601,6 +623,11 @@
                     });
                     this.classList.add('selected');
                     selectedFileType = this.dataset.type;
+                    fileInput.accept = (FILE_TYPE_EXTENSIONS[selectedFileType] || []).map(function(e) { return '.' + e; }).join(',');
+                    if (selectedFiles.length) {
+                        selectedFiles = filterToSelectedType(selectedFiles);
+                        updateUI();
+                    }
                     showAlert('success', 'Selected file type: ' + selectedFileType);
                 });
             });
@@ -624,7 +651,7 @@
                     e.target.value = '';
                     return;
                 }
-                selectedFiles = Array.from(e.target.files);
+                selectedFiles = filterToSelectedType(Array.from(e.target.files));
                 updateUI();
             });
             
@@ -677,7 +704,7 @@
                     showAlert('error', 'Please select a file type first');
                     return;
                 }
-                selectedFiles = Array.from(e.dataTransfer.files);
+                selectedFiles = filterToSelectedType(Array.from(e.dataTransfer.files));
                 updateUI();
             });
             
@@ -859,9 +886,12 @@
                 
                 if (response.ok) {
                     return response.json();
-                } else {
-                    throw new Error('Upload failed with status: ' + response.status);
                 }
+                return response.json()
+                    .catch(function() { return {}; })
+                    .then(function(body) {
+                        throw new Error(body.error || ('status ' + response.status));
+                    });
             })
             .then(function(data) {
                 console.log('Upload successful');

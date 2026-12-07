@@ -100,7 +100,7 @@
             } else {
                 area.innerHTML = '<div class="upload-icon">🗜️</div>' +
                     '<div class="upload-text">Drag &amp; drop .zip files here or click to browse</div>' +
-                    '<div class="upload-subtext">Supported inside: .pdf, .docx, .txt, .md, .xlsx, .xls, .csv - max 100MB per archive</div>';
+                    '<div class="upload-subtext">Supported inside: documents, images, audio, video, email, Excel &amp; CSV - max 100MB per archive</div>';
             }
         },
 

@@ -372,6 +372,70 @@ sudo apt-get update && sudo apt-get install -y postgresql postgresql-contrib && 
 
 `session_id` is the chat's id (e.g. `"session_1760339012345"`). Files attached to that chat (below) are searched only when the question is asked in that same chat.
 
+### 2a. Visual bundle (`chart.bundle`)
+
+Answers from `POST /api/chat/message` and `POST /api/v1/chat` that return a
+table of 2 or more rows carry `chart.bundle`. It describes an interactive
+view of that table: named tabs of charts, filters and measures. The chat UI
+renders it as the visual pane under the answer, with tabs, a measure toggle
+and an **Explore** panel. API consumers can render it themselves.
+
+The bundle **never contains cell values**. Read the rows from the answer's
+own `table`, the same rows after guardrail masking, and do the grouping and
+filtering on your side. `chart.bundle` is absent for a single value, a
+lookup with nothing to measure or count, or an error.
+
+```json
+{
+  "version": 1,
+  "row_count": 66,
+  "columns": [
+    {"name": "month", "label": "Month", "role": "time", "dtype": "date", "format": "date",
+     "grain": "month", "bucket": "month", "distinct": 3},
+    {"name": "region", "label": "Region", "role": "dimension", "dtype": "string", "distinct": 3},
+    {"name": "loan_count", "label": "Loan Count", "role": "measure", "format": "count", "aggregation": "sum"},
+    {"name": "total_disbursed_amount", "label": "Total Disbursed Amount", "role": "measure",
+     "format": "currency", "aggregation": "sum"}
+  ],
+  "time": "month",
+  "measures": ["loan_count", "total_disbursed_amount"],
+  "default_measure": "loan_count",
+  "dimensions": ["region", "category"],
+  "filters": [
+    {"column": "month", "label": "Month", "type": "period_range", "grain": "month"},
+    {"column": "region", "label": "Region", "type": "values", "searchable": false}
+  ],
+  "views": [
+    {"id": "trend", "kind": "trend", "chart": "bar", "x": "month", "series": "region",
+     "tab": "Monthly trend · Region", "title": "{measure} by month, per Region",
+     "question": "Is {measure} rising or falling for each Region?", "measure_mode": "selectable"},
+    {"id": "breakdown-category-region", "kind": "breakdown", "chart": "heatmap",
+     "rows": "category", "cols": "region", "tab": "Category × Region", "...": "..."},
+    {"id": "data", "kind": "data", "chart": "table", "pivot": {"rows": ["region", "category"], "cols": "month"},
+     "tab": "Data table", "...": "..."}
+  ],
+  "default_view": "trend",
+  "top_n": 5,
+  "max_series": 8,
+  "coverage": {"present": 3, "requested": 6, "requested_grain": "month", "covered": 3},
+  "notes": ["You asked for the last 6 months (Jun 2026 – Nov 2026), but the data only has 3 (Jun 2026 – Aug 2026). No rows for Sep 2026 – Nov 2026."]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `columns[].role` | `time`, `measure`, `dimension`, `identifier` (unique key) or `text` (free text, never charted) |
+| `columns[].aggregation` | How a measure combines across rows: `sum`, `avg` (rates, ratios, averages), `min`, `max`, or `count` (the virtual `__records__` measure, which counts rows when the table has no measure) |
+| `columns[].format` | `currency`, `count`, `percent` (`percent_scale` is 1 for 0–1 fractions, 100 for 0–100), `number` or `date` |
+| `columns[].grain` / `bucket` | Time columns: the grain of the data, and the grain to chart at. For example, a year of daily rows is charted by month. Period keys look like `2026-06`, `2026-Q2`, `2026-W07`, `2026-06-15` and `2026` |
+| `views[].chart` | `line` or `bar` (trend: bars when there are 4 or fewer periods), `hbar` (ranking, top `top_n`), `heatmap` (`rows` × `cols`), `stacked_bar` (`x` stacked by `series`), `donut` (share; 6 or fewer slices), `scatter` (`x_measure` vs `y_measure`, one point per `label`), `table` (rows or a pivot) |
+| `views[].title`, `question` | Fill in `{measure}` with the shown measure's label, and `{top}` with `"Top N "` when the view is cut to the top N |
+| `views[].measure_mode` | `selectable`: one measure at a time, the user's choice. `fixed`: the view sets its own measures (scatter) |
+| `columns[].parts` | On the virtual `__period__` column only (`virtual: true`, not in `table`). It is built from numeric period columns: `{"year": "year", "month": "month"}` gives keys like `2026-06`, `{"yyyymm": "yyyymm"}` gives `2026-06`, and `{"month": "month"}` alone gives `06` (grain `month_of_year`). The source columns have role `time_part` |
+| `coverage.anchor` | `data`: "last N months" counts back from the newest period in the data, the same rule the SQL step follows. `today`: it counts back from today, used when the Query Instructions say so |
+| `max_series` | Colour at most this many series; fold the rest into "Others" |
+| `notes` | Coverage warnings to show with the visuals: fewer periods than asked, gaps, a partial first or last period |
+
 ### 3. Chat Attachments (attach "+" button)
 Local files attached to **one chat only**. They are stored and processed like Knowledge Base uploads (documents → embeddings, Excel/CSV → spreadsheet tables), but they are marked `scope = 'session_local'` with `chat_session_id` set on the `files` / `database_connections` row. As a result:
 - only the uploader can use them, and only in that chat;
@@ -486,7 +550,31 @@ Then call `POST <process_url>` for each attachment. These are the same Process e
 
 **Response:** Excel file download
 
-### 3. Schedule Export
+### 3. Result rows (visual pane)
+**Endpoint:** `GET /api/export/results/<export_id>/rows`
+
+Returns the saved rows behind a chat answer (`response.export.id`). Only the
+user who asked the question can read them. A reopened chat uses this to
+redraw its visual pane when the rows were too large to keep in the saved chat.
+
+**Response:** `{"columns": [...], "rows": [...], "row_count": 66}`, or 404 when expired (after 7 days) or not the caller's.
+
+### 4. Filtered result export (visual pane)
+**Endpoint:** `POST /api/export/results/<export_id>/filtered`
+
+Downloads only the rows the user has filtered to in the visual pane. The pane
+filters in the browser, so it sends the positions of the rows it is showing
+in `table` and a plain-words summary of the filters. The summary is written
+to the workbook's About sheet.
+
+**Request:**
+```json
+{"row_indices": [0, 3, 7], "filter_summary": "Region: West; Category: Vehicle, Housing"}
+```
+
+**Response:** Excel file download (`..._filtered.xlsx`). 400 if `row_indices` is not a list of integers; 404 when expired or not the caller's.
+
+### 5. Schedule Export
 **Endpoint:** `POST /api/export/schedule`
 
 **Request:**
@@ -592,6 +680,21 @@ These endpoints populate dropdown lists and selection options in the UI:
 ```
 
 ---
+
+## Guardrails & Governance (admin only)
+
+Company admins manage the guardrail policy and cloud guardrail providers. Full
+details: `docs/GUARDRAILS_AND_GOVERNANCE.md`.
+
+- `GET /api/guardrails/catalog` - option catalog, engines per check, provider form schemas
+- `GET|PUT /api/guardrails/policy` - read / save the policy (`{policy, version}`; stale version → 409)
+- `POST /api/guardrails/policy/reset`, `POST /api/guardrails/policy/import`, `GET /api/guardrails/policy/export`
+- `GET /api/guardrails/providers`, `PUT|DELETE /api/guardrails/providers/<type>`, `POST /api/guardrails/providers/<type>/test`
+- `POST /api/guardrails/test` - test console (nothing logged)
+- `GET /api/guardrails/events` - violations log
+
+`POST /api/v1/chat` responses include a `guardrails` object (`mode`, `status`
+verified / unverified / blocked / not_checked, `notes`, `sources`, `checks`).
 
 ## Error Codes
 

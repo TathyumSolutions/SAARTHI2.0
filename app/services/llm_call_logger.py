@@ -20,6 +20,7 @@ from app import db
 from app.models.llm_call_log import LLMCallLog
 from app.utils.llm_call_codes import generate_call_code
 from .rag_config import load_rag_config
+from .guardrails.context import protect_messages, restore_response, scrub_for_log
 
 
 def _logging_config():
@@ -114,8 +115,10 @@ def record_llm_call(*, purpose, model_name, provider=None, prompt_text=None, res
             duration_ms=duration_ms,
             status=status,
             error_message=_truncate(error_message, 1000),
-            prompt_preview=_truncate(prompt_text, preview_limit) if log_prompts else None,
-            response_preview=_truncate(response_text, preview_limit) if log_prompts else None,
+            # Guardrails: PII is masked in logged prompts/responses while a
+            # guarded request with "mask PII in logs" is active.
+            prompt_preview=_truncate(scrub_for_log(prompt_text), preview_limit) if log_prompts else None,
+            response_preview=_truncate(scrub_for_log(response_text), preview_limit) if log_prompts else None,
         )
         db.session.add(entry)
         db.session.commit()
@@ -137,9 +140,13 @@ def tracked_invoke(llm, messages, *, purpose, model_name, provider=None, **ctx):
     on failure after logging the error, so callers keep their existing
     try/except behavior."""
     start = time.monotonic()
+    # Guardrails: PII in a prompt bound for a cloud model is swapped for
+    # tokens like [[PAN_1]], and the real values are put back into the
+    # reply (see guardrails/context.py). No-op outside a guarded request.
+    messages = protect_messages(messages, provider)
     prompt_text = _messages_to_text(messages)
     try:
-        response = llm.invoke(messages)
+        response = restore_response(llm.invoke(messages))
     except Exception as e:
         record_llm_call(
             purpose=purpose, model_name=model_name, provider=provider,

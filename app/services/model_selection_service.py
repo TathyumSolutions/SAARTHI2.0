@@ -126,6 +126,46 @@ def _runtime_model_name(model_name: Optional[str]) -> Optional[str]:
     return value or None
 
 
+def get_user_main_model(user_id: int = 1) -> Optional[str]:
+    """The model selected in Settings > Model Selection (also the chat-bar
+    model), for requests that don't name one - e.g. /api/v1/chat called
+    without "model". Falls back to the global default configuration; None
+    when neither is set."""
+    pipeline = UserModelPipeline.query.filter_by(user_id=user_id).first()
+    if pipeline and pipeline.main_model:
+        return _runtime_model_name(pipeline.main_model)
+    config = get_global_default_config(user_id=user_id)
+    return _runtime_model_name(config.model) if config and config.model else None
+
+
+def is_local_model_id(model_name: Optional[str]) -> bool:
+    """True for a local (Ollama) model, in any form a model id is stored in:
+    "ollama://llama2:7b", "api://gpt-4o", or a bare registry name."""
+    value = str(model_name or "").strip().lower()
+    if value.startswith("ollama://"):
+        return True
+    if value.startswith("api://"):
+        return False
+    return (MODELS_REGISTRY.get(_bare_model_name(value)) or {}).get("type") == "open_source"
+
+
+def same_kind_step_models(step_models, main_model: Optional[str]) -> Dict[str, str]:
+    """The per-step overrides that may run under `main_model`: the model
+    picked in the chat bar decides the kind, so a step set to the other
+    kind (Llama under GPT, GPT under Llama) is dropped and follows the main
+    model; so is a step that merely repeats the main model. Same-kind
+    choices (GPT-4o-mini for one step under GPT-4o) are kept."""
+    if not isinstance(step_models, dict):
+        return {}
+    if not main_model:
+        return {step: model for step, model in step_models.items() if model}
+    main_bare, main_local = _bare_model_name(main_model), is_local_model_id(main_model)
+    return {
+        step: model for step, model in step_models.items()
+        if model and _bare_model_name(model) != main_bare and is_local_model_id(model) == main_local
+    }
+
+
 def _step_override(overrides, step_name: str) -> Optional[str]:
     """Per-step model from a {step_key or step_label: model} mapping."""
     if not isinstance(overrides, dict):
@@ -140,7 +180,9 @@ def get_model_for_step(step_name: str, requested_main_model: Optional[str] = Non
     The model selected in the chat bar (`requested_main_model`) is what the
     user asked for, so it always wins - with one refinement: when it IS the
     user's saved LLM Mapping main model, that mapping's per-step models
-    apply. The global default (seeded as Llama) is only a fallback for a
+    apply, but only those of the same kind (see same_kind_step_models):
+    with GPT selected no step runs on Llama, even if an older setting or
+    the former Balanced (Hybrid) preset saved Llama for it. The global default (seeded as Llama) is only a fallback for a
     request that names no model at all; it used to override the selection
     for every user without a saved LLM Mapping, so picking GPT still ran
     every SQL step on Llama.
@@ -151,8 +193,9 @@ def get_model_for_step(step_name: str, requested_main_model: Optional[str] = Non
     if user_pipeline and user_pipeline.main_model and (
         not requested or _bare_model_name(requested) == _bare_model_name(user_pipeline.main_model)
     ):
-        override_model = _step_override(user_pipeline.step_models, step_name)
-        return _runtime_model_name(override_model or requested or user_pipeline.main_model)
+        main_model = requested or user_pipeline.main_model
+        overrides = same_kind_step_models(user_pipeline.step_models, main_model)
+        return _runtime_model_name(_step_override(overrides, step_name) or main_model)
 
     if requested:
         return _runtime_model_name(requested)
@@ -161,8 +204,8 @@ def get_model_for_step(step_name: str, requested_main_model: Optional[str] = Non
     if not config:
         return None
     settings = config.settings if isinstance(config.settings, dict) else {}
-    override_model = _step_override(settings.get("step_overrides"), step_name)
-    return _runtime_model_name(override_model or config.model)
+    overrides = same_kind_step_models(settings.get("step_overrides"), config.model)
+    return _runtime_model_name(_step_override(overrides, step_name) or config.model)
 
 
 def get_recommended_preset_payload(preset_key: str, user_id: int = 1, company_code: Optional[str] = None) -> Dict[str, object]:

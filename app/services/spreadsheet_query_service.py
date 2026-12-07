@@ -11,6 +11,7 @@ to join, how to group/aggregate - and a fixed, hand-written function
 (_execute_plan) is the only thing that ever calls pandas. The LLM chooses
 *what* to do; it never supplies *code* to run.
 """
+from app.services.guardrails.context import guarded_invoke
 import os
 import re
 import json
@@ -139,7 +140,7 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
         else:
             from langchain_openai import ChatOpenAI
             llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key or os.getenv("OPENAI_API_KEY"))
-        return llm.invoke(messages).content
+        return guarded_invoke(llm, messages).content
 
     if str(model_name).startswith("ollama://") or model_name == "llama3":
         import requests
@@ -147,18 +148,23 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
         prompt = f"{system_content}\n\n{user_content}"
         from app.services.llm_providers import resolve_ollama_endpoint
         ollama_url = resolve_ollama_endpoint(model_base_url, "generate")
-        response = requests.post(
-            ollama_url,
-            json={"model": actual_model, "prompt": prompt, "stream": False, "options": {"temperature": 0}},
-            timeout=120,
-        )
-        response.raise_for_status()
-        response_json = response.json()
-        record_ollama_call(
-            purpose=purpose, model_name=actual_model, prompt_text=prompt, response_json=response_json,
-            duration_ms=int((_time.monotonic() - _t0) * 1000), session_id=session_id,
-        )
-        return response_json.get("response", "")
+        def _call_ollama() -> str:
+            response = requests.post(
+                ollama_url,
+                json={"model": actual_model, "prompt": prompt, "stream": False, "options": {"temperature": 0}},
+                timeout=120,
+            )
+            response.raise_for_status()
+            response_json = response.json()
+            record_ollama_call(
+                purpose=purpose, model_name=actual_model, prompt_text=prompt, response_json=response_json,
+                duration_ms=int((_time.monotonic() - _t0) * 1000), session_id=session_id,
+            )
+            return response_json.get("response", "")
+
+        # Local model failing -> the request's cloud model answers instead.
+        from app.services.ollama_fallback import run_with_fallback
+        return run_with_fallback(_call_ollama, messages, purpose=purpose, local_model=actual_model)
 
     # Fallback: try OpenAI with whatever key is configured, same default
     # used elsewhere in the codebase when a model name doesn't match a

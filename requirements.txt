@@ -61,6 +61,14 @@ pdfplumber
 python-docx
 docx2txt
 PyMuPDF
+Pillow            # image normalisation before vision transcription
+extract-msg       # Outlook .msg email archives
+
+# --- Optional: cloud guardrail providers (Management > Guardrails & Governance) ---
+# Install only for the providers you enable:
+# boto3            # AWS Bedrock Guardrails
+# google-auth      # GCP Model Armor / Sensitive Data Protection
+# azure-identity   # Azure Entra ID authentication
 
 # --- Testing ---
 pytest

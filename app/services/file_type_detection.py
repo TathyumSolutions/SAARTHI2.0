@@ -3,17 +3,20 @@ File type detection for the Files page's Process button.
 
 Decides which processing engine a file goes to:
 
-  - 'rag'   - documents (PDF, Word, text, Markdown): chunked and embedded
-              into Qdrant by llm_service.process_to_embeddings().
+  - 'rag'   - everything the ingestion pipeline reads (documents, images,
+              audio, video, email - see app/services/ingestion/): loaded,
+              chunked and embedded into Qdrant by
+              llm_service.process_to_embeddings().
   - 'excel' - spreadsheets (Excel, CSV): turned into one Parquet-backed
               DatabaseConnection per sheet and summarized - the same engine
               the Spreadsheet page uses.
 
-The file's extension is only the starting claim. Its first bytes are
-checked too, so a mislabeled file still lands in the right engine (e.g. an
-.xlsx saved as .docx - both are ZIP containers - or a PDF renamed .txt),
-and a file whose content matches no supported type is refused instead of
-being fed to a loader that would fail or index garbage.
+Which extensions exist is defined once, in ingestion/file_types.py. The
+extension is only the starting claim, though: the file's first bytes are
+checked where the formats can be told apart, so a mislabeled file still
+lands in the right engine (an .xlsx saved as .docx - both are ZIP
+containers - or a PDF renamed .txt), and content that matches no supported
+type is refused instead of fed to a loader that would fail or index garbage.
 """
 from __future__ import annotations
 
@@ -21,20 +24,41 @@ import os
 import zipfile
 from dataclasses import dataclass
 
+from app.models.file_resource import SPREADSHEET_FILE_TYPE
+from app.services.ingestion.file_types import (
+    IMPORTABLE_EXTENSIONS,
+    SPREADSHEET_EXTENSIONS,
+    category_of,
+    extension_of,
+)
+
 ENGINE_RAG = 'rag'
 ENGINE_EXCEL = 'excel'
 
-DOCUMENT_EXTENSIONS = {'pdf', 'docx', 'txt', 'md'}
-SPREADSHEET_EXTENSIONS = {'xlsx', 'xls', 'csv'}
-SUPPORTED_EXTENSIONS = DOCUMENT_EXTENSIONS | SPREADSHEET_EXTENSIONS
-
-# FileResource.file_type for each engine (the Files page's type column).
-FILE_TYPE_FOR_ENGINE = {ENGINE_RAG: 'documents', ENGINE_EXCEL: 'spreadsheets'}
+SUPPORTED_EXTENSIONS = IMPORTABLE_EXTENSIONS
 
 _PDF_MAGIC = b'%PDF-'
 _ZIP_MAGIC = b'PK\x03\x04'
-_OLE_MAGIC = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'  # legacy .xls / .doc
+_OLE_MAGIC = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'  # legacy .xls / .doc, Outlook .msg
 _SNIFF_BYTES = 8192
+
+# Formats whose content can be recognised from their first bytes. Media
+# and email files have too many container variants to sniff reliably, so
+# they are trusted by extension and left to their ingestion loader.
+_TEXT_EXTENSIONS = {'txt', 'md', 'csv'}
+
+_LABELS = {
+    'pdf': 'PDF document',
+    'docx': 'Word document',
+    'doc': 'Word 97-2003 document',
+    'txt': 'Text file',
+    'md': 'Markdown file',
+    'rtf': 'Rich Text document',
+    'xlsx': 'Excel workbook',
+    'xls': 'Excel 97-2003 workbook',
+    'csv': 'CSV file',
+}
+_CATEGORY_LABELS = {'images': 'Image', 'audio': 'Audio file', 'videos': 'Video', 'emails': 'Email archive'}
 
 
 @dataclass(frozen=True)
@@ -50,21 +74,45 @@ class Detection:
 
     @property
     def file_type(self) -> str | None:
-        return FILE_TYPE_FOR_ENGINE.get(self.engine)
-
-
-def extension_of(filename: str) -> str:
-    return filename.rsplit('.', 1)[-1].lower() if filename and '.' in filename else ''
+        """FileResource.file_type for this file (the Files page's Type)."""
+        if self.engine == ENGINE_EXCEL:
+            return SPREADSHEET_FILE_TYPE
+        if self.engine == ENGINE_RAG:
+            return category_of(f'x.{self.extension}')
+        return None
 
 
 def engine_for_extension(ext: str) -> str | None:
     """The engine a file's extension claims - used at import time to label
     rows before their content has been inspected."""
-    if ext in DOCUMENT_EXTENSIONS:
-        return ENGINE_RAG
     if ext in SPREADSHEET_EXTENSIONS:
         return ENGINE_EXCEL
+    if category_of(f'x.{ext}'):
+        return ENGINE_RAG
     return None
+
+
+def file_type_for_extension(ext: str) -> str | None:
+    """The Files-page file_type an extension claims, or None if unsupported."""
+    if ext in SPREADSHEET_EXTENSIONS:
+        return SPREADSHEET_FILE_TYPE
+    return category_of(f'x.{ext}')
+
+
+def _label(ext: str) -> str:
+    if ext in _LABELS:
+        return _LABELS[ext]
+    category = category_of(f'x.{ext}')
+    return f"{_CATEGORY_LABELS.get(category, 'File')} (.{ext})" if ext else 'File'
+
+
+def _result(ext: str, claimed: str) -> Detection:
+    reason = '' if ext == claimed else f'Content is .{ext}, not .{claimed}.'
+    return Detection(engine_for_extension(ext), ext, _label(ext), reason)
+
+
+def _unsupported(ext: str, reason: str) -> Detection:
+    return Detection(None, ext, _label(ext), reason)
 
 
 def _ooxml_kind(path: str) -> str | None:
@@ -100,30 +148,14 @@ def _looks_like_text(head: bytes) -> bool:
         return False
 
 
-_LABELS = {
-    'pdf': 'PDF document',
-    'docx': 'Word document',
-    'txt': 'Text file',
-    'md': 'Markdown file',
-    'xlsx': 'Excel workbook',
-    'xls': 'Excel 97-2003 workbook',
-    'csv': 'CSV file',
-}
-
-
-def _result(ext: str, reason: str = '') -> Detection:
-    return Detection(engine_for_extension(ext), ext, _LABELS.get(ext, ext.upper()), reason)
-
-
-def _unsupported(ext: str, reason: str) -> Detection:
-    return Detection(None, ext, _LABELS.get(ext, (ext or 'unknown').upper()), reason)
-
-
 def detect(path: str, filename: str | None = None) -> Detection:
     """Inspect the file at `path` (named `filename`, which defaults to the
     path's basename) and decide which engine processes it."""
     filename = filename or os.path.basename(path)
     claimed = extension_of(filename)
+
+    if claimed not in SUPPORTED_EXTENSIONS and claimed not in ('doc', 'rtf'):
+        return _unsupported(claimed, f'Unsupported file type .{claimed}.' if claimed else 'Unsupported file type.')
 
     try:
         with open(path, 'rb') as fh:
@@ -132,24 +164,31 @@ def detect(path: str, filename: str | None = None) -> Detection:
         return _unsupported(claimed, f'File could not be read: {e}')
 
     if head.startswith(_PDF_MAGIC):
-        return _result('pdf', '' if claimed == 'pdf' else f'Content is a PDF, not .{claimed}.')
+        return _result('pdf', claimed)
 
     if head.startswith(_ZIP_MAGIC):
         kind = _ooxml_kind(path)
         if kind:
-            return _result(kind, '' if claimed == kind else f'Content is .{kind}, not .{claimed}.')
-        return _unsupported(claimed, 'ZIP archive that is not a Word or Excel file.')
+            return _result(kind, claimed)
+        if claimed in ('docx', 'xlsx'):
+            return _unsupported(claimed, f'This .{claimed} file is damaged or not really a .{claimed} file.')
+        # Other ZIP-based formats (none of the sniffed ones) - trust the name.
+        return _result(claimed, claimed) if claimed not in _TEXT_EXTENSIONS | {'pdf'} \
+            else _unsupported(claimed, f'ZIP archive content does not match .{claimed}.')
 
     if head.startswith(_OLE_MAGIC):
-        # Legacy Office binary: only .xls has an engine (pandas/xlrd); a
-        # legacy .doc has no supported RAG loader in this pipeline.
-        if claimed == 'xls':
-            return _result('xls')
-        return _unsupported(claimed, 'Legacy Office (97-2003) file - only .xls is supported; save Word files as .docx.')
+        # Legacy Office binary: .xls goes to the spreadsheet engine; .doc and
+        # Outlook .msg have ingestion loaders. Anything else is mislabeled.
+        if claimed in ('xls', 'doc', 'msg'):
+            return _result(claimed, claimed)
+        return _unsupported(claimed, f'Legacy Office (97-2003) content does not match .{claimed}.')
 
-    if _looks_like_text(head):
-        if claimed in ('txt', 'md', 'csv'):
-            return _result(claimed)
-        return _unsupported(claimed, f'Plain text content does not match .{claimed}.')
+    if claimed in _TEXT_EXTENSIONS or claimed in ('pdf', 'docx', 'xlsx', 'xls'):
+        # Formats with a recognisable signature: no signature found above,
+        # so only plain text is left.
+        if _looks_like_text(head) and claimed in _TEXT_EXTENSIONS:
+            return _result(claimed, claimed)
+        return _unsupported(claimed, f'The content does not match .{claimed}.')
 
-    return _unsupported(claimed, f'Unsupported file type .{claimed}.' if claimed else 'Unsupported file type.')
+    # Images, audio, video, email, RTF: trusted by extension.
+    return _result(claimed, claimed)

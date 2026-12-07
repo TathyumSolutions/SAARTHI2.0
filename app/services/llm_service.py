@@ -1,15 +1,10 @@
+from app.services.guardrails.context import guarded_invoke
 import os
 import nltk
 import ssl
 import time
 import re
-from langchain_community.document_loaders import (
-    PyMuPDFLoader,
-    Docx2txtLoader,
-    TextLoader,
-    UnstructuredMarkdownLoader,
-    UnstructuredRTFLoader
-)
+from app.services.ingestion import IngestionError, load_file
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_qdrant import QdrantVectorStore
@@ -24,6 +19,7 @@ import json
 from app.models.model_config import ModelConfiguration
 from .rag_config import load_rag_config
 from .llm_call_logger import tracked_invoke, record_ollama_call
+from .ollama_fallback import run_with_fallback
 #from .databridge_services import run_data_bridge_agent
 try:
     from .databridge_services.langgraph_agent import run_data_bridge_agent
@@ -468,20 +464,9 @@ class LLMService:
         ext = os.path.splitext(file_path)[-1].lower()
         
         try:
-            # 1. Loader Selection
-            if ext == ".pdf":
-                loader = PyMuPDFLoader(file_path)
-            elif ext in [".docx", ".doc"]:
-                loader = Docx2txtLoader(file_path)
-            elif ext == ".md":
-                loader = UnstructuredMarkdownLoader(file_path)
-            elif ext == ".rtf":
-                loader = UnstructuredRTFLoader(file_path)
-            else:
-                loader = TextLoader(file_path)
-
-            # Load the data
-            documents = loader.load()
+            # 1. Load the file as text, with the loader for its file family
+            # (documents, images, audio, video, email) - see app/services/ingestion.
+            documents = load_file(file_path, self.rag_config)
 
             # Content-aware summary of what this document actually covers -
             # shown as its MetaMind summary in the Knowledge Base Details
@@ -550,6 +535,8 @@ class LLMService:
                 "content_summary": content_summary,
             }
 
+        except IngestionError as e:
+            return {"error": str(e)}
         except Exception as e:
             return {"error": f"Processing failed: {str(e)}"}
 
@@ -803,7 +790,7 @@ class LLMService:
                             openai_api_key=runtime_key if runtime_key else self.openai_key
                         )
                     
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     analysis_text = ai_response.content.strip()
 
                 # 3. DYNAMIC OLLAMA ROUTING
@@ -821,8 +808,13 @@ class LLMService:
                         "stream": False,
                         "options": {"temperature": self.ollama_config["temperature"]}
                     }
-                    cot_res = requests.post(ollama_url, json=cot_payload, timeout=60)
-                    analysis_text = cot_res.json().get("response", "").strip()
+                    def _call_ollama() -> str:
+                        cot_res = requests.post(ollama_url, json=cot_payload, timeout=60)
+                        cot_res.raise_for_status()
+                        return cot_res.json().get("response", "").strip()
+
+                    analysis_text = run_with_fallback(_call_ollama, analysis_prompt, purpose="rag.analysis",
+                                                      local_model=actual_model)
                 
                 else:
                     analysis_text = "Analyzing natural language inquiry for document matching modules."
@@ -927,31 +919,36 @@ class LLMService:
                 print(f"🦙 Routing payload to local Ollama [{actual_model}] container layer...")
                 ollama_prompt = f"{system_prompt}\n\nUSER QUESTION:\n{user_query}"
                 
-                _t0 = time.monotonic()
-                response = requests.post(
-                    self.ollama_config["url"],
-                    json={
-                        "model": actual_model,
-                        "prompt": ollama_prompt,
-                        "stream": False,
-                        "keep_alive": "30m",
-                        "options": {
-                            "temperature": self.ollama_config["temperature"],
-                            "num_ctx": self.ollama_config["num_ctx"],
-                            "num_thread": 4
-                        }
-                    },
-                    timeout=self.ollama_config["timeout"]
-                )
-                response.raise_for_status()
-                response_json = response.json()
-                final_answer = response_json.get("response", "").strip()
-                record_ollama_call(
-                    purpose="rag.answer", model_name="llama3",
-                    prompt_text=ollama_prompt, response_json=response_json,
-                    duration_ms=int((time.monotonic() - _t0) * 1000),
-                    user_id=user_id, session_id=session_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(
+                        self.ollama_config["url"],
+                        json={
+                            "model": actual_model,
+                            "prompt": ollama_prompt,
+                            "stream": False,
+                            "keep_alive": "30m",
+                            "options": {
+                                "temperature": self.ollama_config["temperature"],
+                                "num_ctx": self.ollama_config["num_ctx"],
+                                "num_thread": 4
+                            }
+                        },
+                        timeout=self.ollama_config["timeout"]
+                    )
+                    response.raise_for_status()
+                    response_json = response.json()
+                    final_answer = response_json.get("response", "").strip()
+                    record_ollama_call(
+                        purpose="rag.answer", model_name="llama3",
+                        prompt_text=ollama_prompt, response_json=response_json,
+                        duration_ms=int((time.monotonic() - _t0) * 1000),
+                        user_id=user_id, session_id=session_id,
+                    )
+                    return final_answer
+
+                final_answer = run_with_fallback(_call_ollama, ollama_prompt, purpose="rag.answer",
+                                            local_model=actual_model)
 
             elif model_name == "gpt-4o":
                 print("🔥 Routing payload to cloud production instance: GPT-4o Premium...")
@@ -1011,7 +1008,7 @@ class LLMService:
                         openai_api_key=runtime_key if runtime_key else os.getenv("OPENAI_API_KEY", "placeholder-key"),
                         openai_api_base=runtime_base_url,
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 elif "claude" in actual_model:
@@ -1021,7 +1018,7 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         anthropic_api_key=runtime_key if runtime_key else os.getenv("ANTHROPIC_API_KEY")
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 # 2. GOOGLE GEMINI MODELS
@@ -1032,7 +1029,7 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         google_api_key=runtime_key if runtime_key else os.getenv("GOOGLE_API_KEY")
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 # 3. DEEPSEEK MODELS
@@ -1043,7 +1040,7 @@ class LLMService:
                         openai_api_key=runtime_key if runtime_key else os.getenv("DEEPSEEK_API_KEY"),
                         openai_api_base="https://api.deepseek.com/v1"
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
 
                 # 4. EXPLICIT CUSTOM OPENAI MODELS
@@ -1053,7 +1050,7 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         openai_api_key=runtime_key if runtime_key else self.openai_key
                     )
-                    ai_response = dynamic_llm.invoke(messages)
+                    ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content
                 else:
                     raise ValueError(
@@ -1071,31 +1068,36 @@ class LLMService:
                 print(f"📦 Dynamic RAG Routing payload to Custom Local Ollama model: {actual_model}")
                 ollama_prompt = f"{system_prompt}\n\nUSER QUESTION:\n{user_query}"
                 
-                _t0 = time.monotonic()
-                response = requests.post(
-                    ollama_url,
-                    json={
-                        "model": actual_model,  # Directly maps raw string to local runtime container target
-                        "prompt": ollama_prompt,
-                        "stream": False,
-                        "keep_alive": "30m",
-                        "options": {
-                            "temperature": self.ollama_config["temperature"],
-                            "num_ctx": self.ollama_config["num_ctx"],
-                            "num_thread": 4
-                        }
-                    },
-                    timeout=self.ollama_config["timeout"]
-                )
-                response.raise_for_status()
-                response_json = response.json()
-                final_answer = response_json.get("response", "").strip()
-                record_ollama_call(
-                    purpose="rag.answer", model_name=actual_model,
-                    prompt_text=ollama_prompt, response_json=response_json,
-                    duration_ms=int((time.monotonic() - _t0) * 1000),
-                    user_id=user_id, session_id=session_id,
-                )
+                def _call_ollama() -> str:
+                    _t0 = time.monotonic()
+                    response = requests.post(
+                        ollama_url,
+                        json={
+                            "model": actual_model,  # Directly maps raw string to local runtime container target
+                            "prompt": ollama_prompt,
+                            "stream": False,
+                            "keep_alive": "30m",
+                            "options": {
+                                "temperature": self.ollama_config["temperature"],
+                                "num_ctx": self.ollama_config["num_ctx"],
+                                "num_thread": 4
+                            }
+                        },
+                        timeout=self.ollama_config["timeout"]
+                    )
+                    response.raise_for_status()
+                    response_json = response.json()
+                    final_answer = response_json.get("response", "").strip()
+                    record_ollama_call(
+                        purpose="rag.answer", model_name=actual_model,
+                        prompt_text=ollama_prompt, response_json=response_json,
+                        duration_ms=int((time.monotonic() - _t0) * 1000),
+                        user_id=user_id, session_id=session_id,
+                    )
+                    return final_answer
+
+                final_answer = run_with_fallback(_call_ollama, ollama_prompt, purpose="rag.answer",
+                                            local_model=actual_model)
 
 
             else:
@@ -1118,6 +1120,9 @@ class LLMService:
                 "chart": {},
                 "rag_chain_of_thought": rag_chain_of_thought,
                 "document_codes": document_codes,
+                # Retrieved passages the answer was written from - used by
+                # the guardrails' fact checks (guardrails/output_guard.py).
+                "context_chunks": [d.page_content for d in docs if getattr(d, "page_content", None)],
             }
 
         except Exception as e:

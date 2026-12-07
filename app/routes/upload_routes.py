@@ -13,6 +13,7 @@ from app.models.resource_mapping import ResourceMapping
 from app.utils.auth_helpers import get_current_user
 from app.services.audit_service import log_event
 from app.models.resource_scope import SCOPE_SHARED, is_session_local
+from app.services.ingestion.file_types import ALLOWED_UPLOAD_EXTENSIONS, FILE_TYPE_EXTENSIONS, SPREADSHEET_EXTENSIONS, extension_of
 
 try:
     import magic
@@ -22,9 +23,10 @@ except ImportError:
 upload_bp = Blueprint('upload_bp', __name__)
 
 UPLOAD_FOLDER = os.path.join(os.getcwd(), 'uploads')
-# xlsx/xls/csv arrive through the Files page's ZIP and SharePoint imports;
-# Process sends them to the Excel engine (see file_processing_service.py).
-ALLOWED_EXTENSIONS = set(['pdf', 'docx', 'txt', 'md', 'xlsx', 'xls', 'csv', 'jpg', 'png', 'gif', 'svg', 'mp4', 'avi', 'mov', 'mkv', 'mp3', 'wav', 'flac', 'm4a', 'eml', 'msg', 'mbox'])
+# Local uploads accept each category's formats (file_types.py); ZIP and
+# SharePoint imports also bring Excel/CSV, which Process sends to the
+# spreadsheet engine (see file_processing_service.py).
+ALLOWED_EXTENSIONS = ALLOWED_UPLOAD_EXTENSIONS | set(SPREADSHEET_EXTENSIONS)
 
 # Regardless of what extension a file claims, its actual bytes should
 # never sniff as one of these - executables and scripts disguised with a
@@ -49,7 +51,7 @@ _DANGEROUS_MIME_PREFIXES = (
 
 
 def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+    return extension_of(filename) in ALLOWED_EXTENSIONS
 
 
 def sniff_dangerous_content(file_path):
@@ -84,6 +86,13 @@ def save_unstructured_upload(current_user, file, file_type, description=None,
     """
     if not (file and allowed_file(file.filename)):
         raise ValueError(f'File type not allowed: {file.filename if file else ""}')
+
+    category_exts = FILE_TYPE_EXTENSIONS.get(file_type)
+    if category_exts and extension_of(file.filename) not in category_exts:
+        raise ValueError(
+            f"'{file.filename}' can't be uploaded under {file_type.capitalize()} - "
+            f"accepted formats: {', '.join('.' + e for e in category_exts)}"
+        )
 
     if not os.path.exists(UPLOAD_FOLDER):
         os.makedirs(UPLOAD_FOLDER)

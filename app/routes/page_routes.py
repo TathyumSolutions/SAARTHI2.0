@@ -76,7 +76,8 @@ def llm_calls_page():
 def unstructured_data():
     print( "Rendering unstructured_data.html" )
     """Main unstructured data upload page"""
-    return render_template('unstructured_data.html')
+    from app.services.ingestion.file_types import FILE_TYPE_EXTENSIONS
+    return render_template('unstructured_data.html', file_type_extensions=FILE_TYPE_EXTENSIONS)
 
 # Legacy routes (can be removed if not needed)
 @bp.route('/unstructured-data/documents')
@@ -295,6 +296,14 @@ def rpa_workflows():
 @bp.route('/resource_mapping')
 def resource_mapping_page():
     return render_template('resource_mapping.html')
+
+@bp.route('/management/guardrails')
+def guardrails_page():
+    """Admin screen for Guardrails & Governance: hallucination control,
+    PII protection, language safety, prompt safety and the cloud guardrail
+    providers (AWS / Azure / GCP) that can run those checks - see
+    app/routes/guardrail_routes.py."""
+    return render_template('management/guardrails.html')
 
 @bp.route('/llm_mapping')
 def llm_mapping_page():

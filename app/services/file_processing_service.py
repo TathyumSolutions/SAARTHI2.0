@@ -4,7 +4,7 @@ Process dispatcher for the Files page.
 Pressing Process on a file inspects what the file really is (see
 file_type_detection.py) and hands it to the engine built for that type:
 
-  - documents (PDF, Word, text, Markdown) -> the RAG engine
+  - documents, images, audio, video, email -> the RAG engine
     (datasource_routes.run_unstructured_process: chunk + embed into Qdrant)
   - spreadsheets (Excel, CSV)              -> the Excel engine
     (database_routes.create_spreadsheet_connections + run_connection_process:
@@ -22,7 +22,6 @@ import os
 
 from app import db
 from app.models.database_connection import DatabaseConnection
-from app.models.file_resource import SPREADSHEET_FILE_TYPE
 from app.services.audit_service import log_event
 from app.services.file_type_detection import ENGINE_EXCEL, ENGINE_RAG, detect
 
@@ -43,6 +42,19 @@ def linked_connections(resource):
     return DatabaseConnection.query.filter(DatabaseConnection.id.in_(ids)).order_by(DatabaseConnection.id).all()
 
 
+def _match_extension(resource, ext):
+    root, current = os.path.splitext(resource.file_path)
+    if current.lstrip('.').lower() == ext:
+        return
+    new_path, n = f'{root}.{ext}', 2
+    while os.path.exists(new_path):
+        new_path = f'{root}_{n}.{ext}'
+        n += 1
+    os.rename(resource.file_path, new_path)
+    resource.file_path = new_path
+    db.session.commit()
+
+
 def process_file_resource(user, resource):
     """Detects `resource`'s type and runs the matching engine. Permission
     checks are the caller's job. Returns (response payload, HTTP status);
@@ -56,14 +68,15 @@ def process_file_resource(user, resource):
 
     # Keep the row's type in step with what the content actually is - it
     # decides whether the row counts as a RAG document (rag_document_filter).
-    if detection.engine == ENGINE_EXCEL and resource.file_type != SPREADSHEET_FILE_TYPE:
-        resource.file_type = SPREADSHEET_FILE_TYPE
-        db.session.commit()
-    elif detection.engine == ENGINE_RAG and resource.file_type in (None, SPREADSHEET_FILE_TYPE):
+    if detection.file_type and resource.file_type != detection.file_type:
         resource.file_type = detection.file_type
         db.session.commit()
 
     if detection.engine == ENGINE_RAG:
+        # The ingestion loaders pick by the path's extension - give a
+        # mislabeled file (e.g. a PDF named .txt) the extension its
+        # content really has before loading it.
+        _match_extension(resource, detection.extension)
         from app.routes.datasource_routes import run_unstructured_process
         payload, http_status = run_unstructured_process(user, resource)
         payload.setdefault('data', {})

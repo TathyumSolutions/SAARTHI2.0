@@ -111,6 +111,14 @@ def test_detection_by_content(tmp_path, name, data, engine, ext):
     assert (d.engine, d.extension) == (engine, ext)
 
 
+@pytest.mark.parametrize('name', ['photo.png', 'clip.mp4', 'voice.mp3', 'mail.eml'])
+def test_media_and_email_go_to_the_rag_engine(tmp_path, name):
+    path = tmp_path / name
+    path.write_bytes(b'\x00\x01binary')
+    d = detect(str(path))
+    assert d.engine == ENGINE_RAG and d.file_type in ('images', 'videos', 'audio', 'emails')
+
+
 def test_detection_tells_word_from_excel_inside_ooxml(tmp_path):
     xlsx_named_docx = tmp_path / 'actually_excel.docx'
     xlsx_named_docx.write_bytes(_xlsx_bytes())
@@ -137,7 +145,8 @@ def test_zip_extracts_supported_files_and_reports_the_rest(client):
         ('docs/policy.txt', TXT),
         ('data/sales.csv', CSV),
         ('data/plants.xlsx', _xlsx_bytes()),
-        ('media/movie.mp4', b'\x00\x01'),
+        ('tools/setup.exe', b'MZ\x00\x01'),
+        ('media/photo.png', b'\x89PNG\r\n\x1a\n'),
         ('inner.zip', b'PK'),
         ('__MACOSX/._policy.txt', b'junk'),
         ('.hidden.txt', TXT),
@@ -147,14 +156,15 @@ def test_zip_extracts_supported_files_and_reports_the_rest(client):
     assert res.status_code == 200, res.json
 
     rows = {f['file_name']: f for f in res.json['files']}
-    assert set(rows) == {'policy.txt', 'sales.csv', 'plants.xlsx', 'escape.txt'}
+    assert set(rows) == {'policy.txt', 'sales.csv', 'plants.xlsx', 'photo.png', 'escape.txt'}
+    assert rows['photo.png']['file_type'] == 'images'
     assert rows['sales.csv']['file_type'] == SPREADSHEET_FILE_TYPE
     assert rows['policy.txt']['file_type'] == 'documents'
     assert all(f['source'] == 'zip' and f['status'] == 'uploaded' for f in rows.values())
     assert rows['policy.txt']['source_ref'] == 'bundle.zip/docs/policy.txt'
 
     skipped = {s['name'] for s in res.json['skipped']}
-    assert skipped == {'media/movie.mp4', 'inner.zip'}
+    assert skipped == {'tools/setup.exe', 'inner.zip'}
 
     # Path traversal is flattened into the uploads folder.
     from app.routes import upload_routes
@@ -165,7 +175,7 @@ def test_zip_extracts_supported_files_and_reports_the_rest(client):
 
 def test_zip_with_nothing_supported_is_rejected(client):
     alice = _user()
-    res = _upload_zip(client, alice, _zip([('movie.mp4', b'\x00')]))
+    res = _upload_zip(client, alice, _zip([('setup.exe', b'MZ')]))
     assert res.status_code == 400
     assert FileResource.query.count() == 0
 
@@ -298,7 +308,7 @@ def test_sharepoint_import_saves_selected_files(sharepoint_app):
         'item1': {'id': 'item1', 'name': 'plan.txt', 'size': len(TXT), 'file': {}, 'webUrl': 'https://x/plan.txt'},
         'item2': {'id': 'item2', 'name': 'sales.csv', 'size': len(CSV), 'file': {}, 'webUrl': 'https://x/sales.csv'},
         'item3': {'id': 'item3', 'name': 'Folder', 'folder': {'childCount': 2}},
-        'item4': {'id': 'item4', 'name': 'clip.mp4', 'size': 5, 'file': {}},
+        'item4': {'id': 'item4', 'name': 'setup.exe', 'size': 5, 'file': {}},
     }
     bodies = {'item1': TXT, 'item2': CSV}
 
@@ -317,7 +327,7 @@ def test_sharepoint_import_saves_selected_files(sharepoint_app):
     names = sorted(f['file_name'] for f in res.json['files'])
     assert names == ['plan.txt', 'sales.csv']
     assert all(f['source'] == 'sharepoint' for f in res.json['files'])
-    assert sorted(s['name'] for s in res.json['skipped']) == ['Folder', 'clip.mp4']
+    assert sorted(s['name'] for s in res.json['skipped']) == ['Folder', 'setup.exe']
 
 
 def test_sharepoint_rejects_malformed_ids(sharepoint_app):
@@ -327,3 +337,19 @@ def test_sharepoint_rejects_malformed_ids(sharepoint_app):
                       json={'drive_id': '../../me', 'item_ids': ['x']})
     assert res.status_code == 502
     assert 'Invalid' in res.json['error']
+
+
+def test_mislabeled_pdf_is_renamed_before_rag_loading(client):
+    from app.routes import datasource_routes
+
+    alice = _user()
+    _upload_zip(client, alice, _zip([('scan.txt', PDF)]))
+    row = FileResource.query.one()
+    with patch.object(datasource_routes.llm_service, 'process_to_embeddings',
+                      return_value={'status': 'success', 'chunk_count': 1}) as embed, \
+         patch('app.services.automated_metamind.generate_router_config'):
+        res = _process(client, alice, row.document_code)
+    assert res.status_code == 200, res.json
+    assert embed.call_args.args[0].endswith('.pdf')
+    db.session.refresh(row)
+    assert row.file_path.endswith('.pdf')

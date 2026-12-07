@@ -150,12 +150,15 @@ def build_result_workbook(export: Dict[str, Any]) -> io.BytesIO:
     about.append(["Question", export.get("question") or ""])
     about.append(["Answered at (UTC)", export.get("created_at") or ""])
     about.append(["Rows", len(rows)])
+    if export.get("filter_summary"):
+        about.append(["Filters", export["filter_summary"]])
     for cell in about["A"]:
         cell.font = Font(bold=True)
     about.column_dimensions["A"].width = 20
     about.column_dimensions["B"].width = 80
-    if isinstance(about["B1"].value, str) and about["B1"].value.startswith("="):
-        about["B1"].data_type = "s"
+    for cell in about["B"]:
+        if isinstance(cell.value, str) and cell.value.startswith("="):
+            cell.data_type = "s"
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -163,6 +166,21 @@ def build_result_workbook(export: Dict[str, Any]) -> io.BytesIO:
     return buffer
 
 
-def export_filename(export: Dict[str, Any]) -> str:
+def export_filename(export: Dict[str, Any], suffix: str = "") -> str:
     slug = re.sub(r"[^A-Za-z0-9]+", "_", (export.get("question") or "results")).strip("_")[:40] or "results"
-    return f"saarthi_{slug}.xlsx"
+    return f"saarthi_{slug}{'_' + suffix if suffix else ''}.xlsx"
+
+
+_MAX_FILTER_SUMMARY = 1000
+
+
+def select_export_rows(export: Dict[str, Any], row_indices: Any, filter_summary: Any = None) -> Optional[Dict[str, Any]]:
+    """A copy of `export` holding only the rows at `row_indices` (in their
+    original order; out-of-range or repeated positions are ignored), or None
+    when row_indices isn't a list of whole numbers."""
+    if not isinstance(row_indices, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in row_indices):
+        return None
+    rows = export.get("rows") or []
+    wanted = sorted({i for i in row_indices if 0 <= i < len(rows)})
+    summary = str(filter_summary or "").strip()[:_MAX_FILTER_SUMMARY]
+    return {**export, "rows": [rows[i] for i in wanted], "filter_summary": summary or None}

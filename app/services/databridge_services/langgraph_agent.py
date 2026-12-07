@@ -203,6 +203,14 @@ def error_diagnosis_node(state: DataBridgeState) -> DataBridgeState:
     return state["_agents"]["error_diagnosis"].execute(state)
 
 
+def _join_names(names):
+    """'a', 'a and b', 'a, b and c' - for plain-language step text."""
+    names = [n for n in names if n]
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def _compose_final_answer(state: DataBridgeState) -> str:
     """
     Build the natural-language answer shown to the user from what this
@@ -243,22 +251,18 @@ def _compose_final_answer(state: DataBridgeState) -> str:
         parts.append(summarize_single_row(data[0], columns))
         return " ".join(parts)
 
-    if row_count and columns:
-        row_word = "row" if row_count == 1 else "rows"
-        col_word = "column" if len(columns) == 1 else "columns"
-        parts.append(
-            f"Retrieved {row_count} {row_word} across {len(columns)} {col_word} ({', '.join(columns)})."
-        )
-    elif base_message:
-        parts.append(base_message)
-
-    chart_note = (state.get("chart_configs") or {}).get("note")
-    if chart_note:
-        parts.append(chart_note)
-
+    # The answer is read by business users, so it leads with what the data
+    # says - not its shape ("Retrieved N rows across M columns") or how the
+    # chart was built. Those technical notes stay in the Chain of Thought
+    # steps, and a truncated chart is already flagged under the chart itself.
     concrete_insights = [i.strip() for i in (state.get("insights") or []) if isinstance(i, str) and i.strip()]
     if concrete_insights:
-        parts.append("Key findings: " + " ".join(concrete_insights[:2]))
+        parts.append(" ".join(concrete_insights[:2]))
+    elif row_count:
+        result_word = "result" if row_count == 1 else "results"
+        parts.append(f"Here {'is' if row_count == 1 else 'are'} the {row_count:,} {result_word} for your question.")
+    elif base_message:
+        parts.append(base_message)
 
     return " ".join(parts) if parts else (base_message or "No analysis found.")
 
@@ -590,73 +594,71 @@ def run_data_bridge_agent(user_query: str, max_retries: int = 2,session_id: int 
             has_sql_executed = True
             
             # 2. DYNAMIC NODE ROUTER (Keep your exact same matching blocks here)
+            # Descriptions are read by business users in the Chain of Thought
+            # panel: plain language, no SQL, schema terms or raw dicts. The
+            # generated query stays available behind "View technical query".
             if "simplifier" in chk_key:
                 node_title = "Query Simplifier Agent"
                 val = final_state.get("simplified_query")
-                desc = f"Refined raw query intent: '{val}'" if val else "Optimizing execution parameters..."
-                
+                desc = f"Read your question as \u201c{val}\u201d." if val else "Reading your question."
+
             elif "sense" in chk_key:
                 node_title = "Query Sense Agent"
                 qs_data = final_state.get("query_sense_output") or {}
-                tables = qs_data.get("tables")
-                desc = f"Mapped database schema entities for tables: {tables}" if tables else "Identifying target database entities..."
+                tables = [str(t).replace("_", " ") for t in (qs_data.get("tables") or [])]
+                desc = f"Found the data needed in {_join_names(tables)}." if tables else "Looking for the data that answers this."
 
-    
             elif "validator" in chk_key:
                 node_title = "Query Validator Agent"
-                
-                # Checks both state options so it never blindly prints "Processing"
-                val_status = final_state.get("sql_validation") or final_state.get("validation_result") or "passed"
-                
-                desc = f"Cross-referenced data columns against active schema constraints. Status: {val_status}."     
-                
-                
+                validation = final_state.get("sql_validation") or final_state.get("validation_result") or {}
+                passed = (validation.get("status") if isinstance(validation, dict) else str(validation or "passed")) != "failed"
+                if not passed:
+                    desc = "Spotted a problem with the query and is correcting it."
+                elif final_state.get("generated_sql"):
+                    desc = "Checked the query before running it."
+                else:
+                    desc = "Confirmed your question matches the available data."
+
             elif "generator" in chk_key and "insight" not in chk_key:
                 node_title = "SQL Generator Agent"
-                sql_val = final_state.get("generated_sql")
-                desc = f"Generated structured query syntax: {sql_val}" if sql_val else "Compiling relational SQL query tokens..."
-                
+                desc = ("Prepared the query to run against your database."
+                        if final_state.get("generated_sql") else "Preparing the query.")
+
             elif "formatter" in chk_key:
                 node_title = "Query Formatter Agent"
-                rows = final_state.get("row_count", 0)
-                cols = final_state.get("columns") or []
-                executed_sql = final_state.get("generated_sql")
-                if rows and executed_sql:
-                    col_part = f" across {len(cols)} column{'s' if len(cols) != 1 else ''} ({', '.join(cols)})" if cols else ""
-                    desc = f"Ran: {executed_sql} — returned {rows} row{'s' if rows != 1 else ''}{col_part}."
-                elif rows:
-                    desc = f"Executed the generated query. Retrieved {rows} rows."
-                else:
-                    desc = "Sanitizing structural keywords and executing query..."
-                
+                rows = final_state.get("row_count", 0) or 0
+                desc = (f"Retrieved {rows:,} result{'s' if rows != 1 else ''}."
+                        if rows else "Ran the query; it returned no results.")
+
             elif "insight" in chk_key:
                 node_title = "Data Insight Agent"
-                insights_list = final_state.get("insights") or []
-                count = len(insights_list)
-                desc = f"Evaluated raw record structures and compiled {count} statistical trends." if count else "Analyzing dataset for key statistical trends..."
-                
+                count = len(final_state.get("insights") or [])
+                desc = (f"Identified {count} key finding{'s' if count != 1 else ''}."
+                        if count else "Reviewed the results for notable patterns.")
+
             elif "visualizer" in chk_key:
                 node_title = "Data Visualizer Agent"
                 chart_cfg = final_state.get("chart_configs") or {}
                 recommended = chart_cfg.get("recommended")
-                if recommended:
-                    chart_name = f"{str(recommended).strip().title()} Chart"
-                    desc = f"Assembled data matrix configurations for the target {chart_name}."
+                bundle_views = [v.get("tab") for v in (chart_cfg.get("bundle") or {}).get("views", [])]
+                if bundle_views:
+                    desc = f"Built {len(bundle_views)} views to explore the results: {', '.join(bundle_views)}."
+                elif chart_cfg.get("chart_worthy") and recommended:
+                    desc = f"Chose a {str(recommended).strip().lower()} chart to present the results."
                 else:
-                    desc = "Assembling dashboard visualization matrices..."
-                
+                    desc = "Presented the results as a table."
+
             elif "builder" in chk_key or "response" in chk_key:
                 node_title = "Response Builder Agent"
-                desc = "Finalizing data delivery packets and rendering application layout interface."
-                
+                desc = "Summarised the findings into your answer."
+
             elif "diagnosis" in chk_key:
                 node_title = "Error Diagnosis Agent"
-                raw_err = final_state.get("error_message") or "An unexpected pipeline interruption occurred."
-                desc = f"🚨 Pipeline Halt Detected. Analyzing solution for execution error: {raw_err}"
-                
+                desc = "Ran into a problem and is trying a different approach."
+
             else:
                 node_title = f"{node_name.replace('_', ' ').title()} Agent"
-                desc = "Synchronized transactional state pipeline updates."
+                desc = "Working on your request."
 
             #last_node_name = node_name
             #step_key = f"{node_name}_started"

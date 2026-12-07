@@ -8,6 +8,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 # Import the exact stream manager your architecture uses
 from app.services.stream_manager import stream_manager
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
+from app.services.ollama_fallback import run_with_fallback
 
 def answer_general_knowledge(
     user_query: str,
@@ -133,31 +134,36 @@ def answer_general_knowledge(
             actual_model = model_name.replace("ollama://", "") if str(model_name).startswith("ollama://") else "llama3"
             ollama_prompt = f"{system_content}\n\nUSER QUESTION:\n{user_query}"
 
-            _t0 = time.monotonic()
-            response = requests.post(
-                "http://ollama:11434/api/generate",
-                json={
-                    "model": actual_model,
-                    "prompt": ollama_prompt,
-                    "stream": False,
-                    "keep_alive": "30m",
-                    "options": {
-                        "temperature": 0.3,
-                        "num_ctx": 8192,
-                        "num_thread": 4
-                    }
-                },
-                timeout=300
-            )
-            response.raise_for_status()
-            response_json = response.json()
-            final_answer = response_json.get("response", "").strip()
-            record_ollama_call(
-                purpose="general.answer", model_name=actual_model,
-                prompt_text=ollama_prompt, response_json=response_json,
-                duration_ms=int((time.monotonic() - _t0) * 1000),
-                session_id=session_id,
-            )
+            def _call_ollama() -> str:
+                _t0 = time.monotonic()
+                response = requests.post(
+                    "http://ollama:11434/api/generate",
+                    json={
+                        "model": actual_model,
+                        "prompt": ollama_prompt,
+                        "stream": False,
+                        "keep_alive": "30m",
+                        "options": {
+                            "temperature": 0.3,
+                            "num_ctx": 8192,
+                            "num_thread": 4
+                        }
+                    },
+                    timeout=300
+                )
+                response.raise_for_status()
+                response_json = response.json()
+                final_answer = response_json.get("response", "").strip()
+                record_ollama_call(
+                    purpose="general.answer", model_name=actual_model,
+                    prompt_text=ollama_prompt, response_json=response_json,
+                    duration_ms=int((time.monotonic() - _t0) * 1000),
+                    session_id=session_id,
+                )
+                return final_answer
+
+            final_answer = run_with_fallback(_call_ollama, [SystemMessage(content=system_content), HumanMessage(content=user_query)], purpose="general.answer",
+                                        local_model=actual_model, temperature=0.3)
 
         else:
             raise ValueError(f"Requested model target configuration error: '{model_name}'")

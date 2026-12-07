@@ -32,6 +32,52 @@ def download_result_export(export_id):
     )
 
 
+@bp.route('/results/<string:export_id>/rows', methods=['GET'])
+@jwt_required()
+def get_result_export_rows(export_id):
+    """
+    The saved rows behind a chat answer, as JSON. Used to redraw a chat's
+    interactive visual pane when the chat is reopened and the rows were too
+    many to keep in the saved chat itself.
+    Response: {"columns": [...], "rows": [...], "row_count": n}
+    """
+    from app.services.result_export_service import load_result_export
+    export = load_result_export(export_id, get_jwt_identity())
+    if not export:
+        return jsonify({"error": "This result has expired or is not available."}), 404
+    rows = export.get("rows") or []
+    return jsonify({"columns": export.get("columns") or [], "rows": rows, "row_count": len(rows)})
+
+
+@bp.route('/results/<string:export_id>/filtered', methods=['POST'])
+@jwt_required()
+def download_filtered_result_export(export_id):
+    """
+    Download only the rows the user has filtered to in the visual pane, as
+    Excel. The pane sends the positions of the rows it is showing (it
+    filters in the browser, over the same rows that were saved here) and a
+    plain-words summary of the filters, which goes on the 'About' sheet.
+    Body: {"row_indices": [0, 3, 7, ...], "filter_summary": "Region: North"}
+    Response: .xlsx file download
+    """
+    from app.services.result_export_service import (
+        load_result_export, build_result_workbook, export_filename, select_export_rows,
+    )
+    export = load_result_export(export_id, get_jwt_identity())
+    if not export:
+        return jsonify({"error": "This download has expired or is not available."}), 404
+    body = request.get_json(silent=True) or {}
+    filtered = select_export_rows(export, body.get("row_indices"), body.get("filter_summary"))
+    if filtered is None:
+        return jsonify({"error": "row_indices must be a list of row positions."}), 400
+    return send_file(
+        build_result_workbook(filtered),
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=export_filename(filtered, suffix="filtered"),
+    )
+
+
 @bp.route('/csv', methods=['POST'])
 @jwt_required()
 def export_to_csv():
