@@ -5,25 +5,25 @@
 <style>
     .center-panel { overflow-y: auto; }
     .al-page { max-width: 900px; display: flex; flex-direction: column; gap: 18px; padding-bottom: 40px; }
-    .al-subtitle { margin: 6px 0 0; font-size: 13px; color: #B8B8B8; }
+    .al-subtitle { margin: 6px 0 0; font-size: 13px; color: var(--text-dim); }
     .al-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .al-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--dark-bg); font-size: 13px; color: #E2E8F0; cursor: pointer; }
+    .al-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--dark-bg); font-size: 13px; color: var(--text-body); cursor: pointer; }
     .al-opt.selected { border-color: var(--primary-blue); background: rgba(0,120,212,.10); }
     .al-opt input[type=radio] { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--primary-blue); flex-shrink: 0; }
-    .al-opt strong { font-size: 14px; color: #fff; }
-    .al-opt .al-hint { display: block; font-size: 12px; color: #A0A0A0; margin-top: 2px; }
+    .al-opt strong { font-size: 14px; color: var(--text-primary); }
+    .al-opt .al-hint { display: block; font-size: 12px; color: var(--text-faint); margin-top: 2px; }
     .al-card { background: var(--sidebar-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
-    .al-h { margin: 0; font-size: 15px; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 10px; }
+    .al-h { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 10px; }
     .al-n { width: 22px; height: 22px; border-radius: 50%; background: var(--primary-blue); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
     .al-tabs { display: flex; border-bottom: 1px solid var(--border-color); gap: 4px; }
     .al-tab { min-height: 36px; padding: 8px 14px; border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
-    .al-tab[aria-selected=true] { border-bottom-color: var(--primary-blue); color: #fff; font-weight: 600; }
+    .al-tab[aria-selected=true] { border-bottom-color: var(--primary-blue); color: var(--text-primary); font-weight: 600; }
     .al-lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
-    .al-inp { box-sizing: border-box; min-height: 36px; padding: 7px 10px; background: var(--dark-bg); color: #fff; border: 1px solid var(--border-color); border-radius: 4px; font: inherit; font-size: 13px; width: 100%; }
+    .al-inp { box-sizing: border-box; min-height: 36px; padding: 7px 10px; background: var(--dark-bg); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; font: inherit; font-size: 13px; width: 100%; }
     .al-inp:focus { outline: none; border-color: var(--primary-blue); }
-    .al-num { width: 90px; box-sizing: border-box; min-height: 28px; padding: 3px 6px; background: var(--panel-bg); color: #fff; border: 1px solid var(--border-color); border-radius: 4px; font: inherit; font-size: 13px; text-align: right; }
+    .al-num { width: 90px; box-sizing: border-box; min-height: 28px; padding: 3px 6px; background: var(--panel-bg); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; font: inherit; font-size: 13px; text-align: right; }
     .al-ask { display: flex; gap: 8px; align-items: flex-end; padding: 8px; border: 1px solid var(--primary-blue); border-radius: 6px; background: var(--dark-bg); }
-    .al-ask textarea { flex: 1; resize: vertical; border: none; background: transparent; color: #fff; font: inherit; font-size: 15px; line-height: 1.5; padding: 4px 6px; min-height: 48px; }
+    .al-ask textarea { flex: 1; resize: vertical; border: none; background: transparent; color: var(--text-primary); font: inherit; font-size: 15px; line-height: 1.5; padding: 4px 6px; min-height: 48px; }
     .al-ask textarea:focus { outline: none; }
     .al-btn { min-height: 36px; padding: 6px 14px; border-radius: 4px; border: none; background: var(--primary-blue); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
     .al-btn:disabled { opacity: .55; cursor: default; }
@@ -33,38 +33,38 @@
     .al-qlist { border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; max-height: 260px; overflow-y: auto; }
     .al-qrow { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border-color); font-size: 13px; color: var(--text-secondary); cursor: pointer; }
     .al-qrow:last-child { border-bottom: none; }
-    .al-qrow.selected { background: rgba(0,120,212,.10); color: #fff; }
+    .al-qrow.selected { background: rgba(0,120,212,.10); color: var(--text-primary); }
     .al-qrow input { width: 16px; height: 16px; accent-color: var(--primary-blue); }
-    .al-qrow .al-qmeta { font-size: 12px; color: #A0A0A0; white-space: nowrap; }
-    .al-muted { font-size: 12px; color: #A0A0A0; }
-    .al-note { font-size: 13px; color: #B8B8B8; }
-    .al-err { font-size: 13px; color: #F7A898; }
-    .al-ok { font-size: 12px; color: #7EDCC8; }
+    .al-qrow .al-qmeta { font-size: 12px; color: var(--text-faint); white-space: nowrap; }
+    .al-muted { font-size: 12px; color: var(--text-faint); }
+    .al-note { font-size: 13px; color: var(--text-dim); }
+    .al-err { font-size: 13px; color: var(--status-error-soft); }
+    .al-ok { font-size: 12px; color: var(--status-ok-soft); }
     .al-table-wrap { overflow-x: auto; border-radius: 6px; max-height: 320px; overflow-y: auto; }
     .al-table { width: 100%; border-collapse: collapse; }
     .al-table th { padding: 8px 10px; font-size: 12px; text-align: left; color: #fff; background: linear-gradient(135deg, #7C3AED, #2563EB); font-weight: 600; position: sticky; top: 0; }
-    .al-table td { padding: 8px 10px; font-size: 12px; color: #E2E8F0; border-bottom: 1px solid #333337; }
+    .al-table td { padding: 8px 10px; font-size: 12px; color: var(--text-body); border-bottom: 1px solid var(--row-border); }
     .al-col { color: var(--accent-green); }
     .al-rules { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .al-sentence { border: 1px solid var(--border-color); border-radius: 6px; background: var(--dark-bg); padding: 12px 14px; }
-    .al-sentence p { margin: 0; font-size: 15px; line-height: 2; color: #E2E8F0; }
+    .al-sentence p { margin: 0; font-size: 15px; line-height: 2; color: var(--text-body); }
     .al-chip { display: inline-flex; align-items: center; padding: 1px 8px; margin: 2px 1px; border: none; border-bottom: 2px dotted #4FA3E8; border-radius: 4px; background: rgba(0,120,212,.18); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     .al-sug { min-height: 32px; padding: 5px 12px; border-radius: 16px; border: 1px solid var(--border-color); background: var(--dark-bg); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
-    .al-sug:hover { border-color: var(--primary-blue); color: #fff; }
+    .al-sug:hover { border-color: var(--primary-blue); color: var(--text-primary); }
     .al-scope { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .al-scope button { min-height: 32px; padding: 4px 12px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--dark-bg); color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
-    .al-scope button[aria-pressed=true] { border-color: var(--primary-blue); color: #fff; background: rgba(0,120,212,.10); }
+    .al-scope button[aria-pressed=true] { border-color: var(--primary-blue); color: var(--text-primary); background: rgba(0,120,212,.10); }
     .al-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .al-span { grid-column: span 2; }
     .al-runrow { display: flex; gap: 8px; flex-wrap: wrap; }
     .al-runrow .al-inp { width: auto; flex: 1 1 120px; }
-    .al-checks { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: #E2E8F0; }
+    .al-checks { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--text-body); }
     .al-checks label { display: flex; align-items: center; gap: 8px; }
     .al-checks input { width: 16px; height: 16px; accent-color: var(--primary-blue); }
     .al-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
     .al-flash { padding: 10px 14px; border-radius: 6px; font-size: 13px; }
-    .al-flash.err { background: rgba(244,135,113,.12); color: #F7A898; border: 1px solid rgba(244,135,113,.35); }
-    .al-flash.ok { background: rgba(78,201,176,.12); color: #7EDCC8; border: 1px solid rgba(78,201,176,.35); }
+    .al-flash.err { background: rgba(244,135,113,.12); color: var(--status-error-soft); border: 1px solid rgba(244,135,113,.35); }
+    .al-flash.ok { background: rgba(78,201,176,.12); color: var(--status-ok-soft); border: 1px solid rgba(78,201,176,.35); }
     .al-hidden { display: none !important; }
     .al-modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; z-index: 1000; overflow-y: auto; }
     .al-modal { width: min(760px, 100%); background: #292A33; border: 1px solid var(--border-color); border-radius: 10px; box-shadow: 0 20px 50px rgba(0,0,0,.6); }
@@ -238,7 +238,7 @@
         <div class="al-modal-head">
             <div>
                 <h2 id="alSampleTitle" style="margin: 0; font-size: 18px; font-weight: 600;">Sample report</h2>
-                <p style="margin: 6px 0 0; font-size: 13px; color: #B8B8B8;" id="alSampleNote">What recipients get, built from today's data. Nothing has been sent.</p>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--text-dim);" id="alSampleNote">What recipients get, built from today's data. Nothing has been sent.</p>
             </div>
             <button type="button" class="al-btn-ghost" id="alSampleClose" aria-label="Close" style="min-height: 32px; padding: 4px 10px;">✕</button>
         </div>

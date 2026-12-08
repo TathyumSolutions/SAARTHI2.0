@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Saarthi – Enterprise Data Intelligence Platform{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <!-- Applies the saved Dark/Light theme before first paint (Settings > Appearance) -->
+    <script src="{{ asset_url('js/theme.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Interactive visual pane under chat answers (app/static/js/visuals/) -->
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
@@ -29,6 +31,21 @@
             --accent-green: #4EC9B0;
             --accent-orange: #CE9178;
             --accent-purple: #C586C0;
+            /* Semantic colours; light values live in css/theme.css */
+            --text-body: #E2E8F0;
+            --text-muted: #94A3B8;
+            --text-dim: #B8B8B8;
+            --text-faint: #A0A0A0;
+            --row-border: #333337;
+            --control-bg: #1F2937;
+            --control-border: #334155;
+            --surface-subtle: rgba(255, 255, 255, 0.03);
+            --hairline: rgba(255, 255, 255, 0.12);
+            --status-error: #F48771;
+            --status-error-soft: #F7A898;
+            --status-ok-soft: #7EDCC8;
+            --status-warn: #FACC15;
+            --status-alert-soft: #E8B49C;
         }
 
         body {
@@ -404,6 +421,8 @@
         }
     </style>
     {% block extra_styles %}{% endblock %}
+    <!-- After page styles so the light palette overrides them -->
+    <link rel="stylesheet" href="{{ asset_url('css/theme.css') }}">
 </head>
 <body>
     <!-- Header (shared by every page) -->
@@ -498,7 +517,7 @@
                 </div>
                 
                 <div id="audit-trail-list" class="sub-items" style="display: block; max-height: 180px; overflow-y: auto;">
-                    <div class="sub-item" style="color: var(--text-muted, #64748b); font-style: italic; pointer-events: none;">
+                    <div class="sub-item" style="color: #64748b; font-style: italic; pointer-events: none;">
                         No previous chats found
                     </div>
                 </div>

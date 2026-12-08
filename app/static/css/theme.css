@@ -1,0 +1,79 @@
+/*
+ * Saarthi light theme.
+ *
+ * The dark palette is the default and is defined in templates/base.html
+ * (:root). This file only re-points those variables when js/theme.js sets
+ * <html data-theme="light">. It is linked after each page's own styles, so
+ * the overrides here win without !important.
+ */
+
+:root[data-theme="light"] {
+    /* Core palette (same names as base.html) */
+    --primary-blue: #0067B8;
+    --dark-bg: #FFFFFF;
+    --sidebar-bg: #F3F4F6;
+    --panel-bg: #F8F9FB;
+    --border-color: #D5D9E0;
+    --text-primary: #1A1D23;
+    --text-secondary: #4B5563;
+    --hover-bg: #E6E9EF;
+    --accent-green: #0B7A66;
+    --accent-orange: #A4532A;
+    --accent-purple: #8A3E86;
+
+    /* Semantic colours */
+    --text-body: #1F2937;
+    --text-muted: #64748B;
+    --text-dim: #4B5563;
+    --text-faint: #6B7280;
+    --row-border: #E3E6EB;
+    --control-bg: #FFFFFF;
+    --control-border: #CBD5E1;
+    --surface-subtle: rgba(15, 23, 42, 0.03);
+    --hairline: rgba(15, 23, 42, 0.12);
+    --status-error: #B42318;
+    --status-error-soft: #B42318;
+    --status-ok-soft: #0B7A66;
+    --status-warn: #A16207;
+    --status-alert-soft: #9A4A22;
+}
+
+/* Chain-of-thought timeline (templates/index.html) */
+:root[data-theme="light"] .thought-chain {
+    --cot-muted: #475569;
+    --cot-faint: #64748B;
+    --cot-rail: rgba(71, 85, 105, 0.22);
+    --cot-accent: #7C3AED;
+    --cot-done-bg: rgba(124, 58, 237, 0.10);
+    --cot-done-fg: #6D28D9;
+    --cot-warn-bg: rgba(202, 138, 4, 0.12);
+    --cot-warn-fg: #A16207;
+}
+
+:root[data-theme="light"] .cot-source,
+:root[data-theme="light"] .cot-details pre {
+    background: rgba(15, 23, 42, 0.04);
+}
+
+/* Visual pane under chat answers (css/visual_pane.css) */
+:root[data-theme="light"] .sv-pane,
+:root[data-theme="light"] .sv-explore {
+    --sv-surface: #FFFFFF;
+    --sv-panel: #F8F9FB;
+    --sv-raised: #EEF1F5;
+    --sv-border: #D5D9E0;
+    --sv-text: #1F2937;
+    --sv-muted: #64748B;
+    --sv-focus: #7C3AED;
+    --sv-warn: #A16207;
+}
+
+
+:root[data-theme="light"] .sv-grid th,
+:root[data-theme="light"] .sv-grid td {
+    border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="light"] .sv-check:hover {
+    background: rgba(15, 23, 42, 0.05);
+}

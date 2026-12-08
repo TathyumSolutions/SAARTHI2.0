@@ -499,7 +499,7 @@
             on('[data-sv-csv]', 'click', () => pane.exportCsv());
             on('[data-sv-png]', 'click', () => {
                 if (!this.chart) return;
-                const url = this.chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#1E1E1E' });
+                const url = this.chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: SV.charts.THEME.surface });
                 fetch(url).then((r) => r.blob()).then((b) => download(b, `saarthi_${slug(view.tab)}.png`));
             });
             on('[data-sv-units]', 'change', (e) => {

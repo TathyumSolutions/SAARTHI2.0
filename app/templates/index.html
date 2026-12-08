@@ -245,7 +245,7 @@
     }
 
     .metric-change.negative {
-        color: #F48771;
+        color: var(--status-error);
     }
 
     @keyframes blink {
@@ -605,7 +605,7 @@
        a single muted line of description. State is data-state on the row
        (running / done / warn), so the look is driven entirely from here. */
     .thought-chain {
-        --cot-text: #E2E8F0;
+        --cot-text: var(--text-body);
         --cot-muted: #94A3B8;
         --cot-faint: #64748B;
         --cot-rail: rgba(148, 163, 184, 0.16);
@@ -749,7 +749,7 @@
     .cot-source-name {
         font-size: 12.5px;
         font-weight: 600;
-        color: #E2E8F0;
+        color: var(--text-body);
         overflow-wrap: anywhere;
     }
 
@@ -819,7 +819,7 @@
         background: rgba(2, 6, 23, 0.55);
         border: 1px solid var(--cot-rail);
         border-radius: 8px;
-        color: #CBD5E1;
+        color: var(--text-secondary);
         font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
         font-size: 11.5px;
         line-height: 1.6;
@@ -864,11 +864,11 @@
 {% endblock %}
 
 {% block content %}
-<dialog id="dislike-remarks-box" style="padding: 20px; border-radius: 8px; border: 1px solid transparent; width: 400px; background: #292a33; color: white; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
-    <h3 style="margin-top:0; font-family: sans-serif; color: white;">What went wrong?</h3>
-    <textarea id="dislike-remarks-text" style="width:100%; height:120px; margin-bottom:12px; padding: 8px; box-sizing: border-box; background: #07091e; border: 1px solid #1F2348; border-radius: 4px; font-family: inherit; color: white;" placeholder="Optional remarks..."></textarea>
+<dialog id="dislike-remarks-box" style="padding: 20px; border-radius: 8px; border: 1px solid var(--border-color); width: 400px; background: var(--panel-bg); color: var(--text-primary); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+    <h3 style="margin-top:0; font-family: sans-serif; color: var(--text-primary);">What went wrong?</h3>
+    <textarea id="dislike-remarks-text" style="width:100%; height:120px; margin-bottom:12px; padding: 8px; box-sizing: border-box; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 4px; font-family: inherit; color: var(--text-primary);" placeholder="Optional remarks..."></textarea>
     <div style="text-align: right;">
-        <button onclick="document.getElementById('dislike-remarks-box').close()" style="padding: 6px 12px; margin-right: 8px; cursor:pointer; background: none; border: 1px solid #1F2348; color: #8D90B5; border-radius: 4px;">Cancel</button>
+        <button onclick="document.getElementById('dislike-remarks-box').close()" style="padding: 6px 12px; margin-right: 8px; cursor:pointer; background: none; border: 1px solid var(--border-color); color: var(--text-secondary); border-radius: 4px;">Cancel</button>
         <button onclick="confirmDislikeSubmit()" style="padding: 6px 12px; background: #10b981; color: white; border: none; border-radius: 4px; cursor:pointer; font-weight: 500;">Submit</button>
     </div>
 </dialog>
@@ -1036,7 +1036,7 @@
             : `All ${total} records are available as a spreadsheet.`;
         return `
             <div class="export-followup" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:10px; background:rgba(124, 58, 237, 0.08); border:1px solid rgba(124, 58, 237, 0.35);">
-                <span style="color:#E2E8F0; font-size:13px;">${prompt}</span>
+                <span style="color:var(--text-body); font-size:13px;">${prompt}</span>
                 <button type="button" class="export-download-btn" data-export-id="${escapeAttr(exportInfo.id)}" style="padding:6px 12px; border-radius:8px; border:none; background:linear-gradient(135deg, #7c3aed, #2563eb); color:#fff; font-size:13px; font-weight:600; cursor:pointer;">⬇ Download Excel</button>
             </div>`;
     }
@@ -2061,7 +2061,7 @@
         lastUserQuestion = message;
 
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        renderMessage('You', `<span style="color: #E2E8F0;">${escapeAttr(message)}</span>`, '👤', time, false);
+        renderMessage('You', `<span style="color: var(--text-body);">${escapeAttr(message)}</span>`, '👤', time, false);
         renderMessage('Saarthi AI', `
             <span id="typing-dots" class="typing-dots" aria-label="Saarthi is typing">
                 <span></span><span></span><span></span>
@@ -2127,7 +2127,7 @@
                         const chartCfg = ui.chart[ui.chart.recommended];
                         const chartHeight = Number(chartCfg.height) || 280;
                         extraOutput += `
-                            <div style="padding:15px; border-radius:14px; background:transparent; border:1px solid #e2e8f0; border-top:3px solid #7c3aed; box-shadow:0 4px 15px rgba(124, 58, 237, 0.15);">
+                            <div style="padding:15px; border-radius:14px; background:transparent; border:1px solid var(--text-body); border-top:3px solid #7c3aed; box-shadow:0 4px 15px rgba(124, 58, 237, 0.15);">
                                 <div style="position:relative; height:${chartHeight}px; width:100%;">
                                     <canvas id="${chartId}"></canvas>
                                 </div>
@@ -2163,10 +2163,10 @@
                             const headers = Object.keys(visibleRows[0]);
                             const previewRows = visibleRows.slice(0, TABLE_PREVIEW_ROWS);
                             const headerHtml = headers.map(key => `<th style="padding:10px; text-align:left; background:linear-gradient(135deg, #7c3aed, #2563eb); color:#fff; font-weight:600;">${escapeAttr(key)}</th>`).join('');
-                            const rowsHtml = previewRows.map((row, rowIndex) => `<tr style="background:${rowIndex % 2 === 0 ? 'rgba(124, 58, 237, 0.08)' : 'transparent'};">${headers.map(h => `<td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1); color:#E2E8F0;">${escapeAttr(row[h])}</td>`).join('')}</tr>`).join('');
+                            const rowsHtml = previewRows.map((row, rowIndex) => `<tr style="background:${rowIndex % 2 === 0 ? 'rgba(124, 58, 237, 0.08)' : 'transparent'};">${headers.map(h => `<td style="padding:10px; border-bottom:1px solid var(--hairline); color:var(--text-body);">${escapeAttr(row[h])}</td>`).join('')}</tr>`).join('');
 
                             extraOutput += `
-                                <div style="padding:15px; border-radius:14px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.12); box-shadow:0 4px 15px rgba(0,0,0,0.15); overflow-x:auto;">
+                                <div style="padding:15px; border-radius:14px; background:var(--surface-subtle); border:1px solid var(--hairline); box-shadow:0 4px 15px rgba(0,0,0,0.15); overflow-x:auto;">
                                     <table style="width:100%; border-collapse:collapse; font-size:13px; border-radius:8px; overflow:hidden;">
                                         <thead><tr>${headerHtml}</tr></thead>
                                         <tbody>${rowsHtml}</tbody>
@@ -2207,14 +2207,14 @@
                             return `
                             <li style="margin-bottom: 8px; display: flex; gap: 8px; align-items: flex-start;">
                                 <span style="color: ${dotColor}; font-weight: bold;">•</span>
-                                <span style="color: #E2E8F0; font-size: 14px;">${escapeAttr(textValue)}</span>
+                                <span style="color: var(--text-body); font-size: 14px;">${escapeAttr(textValue)}</span>
                             </li>
                             `;
                         }).join('');
 
                         extraOutput += `
                             <div style="padding: 15px 0px; background: transparent; margin-top: 10px;">
-                                <div style="font-size: 12px; font-weight: 700; color: #FFFFFF; margin-bottom: 10px; letter-spacing: 0.5px;">Data Insights</div>
+                                <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px; letter-spacing: 0.5px;">Data Insights</div>
                                 <ul style="list-style: none; padding: 0; margin: 0; line-height: 1.6;">
                                     ${insightsHtml}
                                 </ul>
@@ -2225,23 +2225,23 @@
                     const guard = ui.guardrails;
                     if (guard) {
                         const badgeStyles = {
-                            verified: ['✅ Verified against your data', '#4ec9b0'],
-                            unverified: ['⚠️ Unverified - some figures could not be matched to the data', '#facc15'],
-                            blocked: ['🛡️ Withheld by your organisation\'s guardrails', '#F48771'],
+                            verified: ['✅ Verified against your data', 'var(--accent-green)'],
+                            unverified: ['⚠️ Unverified - some figures could not be matched to the data', 'var(--status-warn)'],
+                            blocked: ['🛡️ Withheld by your organisation\'s guardrails', 'var(--status-error)'],
                         };
                         let guardHtml = '';
                         if (guard.show_badge && badgeStyles[guard.status]) {
                             const [label, color] = badgeStyles[guard.status];
-                            guardHtml += `<span style="display:inline-block; font-size:12px; color:${color}; border:1px solid ${color}55; border-radius:10px; padding:2px 10px;">${escapeAttr(label)}</span>`;
+                            guardHtml += `<span style="display:inline-block; font-size:12px; color:${color}; border:1px solid color-mix(in srgb, ${color} 33%, transparent); border-radius:10px; padding:2px 10px;">${escapeAttr(label)}</span>`;
                         }
                         if (guard.mode === 'monitor' && guard.show_badge && guard.issues) {
-                            guardHtml += ` <span style="font-size:12px; color:#facc15;">🛡️ Monitor mode: ${guard.issues} guardrail finding(s) logged${guard.would_block ? ' (would have been blocked)' : ''}</span>`;
+                            guardHtml += ` <span style="font-size:12px; color: var(--status-warn);">🛡️ Monitor mode: ${guard.issues} guardrail finding(s) logged${guard.would_block ? ' (would have been blocked)' : ''}</span>`;
                         }
                         (guard.notes || []).forEach(note => {
-                            guardHtml += `<div style="font-size:12.5px; color:#facc15; margin-top:6px;">${escapeAttr(note)}</div>`;
+                            guardHtml += `<div style="font-size:12.5px; color: var(--status-warn); margin-top:6px;">${escapeAttr(note)}</div>`;
                         });
                         if (guard.sources && guard.sources.length) {
-                            guardHtml += `<div style="font-size:12px; color:#94a3b8; margin-top:6px;">Sources: ${guard.sources.map(s => escapeAttr(s)).join(', ')}</div>`;
+                            guardHtml += `<div style="font-size:12px; color:var(--text-muted); margin-top:6px;">Sources: ${guard.sources.map(s => escapeAttr(s)).join(', ')}</div>`;
                         }
                         if (guardHtml) {
                             extraOutput = `<div style="margin-top:4px;">${guardHtml}</div>` + extraOutput;
@@ -2310,8 +2310,8 @@
         if (selfLearningModeEnabled && meta) {
             feedbackHtml = `
                 <div class="feedback-buttons" data-question="${escapeAttr(meta.question)}" data-answer="${escapeAttr(meta.answer)}" data-sql="${escapeAttr(meta.sql_query)}" data-router="${escapeAttr(meta.router_decision)}" data-query-code="${escapeAttr(meta.query_code)}" style="margin-top: 10px; display: flex; gap: 10px;">
-                    <button type="button" onclick="submitFeedback(this, 'like')" style="cursor:pointer; background: #1f2937; color: white; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px;">👍</button>
-                    <button type="button" onclick="submitFeedback(this, 'dislike')" style="cursor:pointer; background: #1f2937; color: white; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px;">👎</button>
+                    <button type="button" onclick="submitFeedback(this, 'like')" style="cursor:pointer; background: var(--control-bg); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 6px; padding: 4px 10px;">👍</button>
+                    <button type="button" onclick="submitFeedback(this, 'dislike')" style="cursor:pointer; background: var(--control-bg); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 6px; padding: 4px 10px;">👎</button>
                 </div>
             `;
         }
@@ -2322,10 +2322,10 @@
                 <div class="message-content" style="flex-grow: 1;">
                     <div class="message-header" style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
                         <span class="message-author" style="font-weight: 600; font-size: 14px;">Saarthi AI</span>
-                        <span class="message-time" style="font-size: 11px; color: #888;">${time}</span>
+                        <span class="message-time" style="font-size: 11px; color: var(--text-faint);">${time}</span>
                     </div>
-                    <div class="message-text" style="font-size: 15px; line-height: 1.5; color: #444;">
-                        <div class="assistant-main-answer" style="color: #E2E8F0; font-size: 15px; white-space: pre-wrap;"></div>
+                    <div class="message-text" style="font-size: 15px; line-height: 1.5; color: var(--text-body);">
+                        <div class="assistant-main-answer" style="color: var(--text-body); font-size: 15px; white-space: pre-wrap;"></div>
                         <div class="assistant-extra-output" style="margin-top: 12px;"></div>
                     </div>
                     ${feedbackHtml}
@@ -2346,8 +2346,8 @@
         if (isAI && selfLearningModeEnabled && meta) {
             feedbackHtml = `
                 <div class="feedback-buttons" data-question="${escapeAttr(meta.question)}" data-answer="${escapeAttr(meta.answer)}" data-sql="${escapeAttr(meta.sql_query)}" data-router="${escapeAttr(meta.router_decision)}" data-query-code="${escapeAttr(meta.query_code)}" style="margin-top: 10px; display: flex; gap: 10px;">
-                    <button type="button" onclick="submitFeedback(this, 'like')" style="cursor:pointer; background: #1f2937; color: white; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px;">👍</button>
-                    <button type="button" onclick="submitFeedback(this, 'dislike')" style="cursor:pointer; background: #1f2937; color: white; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px;">👎</button>
+                    <button type="button" onclick="submitFeedback(this, 'like')" style="cursor:pointer; background: var(--control-bg); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 6px; padding: 4px 10px;">👍</button>
+                    <button type="button" onclick="submitFeedback(this, 'dislike')" style="cursor:pointer; background: var(--control-bg); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 6px; padding: 4px 10px;">👎</button>
                 </div>
             `;
         }
@@ -2358,9 +2358,9 @@
                 <div class="message-content" style="flex-grow: 1;">
                     <div class="message-header" style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
                         <span class="message-author" style="font-weight: 600; font-size: 14px;">${author}</span>
-                        <span class="message-time" style="font-size: 11px; color: #888;">${time}</span>
+                        <span class="message-time" style="font-size: 11px; color: var(--text-faint);">${time}</span>
                     </div>
-                    <div class="message-text" style="font-size: 15px; line-height: 1.5; color: #444;">${text}</div>
+                    <div class="message-text" style="font-size: 15px; line-height: 1.5; color: var(--text-body);">${text}</div>
                     ${feedbackHtml}
                 </div>
             </div>`;

@@ -8,8 +8,8 @@
     .gr-header h2 { margin: 0; }
     .gr-sub { color: var(--text-secondary); font-size: 13px; margin: 4px 0 16px; line-height: 1.5; }
     .gr-banner { border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; border: 1px solid; }
-    .gr-banner.monitor { background: rgba(250, 204, 21, 0.08); border-color: rgba(250, 204, 21, 0.4); color: #facc15; }
-    .gr-banner.off { background: rgba(244, 135, 113, 0.08); border-color: rgba(244, 135, 113, 0.4); color: #F48771; }
+    .gr-banner.monitor { background: rgba(250, 204, 21, 0.08); border-color: rgba(250, 204, 21, 0.4); color: var(--status-warn); }
+    .gr-banner.off { background: rgba(244, 135, 113, 0.08); border-color: rgba(244, 135, 113, 0.4); color: var(--status-error); }
     .gr-banner.warn { background: rgba(96, 165, 250, 0.08); border-color: rgba(96, 165, 250, 0.4); color: #93c5fd; }
     .gr-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; }
     .gr-tab { background: none; border: none; color: var(--text-secondary); padding: 9px 12px; cursor: pointer; font-size: 13px; border-bottom: 2px solid transparent; }
@@ -38,15 +38,15 @@
     .gr-btn { background: none; border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
     .gr-btn:hover { border-color: var(--accent-green); }
     .gr-btn.primary { background: var(--accent-green); color: var(--dark-bg); border-color: var(--accent-green); font-weight: 600; }
-    .gr-btn.danger { color: #F48771; }
+    .gr-btn.danger { color: var(--status-error); }
     .gr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .gr-savebar { position: fixed; bottom: 0; right: 0; left: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 12px 28px; background: var(--panel-bg); border-top: 1px solid var(--border-color); z-index: 50; }
     .gr-savebar .state { font-size: 12.5px; color: var(--text-secondary); margin-right: auto; padding-left: 280px; }
-    .gr-savebar .state.dirty { color: #facc15; }
+    .gr-savebar .state.dirty { color: var(--status-warn); }
     .gr-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; border: 1px solid var(--border-color); color: var(--text-secondary); white-space: nowrap; }
     .gr-pill.ok { color: #4ec9b0; border-color: rgba(78, 201, 176, 0.5); }
-    .gr-pill.err, .gr-pill.block { color: #F48771; border-color: rgba(244, 135, 113, 0.5); }
-    .gr-pill.warn, .gr-pill.regenerate { color: #facc15; border-color: rgba(250, 204, 21, 0.5); }
+    .gr-pill.err, .gr-pill.block { color: var(--status-error); border-color: rgba(244, 135, 113, 0.5); }
+    .gr-pill.warn, .gr-pill.regenerate { color: var(--status-warn); border-color: rgba(250, 204, 21, 0.5); }
     .gr-pill.mask { color: #93c5fd; border-color: rgba(147, 197, 253, 0.5); }
     .gr-provider-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .gr-provider-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 16px; margin-top: 12px; }
@@ -54,7 +54,7 @@
     .gr-provider-body .full { grid-column: 1 / -1; }
     .gr-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
     .gr-msg { font-size: 12.5px; margin-top: 8px; }
-    .gr-msg.ok { color: #4ec9b0; } .gr-msg.err { color: #F48771; }
+    .gr-msg.ok { color: #4ec9b0; } .gr-msg.err { color: var(--status-error); }
     .gr-engine { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
     .gr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .gr-result { white-space: pre-wrap; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; font-size: 13px; margin-top: 8px; }
@@ -388,7 +388,7 @@
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
     function getPath(obj, path) { return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
     function setPath(obj, path, value) { const keys = path.split('.'); let o = obj; keys.slice(0, -1).forEach(k => { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }); o[keys[keys.length - 1]] = value; }
-    function toast(msg, isErr) { const t = $('#grToast'); t.textContent = msg; t.style.color = isErr ? '#F48771' : 'var(--text-primary)'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4500); }
+    function toast(msg, isErr) { const t = $('#grToast'); t.textContent = msg; t.style.color = isErr ? 'var(--status-error)' : 'var(--text-primary)'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4500); }
     async function api(url, options) {
         const opts = Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {});
         const res = await authFetch(url, opts);

@@ -33,7 +33,7 @@
             const res = await authFetch('/api/auth/pending-approvals');
             const data = await res.json();
             if (!res.ok) {
-                tbody.innerHTML = `<tr><td colspan="4" style="padding: 12px; color: #F48771;">${data.message || 'Failed to load (admin access required)'}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="4" style="padding: 12px; color: var(--status-error);">${data.message || 'Failed to load (admin access required)'}</td></tr>`;
                 return;
             }
             if (!data.pending_users.length) {
@@ -47,7 +47,7 @@
                     <td style="padding: 10px; color: var(--text-secondary);">${u.created_at || ''}</td>
                     <td style="padding: 10px;">
                         <button class="approve-btn" data-id="${u.id}" style="padding: 6px 12px; background: var(--accent-green); color: var(--dark-bg); border: none; border-radius: 4px; cursor: pointer; font-size: 12px; margin-right: 8px;">Approve</button>
-                        <button class="reject-btn" data-id="${u.id}" style="padding: 6px 12px; background: var(--hover-bg); color: #F48771; border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; font-size: 12px;">Reject</button>
+                        <button class="reject-btn" data-id="${u.id}" style="padding: 6px 12px; background: var(--hover-bg); color: var(--status-error); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; font-size: 12px;">Reject</button>
                     </td>
                 </tr>
             `).join('');
@@ -55,7 +55,7 @@
             tbody.querySelectorAll('.approve-btn').forEach(btn => btn.addEventListener('click', () => actOn(btn.dataset.id, 'approve')));
             tbody.querySelectorAll('.reject-btn').forEach(btn => btn.addEventListener('click', () => actOn(btn.dataset.id, 'reject')));
         } catch (e) {
-            tbody.innerHTML = '<tr><td colspan="4" style="padding: 12px; color: #F48771;">Failed to reach server</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" style="padding: 12px; color: var(--status-error);">Failed to reach server</td></tr>';
         }
     }
 

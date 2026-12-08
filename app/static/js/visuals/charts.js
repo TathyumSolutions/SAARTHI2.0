@@ -18,10 +18,20 @@
     const PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
     const OTHERS_COLOR = '#6b7280';
     const SEQUENTIAL = ['#14294a', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#b6d5f8'];
-    const THEME = {
-        text: '#E2E8F0', muted: '#94A3B8', grid: 'rgba(255,255,255,0.08)', axis: 'rgba(255,255,255,0.18)',
-        surface: '#1E1E1E', tooltipBg: '#111827', tooltipBorder: '#374151',
+    // Chart chrome per app theme (js/theme.js). THEME reads the theme that is
+    // current when a chart option is built, so new charts match the page.
+    const THEMES = {
+        dark: {
+            text: '#E2E8F0', muted: '#94A3B8', grid: 'rgba(255,255,255,0.08)', axis: 'rgba(255,255,255,0.18)',
+            surface: '#1E1E1E', tooltipBg: '#111827', tooltipBorder: '#374151',
+        },
+        light: {
+            text: '#1F2937', muted: '#64748B', grid: 'rgba(15,23,42,0.08)', axis: 'rgba(15,23,42,0.22)',
+            surface: '#FFFFFF', tooltipBg: '#FFFFFF', tooltipBorder: '#D5D9E0',
+        },
     };
+    const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+    const THEME = new Proxy({}, { get: (_, key) => THEMES[currentTheme()][key] });
     const MAX_LABEL = 22;
     const MAX_HEATMAP_ROWS = 25;
     const MAX_HEATMAP_COLS = 14;
