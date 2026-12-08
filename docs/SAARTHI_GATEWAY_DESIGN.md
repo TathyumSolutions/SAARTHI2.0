@@ -28,7 +28,7 @@ Data Sources vocabulary and is called **Integrations** (renamed from "API Integr
 
 ## 3. Current state (as of this design)
 
-- `app/templates/base.html:391-394` – header `mode-selector` with Standalone / API Mode buttons; JS at ~`:691` toggles the active state.
+- `app/templates/base.html` – header `mode-selector` with Standalone / API Mode buttons; JS further down toggles the active state.
 - `app/routes/page_routes.py:38` – `/api_mode` renders `apidocs.html` (RapiDoc loaded from the unpkg CDN).
 - `app/routes/api_v1_routes.py` – only `POST /api/v1/chat`, protected by the **login JWT** (`@jwt_required`), which expires and is not suitable for machine clients.
 - `app/models/api_connector.py` + `app/routes/api_routes.py` – inbound REST connectors, one endpoint per connector, translated into LLM tools by `fetch_and_translate_tools()` in `app/services/api_services.py`.
@@ -114,7 +114,7 @@ Guardrails, model selection (`get_user_main_model`) and visual bundle behave exa
 
 ### 5.1 UI
 
-- LHS item "API Integrations" (`base.html:437`) is renamed **Integrations**.
+- LHS item "API Integrations" is renamed **Integrations**.
 - The page offers two working connector types:
   - **REST API** – existing flow, unchanged.
   - **MCP Server** – new.
