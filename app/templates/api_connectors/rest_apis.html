@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}REST APIs – Saarthi{% endblock %}
+{% block title %}Integrations: REST APIs – Saarthi{% endblock %}
 
 {% block content %}
 <style>
@@ -18,9 +18,7 @@
     }
 </style>
 <div style="max-width: 1200px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
-    <h1 style="font-size: 28px; margin-bottom: 20px; color: var(--text-primary); display: flex; align-items: center; gap: 12px;">
-        <span style="font-size: 28px;">🔌</span> REST API Tool Integration
-    </h1>
+    {% with active = 'rest' %}{% include "api_connectors/_integrations_tabs.html" %}{% endwith %}
 
     <div style="background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 24px; margin-bottom: 20px;">
         <h2 id="formHeader" style="font-size: 18px; margin-bottom: 16px; color: var(--accent-green);">Register New API Tool</h2>

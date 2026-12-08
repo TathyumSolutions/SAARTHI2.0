@@ -1,25 +1,43 @@
-from flask import Blueprint, request, jsonify
-from app.services.router_service import RouterService
-from app.services.guardrails.pipeline import run_guarded
-from app.services.visual_bundle import attach_visual_bundle
-from flask_jwt_extended import jwt_required
+"""
+Saarthi Gateway REST API (/api/v1/*) - Saarthi as a service for outside
+systems. Authenticate with a Gateway API key (Settings > Saarthi Gateway)
+sent as `Authorization: Bearer sg_...`; the app's own login token is also
+accepted. Every endpoint is a thin wrapper over
+app/services/gateway/service.py, which the MCP server shares.
+
+The docstrings are the OpenAPI reference shown in Settings > Saarthi
+Gateway > REST API (served from /apispec_1.json by flasgger).
+"""
+from flask import Blueprint, jsonify, request, send_file
+
 from app import limiter
-from app.utils.auth_helpers import get_current_user
-from app.services.model_selection_service import get_user_main_model
+from app.services.gateway import service as gateway
+from app.utils.gateway_auth import (
+    GATEWAY_RATE_LIMIT, current_principal, gateway_auth_required, gateway_rate_key,
+)
 
 bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
-router_service = RouterService()
+
+_XLSX_MIMETYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
+@bp.errorhandler(gateway.GatewayError)
+def _gateway_error(e):
+    return jsonify({"error": e.message}), e.status
+
 
 @bp.route('/chat', methods=['POST'])
-@jwt_required()
-@limiter.limit("20 per minute")
+@limiter.limit("20 per minute", key_func=gateway_rate_key)
+@gateway_auth_required
 def chat():
-    """Chat endpoint
+    """Ask a question
     ---
-    summary: Chat query endpoint
-    description: Handle a chat query and return LLM results, optional SQL, table data, chart metadata, insights, and reasoning steps.
+    summary: Ask a natural-language question over your data sources
+    description: Answers a question with the same router, guardrails and model selection as the Saarthi app. Returns the answer, optional SQL, table data, chart metadata, insights and reasoning steps. When the answer has two or more rows, result_id can be passed to the results endpoints for every row or an Excel download. Requires the 'query' scope.
     tags:
       - Chat
+    security:
+      - Bearer: []
     consumes:
       - application/json
     produces:
@@ -35,14 +53,14 @@ def chat():
           properties:
             query:
               type: string
-              description: Natural language question or prompt to send to the router service.
+              description: Natural language question (at most 4000 characters).
             model:
               type: string
-              description: Optional model to use for the response. Defaults to the main model selected in Settings > Model Selection.
+              description: Optional model to use. Defaults to the main model selected in Settings > Model Selection.
               example: api://gpt-4o
             session_id:
               type: string
-              description: Optional session ID for conversation context.
+              description: Optional session ID; send the one a previous answer returned to continue that conversation.
               example: external-123
             chat_history:
               type: array
@@ -51,18 +69,14 @@ def chat():
                 type: object
             system_instructions:
               type: string
-              description: Optional custom persona/formatting instructions to apply to this response.
+              description: Optional extra instructions for this answer, added to your Settings > Query Instructions.
         examples:
           application/json:
             query: "Show revenue by region for last quarter."
-            model: "ollama://llama2:7b"
             session_id: "external-123"
-            chat_history:
-              - role: "user"
-                content: "What's revenue?"
     responses:
       200:
-        description: Successful chat response
+        description: The answer
         schema:
           type: object
           properties:
@@ -84,90 +98,175 @@ def chat():
               type: array
               items:
                 type: string
-        examples:
-          application/json:
-            answer: "Here is the result..."
-            sql: "SELECT ..."
-            table: []
-            chart: {}
-            insights: []
-            steps: []
+            query_code:
+              type: string
+              description: The Query Logs entry for this question.
+            session_id:
+              type: string
+            model:
+              type: string
+            result_id:
+              type: string
+              description: Id of the saved full result (null when fewer than 2 rows). Kept for 7 days.
+            result_row_count:
+              type: integer
       400:
-        description: Validation error when query is missing
-        schema:
-          type: object
-          properties:
-            error:
-              type: string
-        examples:
-          application/json:
-            error: "query is required"
-      500:
-        description: Internal server error
-        schema:
-          type: object
-          properties:
-            error:
-              type: string
-        examples:
-          application/json:
-            error: "An internal error occurred while processing the chat query."
+        description: Validation error, e.g. query is missing
+      401:
+        description: Missing, invalid, revoked or expired API key
+      403:
+        description: The API key lacks the 'query' scope
+      429:
+        description: Rate limit exceeded
     """
     data = request.get_json(silent=True) or {}
-    query = data.get('query')
-    if not query:
-        return jsonify({"error": "query is required"}), 400
-
-    session_id = data.get('session_id', 1)
-    chat_history = data.get('chat_history')
-    system_instructions = data.get('system_instructions', '')
-
-    current_user = get_current_user()
-    user_id = current_user.id if current_user else 1
-    if current_user:
-        system_instructions = current_user.effective_query_instructions(system_instructions)
-
-    # No model in the request -> the one selected in Settings > Model
-    # Selection, not a hard-coded local Llama.
-    model = data.get('model') or get_user_main_model(user_id)
-    if not model:
-        return jsonify({"error": "No model given and none is selected in Settings > Model Selection."}), 400
-    # The saved key for a configured api:// model, as the chat route does.
-    from app.routes.chat_routes import resolve_model_credentials
-    custom_key, _ = resolve_model_credentials(
-        model, (current_user.company_code if current_user else None) or 'default_company'
-    )
-
     try:
-        response = run_guarded(
-            router_service,
-            query,
-            channel="api",
-            user=current_user,
-            model_name=model,
-            session_id=session_id,
-            custom_key=custom_key,
-            chat_history=chat_history,
-            system_instructions=system_instructions,
-            company_code=current_user.company_code if current_user else None,
-            user_id=user_id,
+        result = gateway.ask_question(
+            current_principal(),
+            data.get('query'),
+            channel=gateway.CHANNEL_API,
+            model=data.get('model'),
+            session_id=data.get('session_id'),
+            chat_history=data.get('chat_history'),
+            system_instructions=data.get('system_instructions') or '',
         )
-
-        # chart.bundle describes an interactive view of `table` - see
-        # API_DOCUMENTATION.md ("Visual bundle").
-        attach_visual_bundle(response, query, system_instructions)
-
-        return jsonify({
-            "answer": response.get("answer"),
-            "sql": response.get("sql"),
-            "table": response.get("table", []),
-            "chart": response.get("chart", {}),
-            "insights": response.get("insights", []),
-            "steps": response.get("steps", []),
-            "guardrails": response.get("guardrails"),
-        })
+    except gateway.GatewayError:
+        raise
     except Exception as e:
         print(f"Error in /api/v1/chat: {e}")
-        return jsonify({
-            "error": "An internal error occurred while processing the chat query."
-        }), 500
+        return jsonify({"error": "An internal error occurred while processing the chat query."}), 500
+    return jsonify(result)
+
+
+@bp.route('/datasources', methods=['GET'])
+@limiter.limit(GATEWAY_RATE_LIMIT, key_func=gateway_rate_key)
+@gateway_auth_required
+def list_datasources():
+    """List data sources
+    ---
+    summary: List the data sources you can query
+    description: Databases, spreadsheets, files, REST API integrations and MCP servers visible to the key's owner (their own plus any shared with them). Requires the 'read' scope.
+    tags:
+      - Data Sources
+    security:
+      - Bearer: []
+    parameters:
+      - in: query
+        name: type
+        type: string
+        enum: [database, file, api, mcp]
+        required: false
+        description: Only this type of data source.
+    responses:
+      200:
+        description: The data sources
+        schema:
+          type: object
+          properties:
+            datasources:
+              type: array
+              items:
+                type: object
+            count:
+              type: integer
+    """
+    items = gateway.list_data_sources(current_principal(), request.args.get('type'))
+    return jsonify({"datasources": items, "count": len(items)})
+
+
+@bp.route('/datasources/<string:datasource_type>/<int:datasource_id>', methods=['GET'])
+@limiter.limit(GATEWAY_RATE_LIMIT, key_func=gateway_rate_key)
+@gateway_auth_required
+def describe_datasource(datasource_type, datasource_id):
+    """Describe a data source
+    ---
+    summary: What Saarthi knows about one data source
+    description: Its tables and columns, documents, or tools - the same metadata the AI router uses to answer questions. Requires the 'read' scope.
+    tags:
+      - Data Sources
+    security:
+      - Bearer: []
+    parameters:
+      - in: path
+        name: datasource_type
+        type: string
+        enum: [database, file, api, mcp]
+        required: true
+      - in: path
+        name: datasource_id
+        type: integer
+        required: true
+    responses:
+      200:
+        description: The data source's metadata summary
+      404:
+        description: Not found, or not visible to the key's owner
+    """
+    return jsonify(gateway.describe_data_source(current_principal(), datasource_type, datasource_id))
+
+
+@bp.route('/results/<string:result_id>/rows', methods=['GET'])
+@limiter.limit(GATEWAY_RATE_LIMIT, key_func=gateway_rate_key)
+@gateway_auth_required
+def result_rows(result_id):
+    """Result rows
+    ---
+    summary: Every row behind an answer, a page at a time
+    description: Pass the result_id an answer returned. Requires the 'read' scope.
+    tags:
+      - Results
+    security:
+      - Bearer: []
+    parameters:
+      - in: path
+        name: result_id
+        type: string
+        required: true
+      - in: query
+        name: offset
+        type: integer
+        default: 0
+      - in: query
+        name: limit
+        type: integer
+        default: 200
+        description: At most 1000.
+    responses:
+      200:
+        description: "{columns, rows, offset, limit, row_count, has_more}"
+      404:
+        description: Expired (after 7 days) or not the caller's
+    """
+    return jsonify(gateway.get_result_rows(
+        current_principal(), result_id,
+        offset=request.args.get('offset', 0), limit=request.args.get('limit', 200),
+    ))
+
+
+@bp.route('/results/<string:result_id>/export', methods=['GET'])
+@limiter.limit(GATEWAY_RATE_LIMIT, key_func=gateway_rate_key)
+@gateway_auth_required
+def result_export(result_id):
+    """Export a result
+    ---
+    summary: Download every row behind an answer as Excel
+    description: Requires the 'export' scope.
+    tags:
+      - Results
+    security:
+      - Bearer: []
+    produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    parameters:
+      - in: path
+        name: result_id
+        type: string
+        required: true
+    responses:
+      200:
+        description: .xlsx file
+      404:
+        description: Expired (after 7 days) or not the caller's
+    """
+    workbook, filename = gateway.export_result(current_principal(), result_id)
+    return send_file(workbook, mimetype=_XLSX_MIMETYPE, as_attachment=True, download_name=filename)

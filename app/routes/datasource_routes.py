@@ -10,6 +10,7 @@ from app.services.llm_service import LLMService
 from app.models.file_resource import FileResource, rag_document_filter
 from app.models.database_connection import DatabaseConnection
 from app.models.api_connector import ApiConnector
+from app.models.mcp_connector import McpConnector
 from app.models.resource_mapping import ResourceMapping
 from app.models.user import User
 from app.utils.auth_helpers import get_current_user
@@ -63,7 +64,7 @@ def get_visible_datasources(user):
     by automated_metamind.py, so this list always matches what the AI
     router can actually see for this user.
     """
-    granted_by_type = {'database': set(), 'file': set(), 'api': set()}
+    granted_by_type = {'database': set(), 'file': set(), 'api': set(), 'mcp': set()}
     for m in ResourceMapping.query.filter_by(user_id=user.id).all():
         if m.resource_type in granted_by_type:
             granted_by_type[m.resource_type].add(m.resource_id)
@@ -82,8 +83,11 @@ def get_visible_datasources(user):
     apis = ApiConnector.query.filter(
         visibility_filter(ApiConnector, user.id, granted_by_type['api'])
     ).all()
+    mcp_servers = McpConnector.query.filter(
+        visibility_filter(McpConnector, user.id, granted_by_type['mcp'])
+    ).all()
 
-    creator_ids = {r.created_by_user_id for r in (databases + files + apis)}
+    creator_ids = {r.created_by_user_id for r in (databases + files + apis + mcp_servers)}
     creators = {u.id: u for u in User.query.filter(User.id.in_(creator_ids or [-1])).all()}
 
     def _creator(resource):
@@ -153,6 +157,25 @@ def get_visible_datasources(user):
             'access': _access(tool),
         })
 
+    for server in mcp_servers:
+        enabled = server.enabled_tools or []
+        datasources.append({
+            'id': server.id,
+            'type': 'mcp',
+            'category': 'mcp',
+            'name': server.name,
+            'subtype': 'MCP',
+            'description': server.description or f"MCP server: {server.name}",
+            'has_custom_description': bool(server.description),
+            'metamind_summary': None,
+            'status': server.status,
+            'error_message': None,
+            'tool_count': len(enabled),
+            'creator': _creator(server),
+            'created_at': server.created_at.isoformat() if server.created_at else None,
+            'access': _access(server),
+        })
+
     datasources.sort(key=lambda d: d['created_at'] or '', reverse=True)
     return datasources
 
@@ -187,7 +210,27 @@ _TYPE_MODELS = {
     'database': (DatabaseConnection, 'description'),
     'file': (FileResource, 'description'),
     'api': (ApiConnector, 'api_description'),
+    'mcp': (McpConnector, 'description'),
 }
+
+
+def can_view_datasource(user, datasource_type, resource):
+    """Whether `user` may see `resource`'s details: its creator, anyone it
+    was granted to through Resource Mapping, or an admin of the company it
+    belongs to - never someone else's chat attachment (session-local
+    resource). Individual accounts are role=admin over themselves only, so
+    being an admin alone never opens another tenant's resources."""
+    if resource.created_by_user_id == user.id:
+        return True
+    if is_session_local(resource):
+        return False
+    is_granted = ResourceMapping.query.filter_by(
+        resource_type=datasource_type, resource_id=resource.id, user_id=user.id
+    ).first() is not None
+    if is_granted:
+        return True
+    resource_company = getattr(resource, 'company_code', None)
+    return user.role == 'admin' and resource_company is not None and resource_company == user.company_code
 
 
 def _resource_or_404(datasource_type, datasource_id):
@@ -226,8 +269,8 @@ def update_datasource_description(datasource_type, datasource_id):
         return jsonify({'status': 'error', 'message': 'Only the owner or a company admin can edit this description'}), 403
 
     description = ((request.get_json(silent=True) or {}).get('description') or '').strip()
-    if datasource_type == 'api' and not description:
-        return jsonify({'status': 'error', 'message': 'API integrations require a description'}), 400
+    if datasource_type in ('api', 'mcp') and not description:
+        return jsonify({'status': 'error', 'message': 'Integrations require a description'}), 400
 
     setattr(resource, field_name, description or None)
     db.session.commit()
@@ -240,7 +283,7 @@ def update_datasource_description(datasource_type, datasource_id):
     return jsonify({'status': 'success', 'description': getattr(resource, field_name)}), 200
 
 
-def _metadata_for_datasource(user_id, datasource_type, resource):
+def datasource_metadata(user_id, datasource_type, resource):
     """
     Slices this one user's live-computed router config down to just the
     tables/tools/documents that belong to `resource`, for the Knowledge
@@ -252,6 +295,16 @@ def _metadata_for_datasource(user_id, datasource_type, resource):
     connections and files can be scoped exactly via their own table/doc
     codes.
     """
+    if datasource_type == 'mcp':
+        # An MCP server's tools come from its own last sync, not the
+        # router config - no need to build the whole menu for it.
+        tools = resource.enabled_tool_specs()
+        return (
+            {'datasource': 'MCP', 'server': resource.name,
+             'tools': [{'name': t.get('name'), 'description': t.get('description')} for t in tools]},
+            {'datasource': 'MCP', 'server': resource.name, 'server_info': resource.server_info, 'tools': tools},
+        )
+
     from app.services.automated_metamind import generate_router_config, build_routing_menu_summary
     from app.services import spreadsheet_service
 
@@ -319,17 +372,11 @@ def get_datasource_metadata(datasource_type, datasource_id):
     if error:
         return error
 
-    from app.models.resource_mapping import ResourceMapping
-    is_granted = ResourceMapping.query.filter_by(
-        resource_type=datasource_type, resource_id=resource.id, user_id=current_user.id
-    ).first() is not None
-    if resource.created_by_user_id != current_user.id and (
-        is_session_local(resource) or (not is_granted and current_user.role != 'admin')
-    ):
+    if not can_view_datasource(current_user, datasource_type, resource):
         return jsonify({'status': 'error', 'message': 'You do not have access to this datasource'}), 403
 
     try:
-        summary, metadata = _metadata_for_datasource(current_user.id, datasource_type, resource)
+        summary, metadata = datasource_metadata(current_user.id, datasource_type, resource)
         return jsonify({'status': 'success', 'summary': summary, 'metadata': metadata}), 200
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500

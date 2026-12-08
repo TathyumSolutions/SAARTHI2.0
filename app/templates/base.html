@@ -98,44 +98,9 @@
             align-items: center;
         }
 
-        /* ============================================================
-           MODE SELECTOR
-           Only two states exist in this product: Standalone (/index)
-           and API Mode (/api_mode). Do NOT add Chat / Analytics / Reports
-           buttons here again - that was the bug. Those used to link to
-           '/analytics' and '/reports', which are not registered page
-           routes (only JSON endpoints under /api/analytics/* exist), so
-           the buttons were dead links and the header looked like it was
-           "changing" on every page. Analytics/Reports belong in the left
-           sidebar, not in this switcher.
-           ============================================================ */
-        .mode-selector {
-            display: flex;
-            background: var(--panel-bg);
-            border-radius: 4px;
-            overflow: hidden;
-            border: 1px solid var(--border-color);
-        }
-
-        .mode-btn {
-            padding: 8px 20px;
-            background: transparent;
-            color: var(--text-secondary);
-            border: none;
-            cursor: pointer;
-            font-size: 13px;
-            transition: all 0.2s;
-        }
-
-        .mode-btn.active {
-            background: var(--primary-blue);
-            color: white;
-        }
-
-        .mode-btn:hover:not(.active) {
-            background: var(--hover-bg);
-            color: var(--text-primary);
-        }
+        /* The header used to carry a Standalone / API Mode switch. Using
+           Saarthi as a service now lives under Settings > Saarthi Gateway
+           (REST API and MCP), so the header has no mode switch. */
 
         .user-profile {
             width: 32px;
@@ -432,10 +397,6 @@
             <div class="app-name">Saarthi</div>
         </div>
         <div class="header-actions">
-            <div class="mode-selector">
-                <button class="mode-btn" data-mode="standalone" onclick="window.location.href='/index'">Standalone</button>
-                <button class="mode-btn" data-mode="api" onclick="window.location.href='/api_mode'">API Mode</button>
-            </div>
             <div class="user-dropdown-container">
                 <div class="user-profile" id="avatarMenuBtn" onclick="toggleUserMenu(event)">U</div>
                 <div class="user-dropdown-menu" id="userDropdownMenu">
@@ -453,10 +414,9 @@
         <!-- ============================================================
              LEFT SIDEBAR
              This is now the ONLY place the LHS menu is defined. Every
-             page that extends base.html (Standalone/index, API Mode,
-             and any future page) automatically renders this exact same
-             sidebar - so "LHS at login" and "LHS in API mode" can never
-             drift apart again.
+             page that extends base.html (chat, Settings, and any future
+             page) automatically renders this exact same sidebar, so the
+             LHS menu can never drift apart between pages.
              ============================================================ -->
         <div class="left-sidebar">
             <!-- Data Sources -->
@@ -480,7 +440,7 @@
 
                 <div class="section-item" id="apiIntegrationsIcon" onclick="window.location.href='/api_connectors/rest_apis'">
                     <div class="item-icon">{{ icon('plug') }}</div>
-                    <span>API Integrations</span>
+                    <span>Integrations</span>
                 </div>
             </div>
 
@@ -739,22 +699,6 @@
                     window.location.href = '/models/configure-new';
                 }
             };
-        });
-
-        // ==========================================
-        // MODE SELECTOR ACTIVE-STATE
-        // Driven purely by window.location.pathname, on every page that
-        // extends base.html. This is the fix for "API mode top menu keeps
-        // changing" - there is nothing left to change, there are only
-        // two buttons and their active state is derived from the URL.
-        // ==========================================
-        document.addEventListener('DOMContentLoaded', function () {
-            const path = window.location.pathname;
-            document.querySelectorAll('.mode-btn').forEach(function (btn) {
-                const isApiButton = btn.dataset.mode === 'api';
-                const shouldBeActive = isApiButton ? (path === '/api_mode') : (path !== '/api_mode');
-                btn.classList.toggle('active', shouldBeActive);
-            });
         });
 
         // Configured Models sidebar: see static/js/model_sidebar.js

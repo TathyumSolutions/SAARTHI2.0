@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Saarthi Gateway API Reference – Saarthi{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .gw-docs-header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+    .gw-docs-header h1 { font-size: 24px; color: var(--text-primary); margin: 0; }
+    .gw-docs-header p { color: var(--text-secondary); font-size: 13px; margin: 4px 0 0; }
+    .gw-docs-back { color: var(--primary-blue); font-size: 13px; text-decoration: none; }
+    .gw-docs-panel {
+        background: var(--panel-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        overflow: hidden;
+        height: calc(100vh - 190px);
+        min-height: 640px;
+        position: relative;
+    }
+    .gw-docs-panel rapi-doc { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="gw-docs-header">
+    <div>
+        <h1>Saarthi Gateway – REST API reference</h1>
+        <p>Try a call: choose <em>Authentication</em>, paste one of your API keys as <code>Bearer sg_…</code>, then use <em>Try</em> on an endpoint.</p>
+    </div>
+    <a class="gw-docs-back" href="/settings#gateway">← Back to Settings › Saarthi Gateway</a>
+</div>
+<div class="gw-docs-panel">
+    <rapi-doc
+        id="gatewayApiDoc"
+        spec-url="/apispec_1.json"
+        show-header="false"
+        allow-authentication="true"
+        allow-server-selection="false"
+        render-style="read"
+        schema-style="table"
+        style="width: 100%; height: 100%;"
+    ></rapi-doc>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="module" src="{{ asset_url('vendor/rapidoc/rapidoc-min.js') }}"></script>
+<script>
+    // RapiDoc takes colours as attributes, not CSS variables - copy the
+    // current Saarthi theme onto it, and again whenever the theme changes.
+    (function () {
+        function applyTheme() {
+            const doc = document.getElementById('gatewayApiDoc');
+            if (!doc) return;
+            const css = getComputedStyle(document.documentElement);
+            const v = (name) => css.getPropertyValue(name).trim();
+            const isLight = window.SaarthiTheme && window.SaarthiTheme.current() === 'light';
+            doc.setAttribute('theme', isLight ? 'light' : 'dark');
+            doc.setAttribute('bg-color', v('--dark-bg'));
+            doc.setAttribute('text-color', v('--text-primary'));
+            doc.setAttribute('header-color', v('--sidebar-bg'));
+            doc.setAttribute('nav-bg-color', v('--sidebar-bg'));
+            doc.setAttribute('nav-text-color', v('--text-primary'));
+            doc.setAttribute('nav-accent-color', v('--accent-green'));
+            doc.setAttribute('primary-color', v('--primary-blue'));
+        }
+        applyTheme();
+        window.addEventListener('saarthi:themechange', applyTheme);
+    })();
+</script>
+{% endblock %}

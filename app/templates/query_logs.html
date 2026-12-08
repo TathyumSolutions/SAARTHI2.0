@@ -86,6 +86,12 @@
             <button type="button" class="ds-filter-btn" data-runtype="A">Alerts</button>
             <button type="button" class="ds-filter-btn" data-runtype="S">Subscriptions</button>
         </div>
+        <div class="qy-filter-group" id="qyChannelFilters">
+            <button type="button" class="ds-filter-btn active" data-channel="all">All Channels</button>
+            <button type="button" class="ds-filter-btn" data-channel="UI">App</button>
+            <button type="button" class="ds-filter-btn" data-channel="API">REST API</button>
+            <button type="button" class="ds-filter-btn" data-channel="MCP">MCP</button>
+        </div>
     </div>
 
     <div id="qyList">
@@ -99,6 +105,11 @@
     const RUN_TYPE_BADGES = {
         A: '<span class="qy-badge qy-badge-alert">Alert</span>',
         S: '<span class="qy-badge qy-badge-subscription">Subscription</span>',
+    };
+    // Questions that came in through Saarthi Gateway (QueryLog.channel).
+    const CHANNEL_BADGES = {
+        API: '<span class="qy-badge qy-badge-source" title="Asked through the Saarthi Gateway REST API">REST API</span>',
+        MCP: '<span class="qy-badge qy-badge-source" title="Asked through the Saarthi Gateway MCP server">MCP</span>',
     };
     const SCHEDULABLE_SOURCES = ['DB', 'SPREADSHEET'];
     let currentUserId = null;
@@ -137,6 +148,7 @@
         params.set('execution', activeValue('qyExecutionFilters', 'execution'));
         params.set('source', activeValue('qySourceFilters', 'source'));
         params.set('run_type', activeValue('qyRunTypeFilters', 'runtype'));
+        params.set('channel', activeValue('qyChannelFilters', 'channel'));
 
         try {
             const res = await authFetch(`/api/query-logs/?${params.toString()}`);
@@ -224,6 +236,7 @@
                         <div class="qy-badges">
                             <span class="qy-badge qy-badge-source">${escapeHtml(sourceLabel)}</span>
                             ${RUN_TYPE_BADGES[item.run_type] || ''}
+                            ${CHANNEL_BADGES[item.channel] || ''}
                             ${executionBadge}
                             ${feedbackBadge}
                         </div>
@@ -248,7 +261,7 @@
         document.getElementById('qySearch').value = new URLSearchParams(window.location.search).get('q') || '';
         document.getElementById('qySearch').addEventListener('input', debounce(loadQueryLogs, 300));
         document.getElementById('qyDataSourceSearch').addEventListener('input', debounce(loadQueryLogs, 300));
-        ['qyFeedbackFilters', 'qyExecutionFilters', 'qySourceFilters', 'qyRunTypeFilters'].forEach(function (groupId) {
+        ['qyFeedbackFilters', 'qyExecutionFilters', 'qySourceFilters', 'qyRunTypeFilters', 'qyChannelFilters'].forEach(function (groupId) {
             document.querySelectorAll(`#${groupId} .ds-filter-btn`).forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     document.querySelectorAll(`#${groupId} .ds-filter-btn`).forEach(function (b) { b.classList.remove('active'); });

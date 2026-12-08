@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title %}Integrations: MCP Servers – Saarthi{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .mcp-wrap { max-width: 1200px; }
+    .mcp-card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 24px; margin-bottom: 20px; }
+    .mcp-card h2 { font-size: 18px; margin: 0 0 6px; color: var(--accent-green); }
+    .mcp-card > p { color: var(--text-secondary); font-size: 13px; margin: 0 0 16px; }
+    .mcp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .mcp-field { display: flex; flex-direction: column; gap: 8px; }
+    .mcp-field.full { grid-column: 1 / -1; }
+    .mcp-field label { font-size: 12px; color: var(--text-secondary); }
+    .mcp-field .req { color: var(--status-error); }
+    .mcp-input { width: 100%; padding: 10px; background: var(--dark-bg); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; box-sizing: border-box; font-family: inherit; font-size: 13px; }
+    textarea.mcp-input { min-height: 80px; resize: vertical; }
+    .mcp-hint { font-size: 11px; color: var(--text-secondary); }
+    .mcp-actions { margin-top: 20px; display: flex; gap: 12px; justify-content: flex-end; align-items: center; }
+    .mcp-btn { padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 14px; border: 1px solid var(--border-color); background: var(--hover-bg); color: var(--text-primary); }
+    .mcp-btn.primary { background: var(--primary-blue); border-color: var(--primary-blue); color: #fff; }
+    .mcp-btn.danger { background: transparent; color: var(--status-error); }
+    .mcp-btn.small { padding: 6px 12px; font-size: 12px; }
+    .mcp-btn:disabled { opacity: 0.6; cursor: wait; }
+    .mcp-status { margin-top: 16px; font-size: 13px; padding: 10px; border-radius: 4px; display: none; }
+    .mcp-status.ok { display: block; background: rgba(78, 201, 176, 0.12); color: var(--accent-green); border: 1px solid var(--accent-green); }
+    .mcp-status.err { display: block; background: rgba(244, 135, 113, 0.12); color: var(--status-error); border: 1px solid var(--status-error); }
+    .mcp-tools { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .mcp-tool { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--dark-bg); }
+    .mcp-tool input { margin-top: 3px; }
+    .mcp-tool-name { font-family: Consolas, 'Courier New', monospace; color: var(--text-primary); }
+    .mcp-tool-desc { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+    .mcp-server { border: 1px solid var(--border-color); border-radius: 6px; padding: 16px; margin-bottom: 14px; background: var(--dark-bg); }
+    .mcp-server-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+    .mcp-server-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+    .mcp-server-meta { font-size: 12px; color: var(--text-secondary); margin-top: 4px; word-break: break-all; }
+    .mcp-server-desc { font-size: 13px; color: var(--text-secondary); margin-top: 8px; }
+    .mcp-badge { font-size: 10px; padding: 3px 8px; border-radius: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.4px; }
+    .mcp-badge.active { background: rgba(78, 201, 176, 0.18); color: var(--accent-green); }
+    .mcp-badge.inactive { background: rgba(255, 255, 255, 0.08); color: var(--text-secondary); }
+    .mcp-server-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mcp-empty { color: var(--text-secondary); font-size: 13px; padding: 20px 0; text-align: center; }
+    #mcpForm input:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px var(--dark-bg) inset !important; -webkit-text-fill-color: var(--text-primary) !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mcp-wrap">
+    {% with active = 'mcp' %}{% include "api_connectors/_integrations_tabs.html" %}{% endwith %}
+
+    <div class="mcp-card">
+        <h2 id="mcpFormTitle">Connect an MCP server</h2>
+        <p>Saarthi connects over Streamable HTTP, lists the server's tools, and uses the ones you enable to answer questions. The server must be reachable from Saarthi on a public address.</p>
+        <form id="mcpForm" autocomplete="off" onsubmit="event.preventDefault();">
+            <input type="hidden" id="mcpId" value="">
+            <div class="mcp-grid">
+                <div class="mcp-field">
+                    <label for="mcpName">Name <span class="req">*</span></label>
+                    <input type="text" id="mcpName" class="mcp-input" maxlength="100" placeholder="e.g. Inventory System" required>
+                </div>
+                <div class="mcp-field">
+                    <label for="mcpUrl">Server URL <span class="req">*</span></label>
+                    <input type="url" id="mcpUrl" class="mcp-input" placeholder="https://mcp.example.com/mcp" required>
+                </div>
+                <div class="mcp-field">
+                    <label for="mcpAuthType">Authentication</label>
+                    <select id="mcpAuthType" class="mcp-input">
+                        <option value="No Auth">No Auth</option>
+                        <option value="Bearer Token">Bearer Token</option>
+                        <option value="API Key">API Key (custom header)</option>
+                    </select>
+                </div>
+                <div class="mcp-field" id="mcpHeaderGroup" style="display: none;">
+                    <label for="mcpAuthHeader">Header name</label>
+                    <input type="text" id="mcpAuthHeader" class="mcp-input" placeholder="X-API-Key">
+                </div>
+                <div class="mcp-field full" id="mcpTokenGroup" style="display: none;">
+                    <label for="mcpToken">Token / key</label>
+                    <input type="password" id="mcpToken" class="mcp-input" autocomplete="new-password" placeholder="Stored encrypted; never shown again">
+                </div>
+                <div class="mcp-field full">
+                    <label for="mcpDescription">Description <span class="req">*</span></label>
+                    <textarea id="mcpDescription" class="mcp-input" placeholder="What data this server provides and when Saarthi should use it, e.g. 'Live stock levels and purchase orders for every warehouse.'" required></textarea>
+                    <span class="mcp-hint">Saarthi reads this, with each tool's own description, to decide when to use the server.</span>
+                </div>
+            </div>
+
+            <div id="mcpDiscovered" class="mcp-tools"></div>
+            <div id="mcpStatus" class="mcp-status" role="status"></div>
+
+            <div class="mcp-actions">
+                <button type="button" class="mcp-btn" id="mcpCancelBtn" style="display: none;">Cancel edit</button>
+                <button type="button" class="mcp-btn" id="mcpTestBtn">Test connection</button>
+                <button type="submit" class="mcp-btn primary" id="mcpSaveBtn">Save server</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="mcp-card">
+        <h2>Connected MCP servers</h2>
+        <p>Turn tools on or off at any time. Use Sync after the server adds or changes tools.</p>
+        <div id="mcpList"><div class="mcp-empty">Loading...</div></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ asset_url('js/mcp_servers.js') }}"></script>
+{% endblock %}
