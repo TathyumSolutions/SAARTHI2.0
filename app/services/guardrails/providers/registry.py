@@ -26,7 +26,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from ..detectors.token_limit import estimate_tokens
 from ..findings import Finding
+from ..policy import stage_engine
 from .base import GuardrailProvider, ProviderError
 
 _EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="guardrail-provider")
@@ -38,7 +40,7 @@ _RESULT_CACHE_MAX = 2000
 KIND_FOR_CAPABILITY = {
     "pii": "pii", "profanity": "profanity", "toxicity": "toxicity", "injection": "injection",
     "topics": "topic", "grounding": "grounding", "protected_material": "protected_material",
-    "malicious_url": "malicious_url",
+    "malicious_url": "malicious_url", "secrets": "secret", "bias": "bias",
 }
 
 
@@ -89,18 +91,22 @@ def load_connections(scope_key: str) -> Dict[str, Any]:
 def _engine_kinds(policy: Dict[str, Any], engine: str, stage: str) -> Set[str]:
     """Every finding kind the policy wants from `engine` at `stage`."""
     p, h, l, s = policy["pii"], policy["hallucination"], policy["language"], policy["prompt_safety"]
+    g = policy["guards"]
+    tox = l["toxicity"]
     blocks = [
         ("pii", p, p["enabled"] and (stage == "output" or p["apply"]["input"])),
         ("profanity", l, l["output" if stage == "output" else "input"]["enabled"]),
-        ("toxicity", l["toxicity"], l["toxicity"]["enabled"]),
-        ("injection", s["injection"], s["injection"]["enabled"]),
-        ("topic", s["topics"], s["topics"]["enabled"]),
+        ("toxicity", tox, tox["enabled"] and tox["apply"].get(stage, True)),
+        ("injection", s["injection"], s["injection"]["enabled"] and stage == "input"),
+        ("topic", s["topics"], s["topics"]["enabled"] and (stage == "input" or g["topics_output"]["enabled"])),
+        ("secret", g["secrets_input" if stage == "input" else "secrets_output"],
+         g["secrets_input" if stage == "input" else "secrets_output"]["enabled"]),
         ("protected_material", s["protected_material"], s["protected_material"]["enabled"] and stage == "output"),
         ("malicious_url", s["malicious_urls"], s["malicious_urls"]["enabled"]),
         ("grounding", h["faithfulness_judge"], h["faithfulness_judge"]["enabled"] and stage == "output"),
         ("grounding", h["relevance_judge"], h["relevance_judge"]["enabled"] and stage == "output"),
     ]
-    return {kind for kind, block, on in blocks if on and engine in (block.get("engine"), block.get("second_engine"))}
+    return {kind for kind, block, on in blocks if on and engine in (stage_engine(block, stage), block.get("second_engine"))}
 
 
 class EngineRunner:
@@ -114,6 +120,15 @@ class EngineRunner:
         self._connections: Optional[Dict[str, Any]] = None
         self._mask = builtin_pii_masker
         self.errors: List[str] = []
+        # One entry per check run, for Security Guardrails > token usage.
+        self.usage: List[Dict[str, Any]] = []
+
+    def note_usage(self, check: str, stage: str, engine: str, text: str, started: float,
+                   tokens_out: int = 0, extra_in: int = 0) -> None:
+        """Records one check's tokens and time (see guardrails/usage.py)."""
+        self.usage.append({"check": check, "stage": stage, "engine": engine or "builtin",
+                           "tokens_in": estimate_tokens(text) + extra_in, "tokens_out": tokens_out,
+                           "latency_ms": int((time.monotonic() - started) * 1000)})
 
     @property
     def connections(self) -> Dict[str, Any]:
@@ -190,12 +205,22 @@ class EngineRunner:
 
     def run(self, capability: str, block: Dict[str, Any], stage: str, text: str, *,
             question: str = "", context: Optional[List[str]] = None, options: Optional[Dict[str, Any]] = None,
-            builtin: Optional[Callable[[str], List[Finding]]] = None) -> Tuple[List[Finding], str, Optional[str]]:
-        """(findings, engine label, error) for one check."""
+            builtin: Optional[Callable[[str], List[Finding]]] = None,
+            usage_name: Optional[str] = None) -> Tuple[List[Finding], str, Optional[str]]:
+        """(findings, engine label, error) for one check. `usage_name` names
+        the check in token usage when it differs from the capability."""
         options = options or {}
-        engines = [block.get("engine")] + ([block["second_engine"]] if block.get("second_engine") else [])
-        results = [self._one_engine(e, capability, stage, text, question, context, options, builtin)
-                   for e in engines if e]
+        engines = [stage_engine(block, stage)] + ([block["second_engine"]] if block.get("second_engine") else [])
+        results = []
+        for e in engines:
+            if not e:
+                continue
+            started = time.monotonic()
+            results.append(self._one_engine(e, capability, stage, text, question, context, options, builtin))
+            sent = text + (question or "") if not e.startswith("builtin") else text
+            extra = sum(estimate_tokens(c) for c in context or []) if e != "builtin" else 0
+            self.note_usage(usage_name or capability, stage, e, sent, started, extra_in=extra,
+                            tokens_out=60 if e == "builtin_llm" else 0)
         if not results:
             return [], "", None
         label = " + ".join(r[1] for r in results)

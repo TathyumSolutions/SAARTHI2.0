@@ -42,3 +42,24 @@ def superadmin_required(f):
             return jsonify({"status": "error", "message": "Superadmin access required."}), 403
         return f(user, *args, **kwargs)
     return decorated_function
+
+
+def is_superadmin(user) -> bool:
+    return bool(user and user.email and user.email.lower() in current_app.config.get('SUPERADMIN_EMAILS', []))
+
+
+def governance_required(f):
+    """
+    Governance (Security Guardrails, Evaluators): company admins and
+    superadmins. Passes the resolved User into the view as its first
+    argument; everyone else gets a 403. Apply after @jwt_required().
+    """
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        user = User.query.get(int(get_jwt_identity()))
+        if not user:
+            return jsonify({"status": "error", "message": "User not found."}), 401
+        if user.role != ROLE_ADMIN and not is_superadmin(user):
+            return jsonify({"status": "error", "message": "Admin access required."}), 403
+        return f(user, *args, **kwargs)
+    return decorated_function

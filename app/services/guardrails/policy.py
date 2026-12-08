@@ -68,6 +68,8 @@ CAPABILITY_ENGINES: Dict[str, List[str]] = {
     "grounding": ["builtin_llm", "aws_bedrock", "azure_content_safety"],
     "protected_material": ["azure_content_safety"],
     "malicious_url": ["gcp_model_armor"],
+    "secrets": ["builtin", "gcp_sdp"],
+    "bias": ["builtin_llm"],
 }
 
 PROVIDER_TYPES: List[str] = [
@@ -80,6 +82,22 @@ ACTION_ORDER = ["allow", "warn", "mask", "regenerate", "block"]
 
 def _engine(capability: str, engine: str) -> Dict[str, Any]:
     return {"engine": engine, "second_engine": "", "combine": "any"}
+
+
+def _staged(capability: str, engine: str) -> Dict[str, Any]:
+    """An engine block whose input and output checks can each run on a
+    different engine: "" means "same as engine"."""
+    return {**_engine(capability, engine), "input_engine": "", "output_engine": ""}
+
+
+# Blocks whose engine can differ per stage (see stage_engine()).
+STAGED_BLOCKS = (("pii",), ("language",), ("language", "toxicity"), ("prompt_safety", "topics"))
+
+
+def stage_engine(block: Dict[str, Any], stage: str) -> str:
+    """The engine a block uses at `stage` (input | output)."""
+    return (block.get(f"{stage}_engine") or block.get("engine") or "") if stage in ("input", "output") \
+        else (block.get("engine") or "")
 
 
 # ---------------------------------------------------------------------------
@@ -112,7 +130,7 @@ DEFAULT_POLICY: Dict[str, Any] = {
     # C. PII protection
     "pii": {
         "enabled": True,
-        **_engine("pii", "builtin"),
+        **_staged("pii", "builtin"),
         "entities": {
             "aadhaar": {"enabled": True, "action": "mask"},
             "pan": {"enabled": True, "action": "mask"},
@@ -146,11 +164,12 @@ DEFAULT_POLICY: Dict[str, Any] = {
     "language": {
         "input": {"enabled": True, "action": "block"},   # block | warn
         "output": {"enabled": True, "action": "mask"},   # mask | block
-        **_engine("profanity", "builtin"),
+        **_staged("profanity", "builtin"),
         "languages": {"en": True, "hi": False, "hinglish": False},
         "custom_blocked": [],
         "allowed_terms": [],
-        "toxicity": {"enabled": False, **_engine("toxicity", "azure_content_safety"),
+        "toxicity": {"enabled": False, **_staged("toxicity", "azure_content_safety"),
+                     "apply": {"input": True, "output": True},
                      "sensitivity": "medium", "action": "block"},  # low | medium | high
         "repeat_offenders": {"enabled": False, "threshold": 3, "window_hours": 24, "notify_email": True},
     },
@@ -158,7 +177,7 @@ DEFAULT_POLICY: Dict[str, Any] = {
     "prompt_safety": {
         "injection": {"enabled": True, **_engine("injection", "builtin"), "action": "block"},  # block | warn
         "untrusted_content": {"enabled": True},
-        "topics": {"enabled": False, **_engine("topics", "builtin"),
+        "topics": {"enabled": False, **_staged("topics", "builtin"), "apply_input": True,
                    "allowed": [], "denied": []},
         "block_data_changes": {"enabled": True},
         "max_length": {"enabled": False, "chars": 2000},
@@ -177,9 +196,28 @@ DEFAULT_POLICY: Dict[str, Any] = {
         "unverified": "Some figures in this answer could not be verified against the retrieved data. Please double-check before relying on them.",
         "no_data": "No matching data was found for this question, so no figures can be given.",
         "answer_blocked": "The answer to this question was withheld because it did not pass Saarthi's safety checks.",
+        "secret_block": "Your question appears to contain a password, key or token. Remove it and try again - secrets are never sent to the AI model.",
+        "banned_text": "Your question contains text your organisation does not allow. Please rephrase it.",
+        "hidden_characters": "Your question contains hidden formatting characters that can change its meaning. Please retype it.",
+        "bias_warning": "Part of this answer may attribute an outcome to a personal characteristic such as gender, religion, caste or region. Read it as a description of the data, not a cause.",
     },
     "notifications": {"email_on_block": {"enabled": False, "recipients": []}},
     "retention_days": 90,
+    # H. Security guardrails added with the Governance > Security Guardrails screen
+    "guards": {
+        "secrets_input": {"enabled": True, **_engine("secrets", "builtin"), "action": "block"},    # block | mask | warn
+        "secrets_output": {"enabled": True, **_engine("secrets", "builtin"), "action": "mask"},    # mask | block
+        "unicode_input": {"enabled": True, "action": "strip"},                                     # strip | block | warn
+        "token_limit": {"enabled": False, "max_tokens": 1500, "action": "block"},                  # block | warn
+        "substrings_input": {"enabled": False, "items": [], "match": "substring", "case_sensitive": False,
+                             "action": "block"},                                                   # block | warn
+        "substrings_output": {"enabled": False, "items": [], "match": "substring", "case_sensitive": False,
+                              "action": "block"},                                                  # block | mask
+        "regex_output": {"enabled": False, "rules": []},       # [{"name", "pattern", "replacement"}]
+        "topics_output": {"enabled": False, "action": "block"},                                    # block | warn
+        "bias": {"enabled": False, **_engine("bias", "builtin_llm"), "judge_model": "",
+                 "pass_score": 70, "sample_rate": 100, "action": "warn"},                          # warn | regenerate | block
+    },
     # G. Shared provider settings
     "providers": {
         "timeout_ms": 2000,
@@ -197,6 +235,16 @@ _ENUMS = {
     ("language", "toxicity", "action"): {"block", "warn"},
     ("prompt_safety", "injection", "action"): {"block", "warn"},
     ("providers", "on_failure"): {"builtin", "allow", "block"},
+    ("guards", "secrets_input", "action"): {"block", "mask", "warn"},
+    ("guards", "secrets_output", "action"): {"mask", "block"},
+    ("guards", "unicode_input", "action"): {"strip", "block", "warn"},
+    ("guards", "token_limit", "action"): {"block", "warn"},
+    ("guards", "substrings_input", "action"): {"block", "warn"},
+    ("guards", "substrings_input", "match"): {"substring", "word"},
+    ("guards", "substrings_output", "action"): {"block", "mask"},
+    ("guards", "substrings_output", "match"): {"substring", "word"},
+    ("guards", "topics_output", "action"): {"block", "warn"},
+    ("guards", "bias", "action"): {"warn", "regenerate", "block"},
 }
 
 _RANGES = {
@@ -213,6 +261,9 @@ _RANGES = {
     ("retention_days",): (1, 3650),
     ("providers", "timeout_ms"): (200, 30000),
     ("providers", "cache", "minutes"): (0, 1440),
+    ("guards", "token_limit", "max_tokens"): (16, 200000),
+    ("guards", "bias", "pass_score"): (0, 100),
+    ("guards", "bias", "sample_rate"): (0, 100),
 }
 
 _PII_ACTIONS = {"mask", "block", "allow"}
@@ -294,10 +345,20 @@ def _coerce_types(policy: Dict[str, Any], defaults: Dict[str, Any]) -> None:
             policy[key] = str(value) if value is not None else default
 
 
-def _validate_engine_block(block: Dict[str, Any], capability: str, label: str) -> None:
+def _validate_engine_block(block: Dict[str, Any], capability: str, label: str,
+                           stage_capabilities: Optional[Dict[str, str]] = None) -> None:
     allowed = CAPABILITY_ENGINES[capability]
     if block.get("engine") not in allowed:
         raise PolicyError(f"{label}: engine must be one of {', '.join(allowed)}")
+    for stage in ("input", "output"):
+        key = f"{stage}_engine"
+        if key not in block:
+            continue
+        stage_allowed = CAPABILITY_ENGINES[(stage_capabilities or {}).get(stage, capability)]
+        value = block.get(key) or ""
+        if value and value not in stage_allowed:
+            raise PolicyError(f"{label} ({stage}): engine must be one of {', '.join(stage_allowed)}")
+        block[key] = value
     second = block.get("second_engine") or ""
     if second and (second not in allowed or second == block["engine"]):
         raise PolicyError(f"{label}: second engine must be a different one of {', '.join(allowed)}")
@@ -369,6 +430,7 @@ def validate_policy(raw: Dict[str, Any]) -> Dict[str, Any]:
     _validate_engine_block(policy["language"]["toxicity"], "toxicity", "Toxicity detection")
     _validate_engine_block(policy["prompt_safety"]["injection"], "injection", "Prompt-injection detection")
     _validate_engine_block(policy["prompt_safety"]["topics"], "topics", "Topic restriction")
+    _validate_guards(policy)
     _validate_engine_block(policy["prompt_safety"]["protected_material"], "protected_material", "Protected material")
     _validate_engine_block(policy["prompt_safety"]["malicious_urls"], "malicious_url", "Malicious URLs")
     _validate_engine_block(policy["hallucination"]["faithfulness_judge"], "grounding", "Faithfulness judge")
@@ -376,6 +438,35 @@ def validate_policy(raw: Dict[str, Any]) -> Dict[str, Any]:
     for judge in ("faithfulness_judge", "relevance_judge"):
         policy["hallucination"][judge]["judge_model"] = str(policy["hallucination"][judge]["judge_model"]).strip()[:200]
     return policy
+
+
+def _validate_guards(policy: Dict[str, Any]) -> None:
+    guards = policy["guards"]
+    _validate_engine_block(guards["secrets_input"], "secrets", "Detect secrets")
+    _validate_engine_block(guards["secrets_output"], "secrets", "Secrets in answers")
+    _validate_engine_block(guards["bias"], "bias", "Bias")
+    guards["bias"]["judge_model"] = str(guards["bias"]["judge_model"]).strip()[:200]
+    for key in ("substrings_input", "substrings_output"):
+        guards[key]["items"] = _clean_str_list(guards[key]["items"])
+    rules = []
+    for item in guards["regex_output"]["rules"][:100]:
+        if not isinstance(item, dict):
+            raise PolicyError("Regex sanitisation rules must be objects")
+        name = re.sub(r"[^A-Za-z0-9_ -]", "", str(item.get("name") or "")).strip()[:40]
+        pattern = str(item.get("pattern") or "")
+        replacement = str(item.get("replacement") if item.get("replacement") is not None else "[REMOVED]")[:100]
+        if not name and not pattern.strip():
+            continue
+        if not name or not pattern:
+            raise PolicyError("Each regex sanitisation rule needs a name and a pattern")
+        if len(pattern) > MAX_PATTERN_LEN:
+            raise PolicyError(f"Regex rule '{name}' is longer than {MAX_PATTERN_LEN} characters")
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise PolicyError(f"Regex rule '{name}' is not a valid regular expression: {e}")
+        rules.append({"name": name, "pattern": pattern, "replacement": replacement})
+    guards["regex_output"]["rules"] = rules
 
 
 def required_providers(policy: Dict[str, Any]) -> List[str]:
@@ -390,12 +481,15 @@ def required_providers(policy: Dict[str, Any]) -> List[str]:
         (policy["prompt_safety"]["malicious_urls"]["enabled"], policy["prompt_safety"]["malicious_urls"]),
         (policy["hallucination"]["faithfulness_judge"]["enabled"], policy["hallucination"]["faithfulness_judge"]),
         (policy["hallucination"]["relevance_judge"]["enabled"], policy["hallucination"]["relevance_judge"]),
+        (policy["guards"]["secrets_input"]["enabled"], policy["guards"]["secrets_input"]),
+        (policy["guards"]["secrets_output"]["enabled"], policy["guards"]["secrets_output"]),
     ]
     needed = []
     for enabled, block in blocks:
         if not enabled:
             continue
-        for engine in (block.get("engine"), block.get("second_engine")):
+        for engine in (block.get("engine"), block.get("second_engine"), block.get("input_engine"),
+                       block.get("output_engine")):
             if engine and engine in PROVIDER_TYPES and engine not in needed:
                 needed.append(engine)
     return needed

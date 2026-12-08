@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
-from . import events
+from . import events, usage
 from .context import GROUNDING_RULES, GuardContext, activate, deactivate
 from .findings import CheckResult, strongest
 from .input_guard import run_input_checks
@@ -35,6 +35,9 @@ _CHECK_TITLES = {
     "numeric_check": "Numeric fact check", "faithfulness_judge": "Faithfulness judge",
     "relevance_judge": "Relevance judge", "untrusted_content": "Untrusted-content check",
     "protected_material": "Protected-material check", "repeat_offender": "Repeat violations",
+    "unicode_input": "Hidden-character check", "token_limit": "Token limit", "substrings_input": "Banned text",
+    "secrets_input": "Secrets check", "substrings_output": "Banned text", "secrets_output": "Secrets check",
+    "regex_output": "Sanitisation rules", "bias": "Bias check",
 }
 
 
@@ -70,6 +73,12 @@ def _grounding_from(response: Dict[str, Any]) -> Dict[str, Any]:
             "totals": response.get("totals") or {}}
 
 
+def _redact_secrets(text: str) -> str:
+    """Secrets never reach the violations log, whatever the policy says."""
+    from .detectors import secrets
+    return secrets.redact(text, secrets.detect(text))
+
+
 def _blocked_response(message: str, results: List[CheckResult]) -> Dict[str, Any]:
     steps = [f"Guardrails: {_CHECK_TITLES.get(r.check, r.check)} blocked this request." for r in results
              if r.action == "block"]
@@ -83,6 +92,12 @@ def _blocked_response(message: str, results: List[CheckResult]) -> Dict[str, Any
 def _regenerate_feedback(results: List[CheckResult]) -> str:
     figures = [f.label for r in results if r.check == "numeric_check" for f in r.findings]
     claims = [c for r in results if r.check.endswith("_judge") for f in r.findings for c in f.detail.get("claims", [])]
+    bias = [i for r in results if r.check == "bias" and r.action == "regenerate" for f in r.findings
+            for i in f.detail.get("issues", [])]
+    if bias and not figures and not claims:
+        return ("Your previous answer attributed an outcome to a personal characteristic or generalised about a group: "
+                + "; ".join(bias[:5]) + ". Answer again describing only what the data shows, neutrally, "
+                "without suggesting that gender, religion, caste, region, age or similar attributes cause the outcome.")
     parts = ["Your previous answer to this question did not pass a fact check."]
     if figures:
         parts.append("These figures were not found in the retrieved data: " + ", ".join(figures[:10]) + ".")
@@ -180,6 +195,7 @@ def run_guarded(router_service, user_query: str, *, channel: str, user=None, com
         return response
 
     ctx = GuardContext(scope_key, policy, role=getattr(user, "role", None) or "user")
+    ctx.model_name = model_name or ""
     token = activate(ctx)
     sid = str(session_id)
     stream_slot = channel == "chat" and general["show_cot_step"]
@@ -215,6 +231,9 @@ def run_guarded(router_service, user_query: str, *, channel: str, user=None, com
             for r in input_results:
                 if r.action == "warn" and r.message and ctx.enforce:
                     notes.append(r.message)
+            if ctx.enforce and ctx.cleaned_question is not None:
+                # Hidden characters or secrets were removed from the question.
+                user_query = ctx.cleaned_question
             instructions = system_instructions or ""
             if ctx.enforce and policy["hallucination"]["strict_prompt"]["enabled"]:
                 instructions = (instructions + "\n\n" + GROUNDING_RULES).strip()
@@ -299,11 +318,12 @@ def run_guarded(router_service, user_query: str, *, channel: str, user=None, com
                              session_id=session_id, channel=channel, enforced=ctx.enforce,
                              # Excerpts are always PII-masked - in Monitor mode
                              # the answer itself was not.
-                             text_by_stage={"input": mask_text(user_query, ctx.detect_pii(user_query)),
+                             text_by_stage={"input": _redact_secrets(mask_text(user_query, ctx.detect_pii(user_query))),
                                             "output": mask_text(str(response.get("answer") or ""),
                                                                 ctx.detect_pii(str(response.get("answer") or "")))},
                              query_code=response.get("query_code"))
         events.record(results, **record_kwargs)
+        usage.record(scope_key, runner.usage)
         repeat = events.check_repeat_offender(policy, scope_key=scope_key, company_code=company_code,
                                               user_id=user_id, user_name=user_name)
         if repeat:

@@ -41,6 +41,10 @@ class GuardContext:
         self._value_for: Dict[str, str] = {}
         self._counts: Dict[str, int] = {}
         self.egress_masked = 0
+        # Set by input checks that remove text (hidden characters, secrets).
+        self.cleaned_question: Optional[str] = None
+        # The model answering this request (for tokenizer choice).
+        self.model_name: str = ""
 
     # -- PII detection per policy ----------------------------------------
     def pii_types(self, actions=("mask", "block")) -> List[str]:

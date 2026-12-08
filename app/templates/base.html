@@ -523,14 +523,26 @@
                     <span>LLM Mapping</span>
                 </div>
 
-                <div class="section-item" id="guardrailsMenuItem" style="display: none;" onclick="window.location.href='/management/guardrails'">
-                    <div class="item-icon">🛡️</div>
-                    <span>Guardrails &amp; Governance</span>
-                </div>
-
                 <div class="section-item" id="companyMasterMenuItem" style="display: none;" onclick="window.location.href='/platform/companies'">
                     <div class="item-icon">🏢</div>
                     <span>Company Master</span>
+                </div>
+            </div>
+
+            <!-- Governance: admins and superadmins only (shown by
+                 loadCurrentUserIntoMenu). Every Governance API also
+                 refuses anyone else with a 403. -->
+            <div class="sidebar-section" id="governanceSection" style="display: none;">
+                <div class="section-title">Governance</div>
+
+                <div class="section-item" id="securityGuardrailsMenuItem" data-path="/governance/security-guardrails" onclick="window.location.href='/governance/security-guardrails'">
+                    <div class="item-icon">🛡️</div>
+                    <span>Security Guardrails</span>
+                </div>
+
+                <div class="section-item" id="evaluatorsMenuItem" data-path="/governance/evaluators" onclick="window.location.href='/governance/evaluators'">
+                    <div class="item-icon">📏</div>
+                    <span>Evaluators</span>
                 </div>
             </div>
         </div>
@@ -614,9 +626,12 @@
                     if (avatar && label) avatar.textContent = label.charAt(0).toUpperCase();
                     if (nameEl) nameEl.textContent = user.name || user.email || '';
 
-                    const guardrailsItem = document.getElementById('guardrailsMenuItem');
-                    if (guardrailsItem && user.role === 'admin') {
-                        guardrailsItem.style.display = '';
+                    const governanceSection = document.getElementById('governanceSection');
+                    if (governanceSection && (user.role === 'admin' || user.is_superadmin)) {
+                        governanceSection.style.display = '';
+                        governanceSection.querySelectorAll('.section-item[data-path]').forEach(function (item) {
+                            if (window.location.pathname.indexOf(item.dataset.path) === 0) item.classList.add('active');
+                        });
                     }
 
                     const companyMasterItem = document.getElementById('companyMasterMenuItem');

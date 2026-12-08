@@ -1,0 +1,16 @@
+{# Breadcrumb and the switch between the two Governance pages.
+   Set gov_crumb ('Security Guardrails' | 'Evaluators') and optionally gov_page before including. #}
+<nav class="gov-crumbs" aria-label="Breadcrumb">
+    <span>Governance</span>
+    <span aria-hidden="true">/</span>
+    <a href="/governance/security-guardrails" {% if gov_crumb == 'Security Guardrails' %}aria-current="page"{% endif %}>Security Guardrails</a>
+    <span aria-hidden="true">·</span>
+    <a href="/governance/evaluators" {% if gov_crumb == 'Evaluators' %}aria-current="page"{% endif %}>Evaluators</a>
+    {% if gov_page %}<span aria-hidden="true">/</span><span>{{ gov_page }}</span>{% endif %}
+</nav>
+<style>
+    .gov-crumbs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+    .gov-crumbs a { color: var(--text-secondary); text-decoration: none; }
+    .gov-crumbs a:hover { color: var(--text-primary); }
+    .gov-crumbs a[aria-current="page"] { color: var(--accent-green); font-weight: 600; }
+</style>

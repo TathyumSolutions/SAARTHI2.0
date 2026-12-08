@@ -297,14 +297,6 @@ def rpa_workflows():
 def resource_mapping_page():
     return render_template('resource_mapping.html')
 
-@bp.route('/management/guardrails')
-def guardrails_page():
-    """Admin screen for Guardrails & Governance: hallucination control,
-    PII protection, language safety, prompt safety and the cloud guardrail
-    providers (AWS / Azure / GCP) that can run those checks - see
-    app/routes/guardrail_routes.py."""
-    return render_template('management/guardrails.html')
-
 @bp.route('/llm_mapping')
 def llm_mapping_page():
     """Admin screen to allocate a company's Model Configurations (Configure

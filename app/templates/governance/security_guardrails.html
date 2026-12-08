@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Security Guardrails – Saarthi{% endblock %}
+
+{% block extra_styles %}
+<link rel="stylesheet" href="{{ asset_url('css/governance.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="gv-page" id="sgPage">
+    <div class="gv-head">
+        <div>
+            {% set gov_crumb = 'Security Guardrails' %}
+            {% include 'governance/_governance_header.html' %}
+            <h2>Security Guardrails</h2>
+            <p class="gv-sub">Choose who runs each check. Saarthi's built-in guardrails run by default at no extra cost;
+                connect AWS, Azure or GCP to run individual checks on their engines instead. Input guardrails screen the
+                question before Saarthi plans SQL or searches files; output guardrails screen the answer, tables and
+                exports before the user sees them.</p>
+        </div>
+        <div class="gv-actions">
+            <a class="gv-btn" href="/governance/security-guardrails/settings?tab=test">Test console</a>
+            <a class="gv-btn" href="/governance/security-guardrails/settings?tab=violations">Violations log</a>
+            <a class="gv-btn" href="/governance/security-guardrails/settings">Settings</a>
+        </div>
+    </div>
+    <div id="sgBanners"></div>
+
+    <section class="gv-section" aria-labelledby="sgProvHead">
+        <div class="gv-head" style="margin-bottom:10px">
+            <h3 id="sgProvHead" style="margin:0;font-size:15px">Guardrail provider</h3>
+            <span class="gv-muted">Pick a provider to browse its guardrails. Each guardrail runs on one provider at a time.</span>
+        </div>
+        <div class="sg-providers" id="sgProviders"></div>
+    </section>
+
+    <section class="gv-section gv-card" aria-labelledby="sgPipeHead">
+        <div class="gv-head" style="margin-bottom:10px">
+            <h3 id="sgPipeHead" style="margin:0;font-size:14px">Active pipeline</h3>
+            <span class="gv-muted" id="sgUsageNote"></span>
+        </div>
+        <div class="sg-pipeline" id="sgPipeline"></div>
+        <div class="sg-legend" id="sgLegend"></div>
+    </section>
+
+    <div class="gv-split">
+        <section class="main" aria-label="Guardrails">
+            <div class="gv-head" style="margin-bottom:0;align-items:flex-end;border-bottom:1px solid var(--border-color)">
+                <div class="gv-tabs" role="tablist" style="border:none;margin:0" id="sgTabs">
+                    <button class="gv-tab" role="tab" data-stage="input" aria-selected="true">Input guardrails<span class="count" id="sgCountIn"></span></button>
+                    <button class="gv-tab" role="tab" data-stage="output" aria-selected="false">Output guardrails<span class="count" id="sgCountOut"></span></button>
+                </div>
+                <span class="gv-muted" style="padding-bottom:10px">Showing <strong id="sgShowing"></strong></span>
+            </div>
+            <p class="gv-muted" id="sgStageHint" style="margin:10px 0 12px"></p>
+            <div id="sgRows" role="tabpanel"></div>
+        </section>
+        <aside class="side" aria-label="Details">
+            <div class="sg-panel" id="sgPanel"></div>
+        </aside>
+    </div>
+</div>
+<div class="gv-toast" id="gvToast" role="status" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="module" src="{{ asset_url('js/governance/security/main.js') }}"></script>
+{% endblock %}

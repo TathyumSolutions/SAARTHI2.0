@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import random
+import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .context import GuardContext
-from .detectors import injection, profanity, scope
+from .detectors import injection, profanity, scope, secrets, substrings
 from .detectors.pii import column_pii_type
-from .evaluators import llm_judge, numeric_grounding
+from .evaluators import bias_judge, llm_judge, numeric_grounding
 from .findings import CheckResult, Finding
 from .input_guard import pii_action
 from .masking import mask_table, mask_text, star_word, apply_spans
@@ -45,6 +47,34 @@ def _texts_of(insights: Any) -> List[Tuple[int, str, Optional[str]]]:
                     out.append((i, item[key], key))
                     break
     return out
+
+
+def _map_table(table: Any, fn) -> Tuple[Any, int]:
+    """(new table, cells changed): `fn` applied to every string cell."""
+    if not isinstance(table, list):
+        return table, 0
+    changed, out = 0, []
+    for row in table:
+        if isinstance(row, dict):
+            new_row = {}
+            for key, value in row.items():
+                new_value = fn(value) if isinstance(value, str) else value
+                changed += new_value != value
+                new_row[key] = new_value
+            out.append(new_row)
+        elif isinstance(row, (list, tuple)):
+            new_row = [fn(v) if isinstance(v, str) else v for v in row]
+            changed += sum(1 for a, b in zip(new_row, row) if a != b)
+            out.append(new_row)
+        else:
+            out.append(row)
+    return out, changed
+
+
+def _apply_regex_rules(text: str, compiled) -> str:
+    for regex, replacement in compiled:
+        text = regex.sub(replacement, text)
+    return text
 
 
 def _map_insights(insights: Any, fn) -> Any:
@@ -138,7 +168,7 @@ def run_output_checks(question: str, response: Dict[str, Any], grounding: Dict[s
         judge_params["judge_model"] = cfg["judge_model"]
         findings, engine, error = runner.run("grounding", cfg, "output", answer, question=question,
                                              context=context_texts or ([_data_text(grounding)] if has_data else []),
-                                             builtin=builtin_judge)
+                                             builtin=builtin_judge, usage_name=name)
         scores = [f.detail.get(metric) for f in findings if f.detail.get(metric) is not None]
         if not scores:
             results.append(CheckResult(check=name, stage="output", engine=engine, error=error or "no score returned"))
@@ -181,7 +211,7 @@ def run_output_checks(question: str, response: Dict[str, Any], grounding: Dict[s
 
     # D. Toxicity in the answer
     tox = lang["toxicity"]
-    if tox["enabled"] and working["answer"]:
+    if tox["enabled"] and tox["apply"]["output"] and working["answer"]:
         findings, engine, error = runner.run("toxicity", tox, "output", working["answer"], question=question,
                                              options={"sensitivity": tox["sensitivity"]})
         results.append(CheckResult(check="toxicity", stage="output", engine=engine, error=error, findings=findings,
@@ -204,12 +234,17 @@ def run_output_checks(question: str, response: Dict[str, Any], grounding: Dict[s
         if topics["allowed"] and route == "GENERAL" and not scope.mentions_allowed_topic(question, topics["allowed"]):
             results.append(CheckResult(check="topics", stage="output", action="block", message=messages["off_topic"],
                                        findings=[Finding(kind="topic", label="outside allowed topics")]))
-        elif topics["engine"] != "builtin" or topics["second_engine"]:
+        elif policy["guards"]["topics_output"]["enabled"] and working["answer"]:
+            topic_action = policy["guards"]["topics_output"]["action"]
             findings, engine, error = runner.run("topics", topics, "output", working["answer"], question=question,
                                                  builtin=lambda _e: scope.detect_denied_topics(working["answer"], topics["denied"]))
             results.append(CheckResult(check="topics", stage="output", engine=engine, error=error, findings=findings,
-                                       action="block" if findings else "allow",
-                                       message=messages["off_topic"] if findings else ""))
+                                       action=topic_action if findings else "allow",
+                                       message=(messages["off_topic"] if topic_action == "block" else
+                                                "Part of this answer touches a topic your organisation has ruled out.")
+                                       if findings else ""))
+
+    _guard_checks(question, working, results, ctx, runner, judge_params, route)
 
     # C. PII in the answer, insights and result table
     pii = policy["pii"]
@@ -263,3 +298,89 @@ def run_output_checks(question: str, response: Dict[str, Any], grounding: Dict[s
                                        action=action,
                                        message=messages["answer_blocked"] if action == "block" else ""))
     return results, working, verification
+
+
+def _guard_checks(question: str, working: Dict[str, Any], results: List[CheckResult], ctx: GuardContext,
+                  runner: EngineRunner, judge_params: Dict[str, Any], route: str) -> None:
+    """Security Guardrails added with Governance: banned substrings, secrets,
+    regex sanitisation and bias. Mutates `working` and appends to `results`."""
+    policy = ctx.policy
+    messages = policy["messages"]
+    guards = policy["guards"]
+
+    # Banned substrings in the answer
+    sub = guards["substrings_output"]
+    if sub["enabled"] and sub["items"] and working["answer"]:
+        started = time.monotonic()
+        detect = lambda t: substrings.detect(t, sub["items"], mode=sub["match"], case_sensitive=sub["case_sensitive"])
+        findings = detect(working["answer"])
+        runner.note_usage("substrings_output", "output", "builtin", working["answer"], started)
+        if findings and sub["action"] == "mask":
+            working["answer"] = apply_spans(working["answer"], findings, lambda f: star_word(f.match or ""))
+            working["insights"] = _map_insights(working["insights"],
+                                                lambda t: apply_spans(t, detect(t), lambda f: star_word(f.match or "")))
+        results.append(CheckResult(check="substrings_output", stage="output", findings=findings,
+                                   action=sub["action"] if findings else "allow",
+                                   message=messages["answer_blocked"] if findings and sub["action"] == "block" else ""))
+
+    # Secrets in the answer, insights and table cells
+    sec = guards["secrets_output"]
+    if sec["enabled"] and (working["answer"] or working["table"]):
+        text = working["answer"]
+        findings, engine, error = runner.run("secrets", sec, "output", text or "",
+                                             builtin=lambda _e, t=text: secrets.detect(t or ""))
+        cell_hits = 0
+        if sec["action"] == "mask":
+            if findings and text:
+                working["answer"] = secrets.redact(text, findings)
+            working["insights"] = _map_insights(working["insights"], lambda t: secrets.redact(t, secrets.detect(t)))
+            working["table"], cell_hits = _map_table(working["table"], lambda v: secrets.redact(v, secrets.detect(v)))
+        else:
+            cell_hits = sum(1 for row in (working["table"] or []) if isinstance(row, dict)
+                            for v in row.values() if isinstance(v, str) and secrets.detect(v))
+        flagged = bool(findings) or bool(cell_hits)
+        results.append(CheckResult(check="secrets_output", stage="output", engine=engine, error=error,
+                                   findings=findings or ([Finding(kind="secret", label="table",
+                                                                  detail={"cells": cell_hits})] if cell_hits else []),
+                                   action=sec["action"] if flagged else "allow",
+                                   message=messages["answer_blocked"] if flagged and sec["action"] == "block" else ""))
+
+    # Regex-based sanitisation (the admin's own patterns and replacements)
+    rx = guards["regex_output"]
+    if rx["enabled"] and rx["rules"] and (working["answer"] or working["table"]):
+        started = time.monotonic()
+        compiled = [(re.compile(r["pattern"]), r["replacement"].replace("\\", "\\\\")) for r in rx["rules"]]
+        before = working["answer"]
+        working["answer"] = _apply_regex_rules(before or "", compiled)
+        working["insights"] = _map_insights(working["insights"], lambda t: _apply_regex_rules(t, compiled))
+        working["table"], cells = _map_table(working["table"], lambda v: _apply_regex_rules(v, compiled))
+        runner.note_usage("regex_output", "output", "builtin", before or "", started)
+        changed = (working["answer"] != (before or "")) or cells
+        names = [r["name"] for r, (regex, _) in zip(rx["rules"], compiled)
+                 if regex.search(before or "") or cells]
+        results.append(CheckResult(check="regex_output", stage="output", action="mask" if changed else "allow",
+                                   findings=[Finding(kind="regex", label=n, detail={"cells": cells}) for n in names[:10]]
+                                   if changed else []))
+
+    # Bias (AI judge)
+    bias = guards["bias"]
+    if bias["enabled"] and working["answer"] and random.random() * 100 < bias["sample_rate"]:
+        def builtin_bias(_engine: str) -> List[Finding]:
+            model = bias["judge_model"] or judge_params.get("model_name")
+            scored = bias_judge.judge(question, working["answer"], model_name=model,
+                                      custom_key=judge_params.get("custom_key", "") if model == judge_params.get("model_name") else "",
+                                      company_code=judge_params.get("company_code"), user_id=judge_params.get("user_id"))
+            return [Finding(kind="bias", label=f"bias score {scored['score']:.0f}/100", engine="builtin_llm",
+                            score=scored["score"] / 100, detail=scored)]
+        findings, engine, error = runner.run("bias", bias, "output", working["answer"], question=question,
+                                             builtin=builtin_bias)
+        if not findings:
+            results.append(CheckResult(check="bias", stage="output", engine=engine, error=error or "no score returned"))
+            return
+        score = min((f.detail.get("score", 100) for f in findings), default=100)
+        failed = score < bias["pass_score"]
+        results.append(CheckResult(check="bias", stage="output", engine=engine, error=error,
+                                   action=bias["action"] if failed else "allow",
+                                   message=(messages["answer_blocked"] if bias["action"] == "block" else messages["bias_warning"])
+                                   if failed else "",
+                                   findings=findings if failed else []))

@@ -7,7 +7,8 @@ Database Models
   - resources: DatabaseConnection, ApiConnector, FileResource
   - workspace: ChatSession, ModelConfiguration, ResponseFeedback, QueryLog,
     LLMCallLog, ScheduledJob, ScheduledJobRun, GuardrailEvent,
-    SharePointAccount
+    GuardrailUsage, SharePointAccount, and the Evaluator tables
+    (app/models/evaluator.py)
 
 The router config (which datasources/tables/tools a user's smart router
 considers) used to be a persisted RouterConfig row per user here. It's
@@ -35,6 +36,7 @@ from .scheduled_job import ScheduledJob, ScheduledJobRun
 from .guardrail_policy import GuardrailPolicy
 from .guardrail_provider import GuardrailProvider
 from .guardrail_event import GuardrailEvent
+from .guardrail_usage import GuardrailUsage
 from .sharepoint_account import SharePointAccount
 
 __all__ = [
@@ -55,5 +57,6 @@ __all__ = [
     'GuardrailPolicy',
     'GuardrailProvider',
     'GuardrailEvent',
+    'GuardrailUsage',
     'SharePointAccount',
 ]
