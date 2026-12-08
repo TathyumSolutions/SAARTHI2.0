@@ -24,10 +24,11 @@
 
 {% block content %}
     <div style="display: flex; flex-direction: column; gap: 16px;">
-        <h2 style="color: #fff; margin-bottom: 16px;">API Mode</h2>
+        <h2 style="color: var(--text-primary); margin-bottom: 16px;">API Mode</h2>
         <div class="api-mode-panel">
             <script type="module" src="https://unpkg.com/rapidoc/dist/rapidoc-min.js"></script>
             <rapi-doc
+                id="apiDocViewer"
                 spec-url="/apispec_1.json"
                 theme="dark"
                 show-header="false"
@@ -46,4 +47,33 @@
             ></rapi-doc>
         </div>
     </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // RapiDoc takes colours as attributes, so re-point them when the app theme changes.
+    (function () {
+        const PALETTES = {
+            dark: {
+                theme: 'dark', 'bg-color': '#1E1E1E', 'text-color': '#FFFFFF', 'header-color': '#252526',
+                'nav-bg-color': '#252526', 'nav-text-color': '#FFFFFF', 'nav-accent-color': '#4EC9B0',
+                'response-area-bg-color': '#2D2D30', border: '#3E3E42',
+            },
+            light: {
+                theme: 'light', 'bg-color': '#FFFFFF', 'text-color': '#1A1D23', 'header-color': '#F3F4F6',
+                'nav-bg-color': '#F3F4F6', 'nav-text-color': '#1A1D23', 'nav-accent-color': '#0B7A66',
+                'response-area-bg-color': '#F8F9FB', border: '#D5D9E0',
+            },
+        };
+        function applyDocTheme(theme) {
+            const doc = document.getElementById('apiDocViewer');
+            if (!doc) return;
+            const { border, ...attrs } = PALETTES[theme] || PALETTES.dark;
+            Object.entries(attrs).forEach(([name, value]) => doc.setAttribute(name, value));
+            doc.style.setProperty('--border-color', border);
+        }
+        applyDocTheme(window.SaarthiTheme ? window.SaarthiTheme.current() : 'dark');
+        window.addEventListener('saarthi:themechange', (e) => applyDocTheme(e.detail.theme));
+    })();
+</script>
 {% endblock %}

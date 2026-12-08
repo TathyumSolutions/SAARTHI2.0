@@ -30,9 +30,9 @@
     .ds-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
     .ds-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7280; }
     .ds-status-dot.active, .ds-status-dot.connected, .ds-status-dot.success, .ds-status-dot.processed { background: var(--accent-green); }
-    .ds-status-dot.error, .ds-status-dot.failed, .ds-status-dot.inactive { background: #F48771; }
+    .ds-status-dot.error, .ds-status-dot.failed, .ds-status-dot.inactive { background: var(--status-error); }
     .ds-status-dot.processing, .ds-status-dot.uploaded, .ds-status-dot.testing { background: var(--accent-orange); }
-    .ds-error-text { font-size: 11px; color: #F48771; }
+    .ds-error-text { font-size: 11px; color: var(--status-error); }
     .ds-access-badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; border: 1px solid var(--border-color); color: var(--text-secondary); }
     .ds-empty { color: var(--text-secondary); font-size: 13px; padding: 40px 0; text-align: center; }
     .ds-loading { color: var(--text-secondary); font-size: 13px; padding: 20px 0; }
@@ -57,7 +57,7 @@
     .ds-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
     .ds-modal-message { font-size: 12px; margin-top: 8px; display: none; }
     .ds-modal-message.show { display: block; }
-    .ds-modal-message.error { color: #F48771; }
+    .ds-modal-message.error { color: var(--status-error); }
     .ds-modal-message.success { color: var(--accent-green); }
     .ds-meta-pre { background: var(--dark-bg, #10141c); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; font-size: 12px; color: var(--text-primary); white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow-y: auto; }
 
