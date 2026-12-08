@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% from "macros/icons.html" import icon %}
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -252,10 +253,34 @@
             justify-content: center;
         }
 
+        .ui-icon {
+            display: inline-block;
+            flex-shrink: 0;
+            width: 18px;
+            height: 18px;
+            background-color: currentColor;
+            -webkit-mask: var(--icon-url) center / contain no-repeat;
+            mask: var(--icon-url) center / contain no-repeat;
+        }
+
+        .item-icon .ui-icon {
+            opacity: 0.85;
+        }
+
+        .section-item:hover .item-icon .ui-icon,
+        .section-item.active .item-icon .ui-icon {
+            opacity: 1;
+        }
+
         .expand-icon {
             margin-left: auto;
-            font-size: 12px;
+            width: 14px;
+            height: 14px;
             transition: transform 0.2s;
+        }
+
+        .section-item.collapsed .expand-icon {
+            transform: rotate(-90deg);
         }
 
         .sub-items {
@@ -420,22 +445,22 @@
                 <div class="section-title">Data Sources</div>
 
                 <div class="section-item" id="unstructuredDataIcon" onclick="window.location.href='/unstructured_data'">
-                    <div class="item-icon">📁</div>
+                    <div class="item-icon">{{ icon('folder-open') }}</div>
                     <span>Files</span>
                 </div>
 
                 <div class="section-item" id="databaseConnectionsIcon" onclick="window.location.href='/database_connections'">
-                    <div class="item-icon">🔌</div>
+                    <div class="item-icon">{{ icon('database') }}</div>
                     <span>Database Connections</span>
                 </div>
 
                 <div class="section-item" id="spreadsheetsIcon" onclick="window.location.href='/spreadsheets'">
-                    <div class="item-icon">📊</div>
+                    <div class="item-icon">{{ icon('sheet') }}</div>
                     <span>Spreadsheet</span>
                 </div>
 
                 <div class="section-item" id="apiIntegrationsIcon" onclick="window.location.href='/api_connectors/rest_apis'">
-                    <div class="item-icon">🔌</div>
+                    <div class="item-icon">{{ icon('plug') }}</div>
                     <span>API Integrations</span>
                 </div>
             </div>
@@ -445,16 +470,16 @@
                 <div class="section-title">AI & Models</div>
 
                 <div class="section-item">
-                    <div class="item-icon">🤖</div>
+                    <div class="item-icon">{{ icon('bot') }}</div>
                     <span>Configured Models</span>
-                    <span class="expand-icon">▼</span>
+                    {{ icon('chevron-down', 'expand-icon') }}
                 </div>
                 <div class="sub-items" id="configuredModelsList">
                     <div class="sub-item" style="color: #64748b; font-style: italic; pointer-events: none;">
                         Loading configured models...
                     </div>
                     <div id="plusModelBtn" class="sub-item" style="color: var(--primary-blue); font-weight: 500; cursor: pointer;">
-                        <span style="margin-right: 8px;">➕</span>Configure New Model
+                        {{ icon('plus') }}<span style="margin-left: 8px;">Configure New Model</span>
                     </div>
                 </div>
             </div>
@@ -463,12 +488,12 @@
                 <div class="section-title">Conversations</div>
                 
                 <div id="new-chat-btn" class="section-item" style="cursor: pointer; background: rgba(37, 99, 235, 0.15); border: 1px dashed rgba(37, 99, 235, 0.4); margin-bottom: 8px; border-radius: 6px; transition: all 0.2s ease;">
-                    <div class="item-icon" style="color: #3b82f6;">➕</div>
+                    <div class="item-icon" style="color: #3b82f6;">{{ icon('message-square-plus') }}</div>
                     <span style="color: #3b82f6; font-weight: 600;">New Chat</span>
                 </div>
 
                 <div class="section-item" style="pointer-events: none; opacity: 0.6; padding-bottom: 4px;">
-                    <div class="item-icon">📜</div>
+                    <div class="item-icon">{{ icon('history') }}</div>
                     <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700;">Recents</span>
                 </div>
                 
@@ -487,19 +512,19 @@
                 <div class="section-title">Reports</div>
 
                 <div class="section-item" id="dataSourcesDirectoryIcon" onclick="window.location.href='/data_sources'">
-                    <div class="item-icon">📦</div>
+                    <div class="item-icon">{{ icon('boxes') }}</div>
                     <span>Data Sources</span>
                 </div>
                 <div class="section-item" id="queryLogsIcon" onclick="window.location.href='/query_logs'">
-                    <div class="item-icon">🧾</div>
+                    <div class="item-icon">{{ icon('scroll-text') }}</div>
                     <span>Query Logs</span>
                 </div>
                 <div class="section-item" id="alertsListIcon" onclick="window.location.href='/alerts'">
-                    <div class="item-icon">🔔</div>
+                    <div class="item-icon">{{ icon('bell') }}</div>
                     <span>Alerts &amp; Subscriptions</span>
                 </div>
                 <div class="section-item" id="llmCallsIcon" onclick="window.location.href='/llm_calls'">
-                    <div class="item-icon">💳</div>
+                    <div class="item-icon">{{ icon('receipt') }}</div>
                     <span>LLM Calls</span>
                 </div>
             </div>
@@ -509,27 +534,27 @@
                 <div class="section-title">Management</div>
 
                 <div class="section-item" onclick="window.location.href='/resource_mapping'">
-                    <div class="item-icon">👥</div>
+                    <div class="item-icon">{{ icon('users') }}</div>
                     <span>Resource Mapping</span>
                 </div>
 
                 <div class="section-item" id="alertsCreateIcon" onclick="window.location.href='/alerts/new'">
-                    <div class="item-icon">⏰</div>
+                    <div class="item-icon">{{ icon('bell-plus') }}</div>
                     <span>Alerts &amp; Subscriptions</span>
                 </div>
 
                 <div class="section-item" onclick="window.location.href='/llm_mapping'">
-                    <div class="item-icon">🤖</div>
+                    <div class="item-icon">{{ icon('workflow') }}</div>
                     <span>LLM Mapping</span>
                 </div>
 
                 <div class="section-item" id="guardrailsMenuItem" style="display: none;" onclick="window.location.href='/management/guardrails'">
-                    <div class="item-icon">🛡️</div>
+                    <div class="item-icon">{{ icon('shield-check') }}</div>
                     <span>Guardrails &amp; Governance</span>
                 </div>
 
                 <div class="section-item" id="companyMasterMenuItem" style="display: none;" onclick="window.location.href='/platform/companies'">
-                    <div class="item-icon">🏢</div>
+                    <div class="item-icon">{{ icon('building-2') }}</div>
                     <span>Company Master</span>
                 </div>
             </div>
@@ -655,10 +680,7 @@
                     const isCurrentlyVisible = subItems.style.display !== 'none';
                     subItems.style.display = isCurrentlyVisible ? 'none' : 'block';
 
-                    const icon = this.querySelector('.expand-icon');
-                    if (icon) {
-                        icon.textContent = isCurrentlyVisible ? '▶' : '▼';
-                    }
+                    this.classList.toggle('collapsed', isCurrentlyVisible);
                 }
             });
         });
