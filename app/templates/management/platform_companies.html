@@ -53,7 +53,7 @@
             const res = await authFetch('/api/platform/companies');
             const data = await res.json();
             if (!res.ok) {
-                tbody.innerHTML = `<tr><td colspan="3" style="padding: 12px; color: #F48771;">${data.message || 'Failed to load companies (superadmin access required)'}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="3" style="padding: 12px; color: var(--status-error);">${data.message || 'Failed to load companies (superadmin access required)'}</td></tr>`;
                 return;
             }
             if (!data.companies.length) {
@@ -68,7 +68,7 @@
                 </tr>
             `).join('');
         } catch (e) {
-            tbody.innerHTML = '<tr><td colspan="3" style="padding: 12px; color: #F48771;">Failed to reach server</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="3" style="padding: 12px; color: var(--status-error);">Failed to reach server</td></tr>';
         }
     }
 
@@ -80,7 +80,7 @@
 
         if (!company_code || !company_name) {
             statusEl.textContent = 'Company code and name are required.';
-            statusEl.style.color = '#F48771';
+            statusEl.style.color = 'var(--status-error)';
             return;
         }
 
@@ -92,7 +92,7 @@
             });
             const data = await res.json();
             statusEl.textContent = data.message || (res.ok ? 'Created' : 'Failed');
-            statusEl.style.color = res.ok ? 'var(--accent-green)' : '#F48771';
+            statusEl.style.color = res.ok ? 'var(--accent-green)' : 'var(--status-error)';
             if (res.ok) {
                 document.getElementById('companyCode').value = '';
                 document.getElementById('companyName').value = '';
@@ -101,7 +101,7 @@
             }
         } catch (e) {
             statusEl.textContent = 'Failed to reach server';
-            statusEl.style.color = '#F48771';
+            statusEl.style.color = 'var(--status-error)';
         }
     });
 

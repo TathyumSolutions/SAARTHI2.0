@@ -6,39 +6,39 @@
     .center-panel { overflow-y: auto; }
     .am-page { max-width: 1200px; display: flex; flex-direction: column; gap: 18px; padding-bottom: 40px; }
     .am-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-    .am-sub { margin: 6px 0 0; font-size: 13px; color: #B8B8B8; }
+    .am-sub { margin: 6px 0 0; font-size: 13px; color: var(--text-dim); }
     .am-new { min-height: 36px; box-sizing: border-box; display: flex; align-items: center; padding: 6px 16px; border-radius: 4px; background: var(--primary-blue); color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
     .am-filters { display: flex; flex-wrap: wrap; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; background: var(--panel-bg); width: fit-content; max-width: 100%; }
     .am-filters button { min-height: 34px; padding: 6px 14px; border: none; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
     .am-filters button[aria-selected=true] { background: var(--primary-blue); color: #fff; }
     .am-box { border: 1px solid var(--border-color); border-radius: 8px; background: var(--sidebar-bg); overflow-x: auto; }
     .am-table { width: 100%; border-collapse: collapse; min-width: 960px; }
-    .am-table th { padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 600; color: #A0A0A0; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
-    .am-table td { padding: 12px; font-size: 13px; color: #E2E8F0; border-bottom: 1px solid #333337; vertical-align: top; }
-    .am-sub2 { font-size: 12px; color: #A0A0A0; margin-top: 3px; }
+    .am-table th { padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-faint); border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+    .am-table td { padding: 12px; font-size: 13px; color: var(--text-body); border-bottom: 1px solid var(--row-border); vertical-align: top; }
+    .am-sub2 { font-size: 12px; color: var(--text-faint); margin-top: 3px; }
     .am-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
-    .am-tag-A { background: rgba(206,145,120,.2); color: #E8B49C; }
-    .am-tag-S { background: rgba(78,201,176,.15); color: #7EDCC8; }
+    .am-tag-A { background: rgba(206,145,120,.2); color: var(--status-alert-soft); }
+    .am-tag-S { background: rgba(78,201,176,.15); color: var(--status-ok-soft); }
     .am-status { font-size: 12px; padding: 3px 10px; border-radius: 12px; white-space: nowrap; }
-    .am-status-active { background: rgba(78,201,176,.15); color: #7EDCC8; }
-    .am-status-triggered { background: rgba(206,145,120,.18); color: #E8B49C; }
+    .am-status-active { background: rgba(78,201,176,.15); color: var(--status-ok-soft); }
+    .am-status-triggered { background: rgba(206,145,120,.18); color: var(--status-alert-soft); }
     .am-status-paused { background: rgba(255,255,255,.08); color: var(--text-secondary); }
-    .am-status-error { background: rgba(244,135,113,.15); color: #F7A898; }
+    .am-status-error { background: rgba(244,135,113,.15); color: var(--status-error-soft); }
     .am-actions { white-space: nowrap; display: flex; gap: 4px; flex-wrap: wrap; }
     .am-ib { min-height: 30px; padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--panel-bg); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
-    .am-ib:hover { color: #fff; border-color: #5A5A5E; }
-    .am-ib.danger:hover { color: #F7A898; border-color: rgba(244,135,113,.5); }
+    .am-ib:hover { color: var(--text-primary); border-color: var(--text-muted); }
+    .am-ib.danger:hover { color: var(--status-error-soft); border-color: rgba(244,135,113,.5); }
     .am-history td { padding: 0 12px 12px 60px; }
     .am-runs { border: 1px solid var(--border-color); border-radius: 6px; background: var(--dark-bg); }
-    .am-run { font-size: 12px; color: var(--text-secondary); padding: 6px 12px; border-bottom: 1px solid #333337; display: flex; gap: 16px; flex-wrap: wrap; }
+    .am-run { font-size: 12px; color: var(--text-secondary); padding: 6px 12px; border-bottom: 1px solid var(--row-border); display: flex; gap: 16px; flex-wrap: wrap; }
     .am-run:last-child { border-bottom: none; }
-    .am-run-sent { color: #E8B49C; }
-    .am-run-ok { color: #7EDCC8; }
-    .am-run-failed { color: #F7A898; }
+    .am-run-sent { color: var(--status-alert-soft); }
+    .am-run-ok { color: var(--status-ok-soft); }
+    .am-run-failed { color: var(--status-error-soft); }
     .am-empty { color: var(--text-secondary); font-size: 13px; padding: 40px 0; text-align: center; }
     .am-flash { padding: 10px 14px; border-radius: 6px; font-size: 13px; }
-    .am-flash.err { background: rgba(244,135,113,.12); color: #F7A898; border: 1px solid rgba(244,135,113,.35); }
-    .am-flash.ok { background: rgba(78,201,176,.12); color: #7EDCC8; border: 1px solid rgba(78,201,176,.35); }
+    .am-flash.err { background: rgba(244,135,113,.12); color: var(--status-error-soft); border: 1px solid rgba(244,135,113,.35); }
+    .am-flash.ok { background: rgba(78,201,176,.12); color: var(--status-ok-soft); border: 1px solid rgba(78,201,176,.35); }
     .am-hidden { display: none !important; }
     .am-link { color: #4FA3E8; text-decoration: none; }
     .am-link:hover { text-decoration: underline; }
@@ -125,7 +125,7 @@
         let detail = RUN_LABELS[run.status] || run.status;
         if (run.status === 'sent') detail = `Sent to ${(run.notified_to || []).length} ${(run.notified_to || []).length === 1 ? 'person' : 'people'}`;
         if (run.status === 'failed') detail = run.error || 'Failed';
-        return `${escapeHtml(when(run.run_at))}<div class="am-sub2" style="${run.status === 'failed' ? 'color:#F48771;' : ''}">${escapeHtml(detail)}</div>`;
+        return `${escapeHtml(when(run.run_at))}<div class="am-sub2" style="${run.status === 'failed' ? 'color:var(--status-error);' : ''}">${escapeHtml(detail)}</div>`;
     }
 
     function recipientsText(job) {
@@ -188,7 +188,7 @@
                     <td>${lastRunText(job)}</td>
                     <td>${job.status === 'paused' ? '<span class="am-sub2">Paused</span>' : escapeHtml(when(job.next_run_at))}</td>
                     <td><span class="am-status am-status-${statusKey}">${statusLabel}</span>
-                        ${job.status === 'error' && job.last_error ? `<div class="am-sub2" style="color:#F48771; max-width: 220px;">${escapeHtml(job.last_error)}</div>` : ''}</td>
+                        ${job.status === 'error' && job.last_error ? `<div class="am-sub2" style="color:var(--status-error); max-width: 220px;">${escapeHtml(job.last_error)}</div>` : ''}</td>
                     <td><div class="am-actions">
                         <a class="am-ib" href="/alerts/new?id=${job.id}">Edit</a>
                         <button type="button" class="am-ib" data-act="run" data-id="${job.id}">${runLabel}</button>
@@ -210,7 +210,7 @@
             const data = await api(`/api/alerts/${id}/runs`);
             const runs = data.runs || [];
             if (!runs.length) { box.innerHTML = '<div class="am-run">No runs yet.</div>'; return; }
-            box.innerHTML = '<div class="am-run" style="color:#A0A0A0; font-weight: 600;">Recent runs</div>' + runs.map(r => {
+            box.innerHTML = '<div class="am-run" style="color:var(--text-faint); font-weight: 600;">Recent runs</div>' + runs.map(r => {
                 const cls = r.status === 'sent' ? 'am-run-sent' : (r.status === 'failed' ? 'am-run-failed' : 'am-run-ok');
                 const who = (r.notified_to || []).length ? `Emailed ${(r.notified_to || []).join(', ')}` : 'Nothing sent';
                 const trigger = TRIGGER_LABELS[r.trigger] ? ` (${TRIGGER_LABELS[r.trigger]})` : '';
