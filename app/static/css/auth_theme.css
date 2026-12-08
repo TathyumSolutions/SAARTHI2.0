@@ -1,0 +1,107 @@
+/*
+ * Light theme and theme switch for the stand-alone sign-in pages
+ * (templates/saarthi_login.html, templates/verify_email.html).
+ *
+ * Those pages keep their own dark palette in :root; js/theme.js sets
+ * <html data-theme="light"> and this file, linked after the page styles,
+ * re-points the same variables.
+ */
+
+:root[data-theme="light"] {
+    --bg-deep:      #F4F6FB;
+    --bg-panel:     #EBEEF7;
+    --bg-card:      #FFFFFF;
+    --bg-input:     #FFFFFF;
+    --border:       #D6DBE8;
+    --border-focus: #3B5BFF;
+    --accent:       #3B5BFF;
+    --accent-glow:  rgba(59, 91, 255, 0.16);
+    --teal:         #00877D;
+    --amber:        #B7791F;
+    --text-hi:      #161936;
+    --text-mid:     #555A7A;
+    --text-lo:      #8A8FAD;
+    --success:      #0E9F75;
+    --danger:       #D92D20;
+}
+
+/* White tints that only read on a dark page become faint navy tints */
+:root[data-theme="light"] .demo-bar,
+:root[data-theme="light"] .feat {
+    background: rgba(22, 25, 54, 0.025);
+}
+
+:root[data-theme="light"] .chat-bubble,
+:root[data-theme="light"] .demo-step {
+    background: rgba(22, 25, 54, 0.035);
+}
+
+:root[data-theme="light"] .query-demo,
+:root[data-theme="light"] .card {
+    box-shadow: 0 16px 48px rgba(22, 25, 54, 0.10);
+}
+
+:root[data-theme="light"] .terms-overlay {
+    background: rgba(22, 25, 54, 0.35);
+}
+
+/* Source-network diagram: its colours are SVG attributes, which CSS overrides */
+:root[data-theme="light"] .network-svg .node-bg {
+    fill: #FFFFFF;
+    stroke: #D6DBE8;
+}
+
+:root[data-theme="light"] .network-svg circle[fill="#0F1230"] {
+    fill: #FFFFFF;
+}
+
+:root[data-theme="light"] .network-svg g[stroke="#8D90B5"] {
+    stroke: #555A7A;
+}
+
+/* ── Dark / Light / System switch (under the sign-in form) ── */
+.auth-theme-switch {
+    display: flex;
+    width: max-content;
+    margin: 14px auto 4px;
+    padding: 3px;
+    gap: 2px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-family: 'Inter', sans-serif;
+}
+
+.auth-theme-switch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.auth-theme-switch label {
+    padding: 5px 11px;
+    border-radius: 6px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-mid);
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s, color 0.2s;
+}
+
+.auth-theme-switch label:hover {
+    color: var(--text-hi);
+}
+
+.auth-theme-switch input:checked + label {
+    background: var(--accent);
+    color: #fff;
+}
+
+.auth-theme-switch input:focus-visible + label {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 1px;
+}

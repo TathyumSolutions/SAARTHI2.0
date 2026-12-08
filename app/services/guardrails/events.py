@@ -100,7 +100,7 @@ def notify_block(policy: Dict[str, Any], results: List[CheckResult], *, user_nam
         return
     lines = [f"- {r.stage} check '{r.check}' ({r.engine}): {r.message or 'blocked'}" for r in blocked]
     body = (f"Saarthi guardrails blocked a request from {user_name} via {channel}.\n\n" + "\n".join(lines)
-            + "\n\nSee Management > Guardrails & Governance > Violations for details.")
+            + "\n\nSee Governance > Security Guardrails > Settings > Violations for details.")
     _send_async(cfg["recipients"], "Saarthi guardrails: a request was blocked", body)
 
 
@@ -136,7 +136,7 @@ def check_repeat_offender(policy: Dict[str, Any], *, scope_key: str, company_cod
             if recipients:
                 _send_async(recipients, "Saarthi guardrails: repeated violations",
                             f"{user_name} had {count} questions flagged by Saarthi's guardrails in the last "
-                            f"{cfg['window_hours']} hours.\n\nSee Management > Guardrails & Governance > Violations.")
+                            f"{cfg['window_hours']} hours.\n\nSee Governance > Security Guardrails > Settings > Violations.")
         return result
     except Exception as e:
         print(f"⚠️ [GUARDRAILS] Repeat-offender check failed: {e}")

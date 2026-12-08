@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Guardrails & Governance – Saarthi{% endblock %}
+{% block title %}Security Guardrails settings – Saarthi{% endblock %}
 
 {% block extra_styles %}
 <style>
@@ -68,20 +68,22 @@
 <div class="gr-page" id="grPage">
     <div class="gr-header">
         <div>
-            <h2>🛡️ Guardrails &amp; Governance</h2>
-            <p class="gr-sub">Admin only. Every check below runs only when it is ticked, and applies to everyone in your company -
-                chat, the public API, and alerts &amp; subscriptions. Checks can run on Saarthi's built-in engines or on a
-                cloud guardrail service you connect under <strong>Providers</strong> (AWS, Azure, GCP and others).</p>
+            {% set gov_crumb = 'Security Guardrails' %}{% set gov_page = 'Settings' %}
+            {% include 'governance/_governance_header.html' %}
+            <h2>Security Guardrails settings</h2>
+            <p class="gr-sub">Settings shared by every guardrail: on/off and Monitor mode, grounding and fact checks,
+                provider connections, user-facing messages and alerts, plus the test console and violations log.
+                The input and output guardrails themselves are on <a href="/governance/security-guardrails" style="color:var(--accent-green)">Security Guardrails</a>.</p>
         </div>
     </div>
     <div id="grBanners"></div>
 
     <div class="gr-tabs" id="grTabs">
         <button class="gr-tab active" data-tab="general">General</button>
-        <button class="gr-tab" data-tab="hallucination">Hallucination</button>
-        <button class="gr-tab" data-tab="pii">PII Protection</button>
-        <button class="gr-tab" data-tab="language">Language &amp; Content</button>
-        <button class="gr-tab" data-tab="prompt">Prompt Safety &amp; Scope</button>
+        <button class="gr-tab" data-tab="hallucination">Grounding &amp; fact checks</button>
+        <button class="gr-tab" data-tab="pii" hidden>PII Protection</button>
+        <button class="gr-tab" data-tab="language" hidden>Language &amp; Content</button>
+        <button class="gr-tab" data-tab="prompt" hidden>Prompt Safety &amp; Scope</button>
         <button class="gr-tab" data-tab="providers">Providers</button>
         <button class="gr-tab" data-tab="messages">Messages &amp; Alerts</button>
         <button class="gr-tab" data-tab="test">Test Console</button>
@@ -372,14 +374,19 @@
         pii_block: 'Question blocked for PII', language_block: 'Question blocked for language',
         injection_block: 'Prompt-injection blocked', data_change_block: 'Data-change request blocked',
         off_topic: 'Off-topic', too_long: 'Question too long', unsafe_content: 'Unsafe content',
-        unverified: 'Unverified answer', no_data: 'No data found', answer_blocked: 'Answer withheld'
+        unverified: 'Unverified answer', no_data: 'No data found', answer_blocked: 'Answer withheld',
+        secret_block: 'Secret in the question', banned_text: 'Banned text in the question',
+        hidden_characters: 'Hidden characters', bias_warning: 'Possible bias in the answer'
     };
     const CHECK_LABELS = {
         max_length: 'Question length', injection: 'Prompt injection', data_change: 'Read-only', profanity: 'Language',
         toxicity: 'Harmful content', pii: 'PII', topics: 'Topic scope', malicious_urls: 'Malicious URL',
         empty_result: 'Empty result', numeric_check: 'Numeric fact check', faithfulness_judge: 'Faithfulness',
         relevance_judge: 'Relevance', untrusted_content: 'Untrusted content', protected_material: 'Protected material',
-        repeat_offender: 'Repeat violations', input_checks: 'Input checks', output_checks: 'Output checks'
+        repeat_offender: 'Repeat violations', input_checks: 'Input checks', output_checks: 'Output checks',
+        unicode_input: 'Hidden characters', token_limit: 'Token limit', substrings_input: 'Banned text (question)',
+        secrets_input: 'Secrets (question)', substrings_output: 'Banned text (answer)', secrets_output: 'Secrets (answer)',
+        regex_output: 'Sanitisation rules', bias: 'Bias'
     };
     let catalog = null, policy = null, savedJson = '', version = 0, providers = [], evPage = 1;
 
@@ -694,7 +701,8 @@
             policy = p.policy; version = p.version; savedJson = JSON.stringify(policy);
             providers = (await api('/api/guardrails/providers')).providers;
             renderAll(); renderProviders(); refreshBanners(p.warnings || []);
-            let tab = null; try { tab = localStorage.getItem('gr_tab'); } catch (e) { /* storage off */ }
+            let tab = new URLSearchParams(window.location.search).get('tab');
+            if (!tab) { try { tab = localStorage.getItem('gr_tab'); } catch (e) { /* storage off */ } }
             const btn = tab && $(`.gr-tab[data-tab="${tab}"]`); if (btn) btn.click();
         } catch (e) {
             $('#grPage').innerHTML = `<div class="gr-banner off">${esc(e.message.includes('Admin') ? 'Only company admins can manage guardrails.' : e.message)}</div>`;

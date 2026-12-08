@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In – Saarthi</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <!-- Applies the saved Dark/Light theme before first paint -->
+  <script src="{{ asset_url('js/theme.js') }}"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -964,8 +966,11 @@
     .terms-link { color: var(--accent); text-decoration: none; font-weight: 500; cursor: pointer; }
     .terms-link:hover { color: var(--teal); }
   </style>
+  <!-- After page styles so the light palette overrides them -->
+  <link rel="stylesheet" href="{{ asset_url('css/auth_theme.css') }}">
 </head>
 <body>
+
 
 <!-- ══ LEFT PANEL ══ -->
 <div class="left-panel">
@@ -1328,6 +1333,13 @@
     </p>
 
     <p class="tathyum-tag">Powered by <span>Tathyum Intelligence</span></p>
+
+    <!-- Dark / Light / System (same choice as Settings > Appearance) -->
+    <div class="auth-theme-switch" role="radiogroup" aria-label="Theme">
+      <input type="radio" name="theme" id="themeDark" value="dark"><label for="themeDark">Dark</label>
+      <input type="radio" name="theme" id="themeLight" value="light"><label for="themeLight">Light</label>
+      <input type="radio" name="theme" id="themeSystem" value="system"><label for="themeSystem">System</label>
+    </div>
   </div>
 </div>
 
@@ -1803,6 +1815,7 @@
   // }
 </script>
 
+<script src="{{ asset_url('js/theme_switch.js') }}"></script>
 </body>
 </html>
 

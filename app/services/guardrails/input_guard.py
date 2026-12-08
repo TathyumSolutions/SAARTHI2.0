@@ -1,17 +1,26 @@
 """
 Checks on the user's question, before the answer pipeline runs.
 
-Order: length -> prompt injection -> data-change requests -> profanity ->
-toxicity -> PII -> denied topics -> malicious URLs. Checking stops at the
-first block, so a refused question never costs a cloud call it doesn't need.
+Order: hidden characters -> token / length limits -> banned substrings ->
+secrets -> prompt injection -> data-change requests -> profanity ->
+toxicity -> PII -> denied topics -> malicious URLs. The cheapest checks run
+first and checking stops at the first block, so a refused question never
+costs a cloud call it doesn't need.
+
+Hidden characters and secrets can be removed instead of blocked: the
+cleaned question is left on ctx.cleaned_question for the pipeline to use.
 """
 from __future__ import annotations
+
+import time
 
 from typing import List
 
 from .context import GuardContext
-from .detectors import injection, profanity, scope
+from .detectors import injection, profanity, scope, secrets, substrings, unicode_controls
+from .detectors.token_limit import count_tokens
 from .findings import CheckResult, Finding
+from .policy import stage_engine
 from .providers.registry import EngineRunner
 
 
@@ -35,6 +44,64 @@ def run_input_checks(question: str, ctx: GuardContext, runner: EngineRunner) -> 
 
     def blocked() -> bool:
         return any(r.action == "block" for r in results)
+
+    guards = policy["guards"]
+
+    # H. Bidi and invisible characters
+    uni = guards["unicode_input"]
+    if uni["enabled"]:
+        started = time.monotonic()
+        findings = unicode_controls.detect(question)
+        runner.note_usage("unicode_input", "input", "builtin", question, started)
+        action = {"strip": "mask", "block": "block", "warn": "warn"}[uni["action"]] if findings else "allow"
+        results.append(CheckResult(check="unicode_input", stage="input", findings=findings, action=action,
+                                   message=messages["hidden_characters"] if action in ("block", "warn") else ""))
+        if findings and uni["action"] == "strip":
+            question = unicode_controls.strip(question)
+            ctx.cleaned_question = question
+        if blocked():
+            return results
+
+    # H. Token limit
+    tok = guards["token_limit"]
+    if tok["enabled"]:
+        started = time.monotonic()
+        tokens = count_tokens(question, ctx.model_name)
+        runner.note_usage("token_limit", "input", "builtin", question, started)
+        if tokens > tok["max_tokens"]:
+            results.append(CheckResult(check="token_limit", stage="input", action=tok["action"],
+                                       message=messages["too_long"],
+                                       findings=[Finding(kind="length", label=f"{tokens} tokens",
+                                                         detail={"tokens": tokens, "limit": tok["max_tokens"]})]))
+            if blocked():
+                return results
+
+    # H. Banned substrings
+    sub = guards["substrings_input"]
+    if sub["enabled"] and sub["items"]:
+        started = time.monotonic()
+        findings = substrings.detect(question, sub["items"], mode=sub["match"], case_sensitive=sub["case_sensitive"])
+        runner.note_usage("substrings_input", "input", "builtin", question, started)
+        results.append(CheckResult(check="substrings_input", stage="input", findings=findings,
+                                   action=sub["action"] if findings else "allow",
+                                   message=messages["banned_text"] if findings else ""))
+        if blocked():
+            return results
+
+    # H. Secrets (keys, passwords, tokens, connection strings)
+    sec = guards["secrets_input"]
+    if sec["enabled"]:
+        findings, engine, error = runner.run("secrets", sec, "input", question,
+                                             builtin=lambda _e: secrets.detect(question))
+        action = sec["action"] if findings else "allow"
+        results.append(CheckResult(check="secrets_input", stage="input", engine=engine, error=error,
+                                   findings=findings, action=action,
+                                   message=messages["secret_block"] if action in ("block", "warn") else ""))
+        if findings and action == "mask":
+            question = secrets.redact(question, findings)
+            ctx.cleaned_question = question
+        if blocked():
+            return results
 
     # E. Max length
     max_length = policy["prompt_safety"]["max_length"]
@@ -77,7 +144,7 @@ def run_input_checks(question: str, ctx: GuardContext, runner: EngineRunner) -> 
 
     # D. Toxicity / harmful content (AI engines)
     tox = lang["toxicity"]
-    if tox["enabled"]:
+    if tox["enabled"] and tox["apply"]["input"]:
         findings, engine, error = runner.run("toxicity", tox, "input", question,
                                              options={"sensitivity": tox["sensitivity"]})
         results.append(CheckResult(check="toxicity", stage="input", engine=engine, error=error, findings=findings,
@@ -102,7 +169,7 @@ def run_input_checks(question: str, ctx: GuardContext, runner: EngineRunner) -> 
 
     # E. Denied topics
     topics = policy["prompt_safety"]["topics"]
-    if topics["enabled"] and (topics["denied"] or topics["engine"] != "builtin"):
+    if topics["enabled"] and topics["apply_input"] and (topics["denied"] or stage_engine(topics, "input") != "builtin"):
         findings, engine, error = runner.run("topics", topics, "input", question,
                                              builtin=lambda _e: scope.detect_denied_topics(question, topics["denied"]))
         results.append(CheckResult(check="topics", stage="input", engine=engine, error=error, findings=findings,

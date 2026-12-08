@@ -129,8 +129,10 @@ def create_app(config_name='development'):
         alert_routes,
         sharepoint_routes,
         guardrail_routes,
+        governance_page_routes,
+        evaluator_routes,
         gateway_routes,
-        mcp_connector_routes
+        mcp_connector_routes,
     )
 
     # HTML page routes (no prefix)
@@ -159,6 +161,8 @@ def create_app(config_name='development'):
     app.register_blueprint(alert_routes.bp)
     app.register_blueprint(sharepoint_routes.bp)
     app.register_blueprint(guardrail_routes.bp)
+    app.register_blueprint(governance_page_routes.bp)
+    app.register_blueprint(evaluator_routes.bp)
     app.register_blueprint(gateway_routes.bp)
     app.register_blueprint(mcp_connector_routes.bp)
 

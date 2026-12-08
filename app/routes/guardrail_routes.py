@@ -1,7 +1,7 @@
 """
-Guardrails & Governance API (Management > Guardrails & Governance).
+Security Guardrails API (Governance > Security Guardrails).
 
-Admin-only. Every route works on the caller's tenant: their company, or
+Company admins and superadmins only. Every route works on the caller's tenant: their company, or
 their own account when they have no company. Policy and provider changes
 are written to the audit log; provider secrets are encrypted at rest and
 never returned.
@@ -18,6 +18,7 @@ from app.models.guardrail_provider import GuardrailProvider
 from app.models.model_config import ModelConfiguration
 from app.models.user import User
 from app.services.audit_service import log_event
+from app.services.guardrails import catalog as guard_catalog, usage as guard_usage
 from app.services.guardrails.context import GuardContext
 from app.services.guardrails.findings import strongest
 from app.services.guardrails.input_guard import run_input_checks
@@ -31,7 +32,7 @@ from app.services.guardrails.policy import (
 from app.services.guardrails.providers.registry import EngineRunner, clear_cache, decrypt_secrets
 from app.services.guardrails.providers.schemas import PROVIDER_SCHEMAS, secret_keys, split_fields
 from app.utils.crypto import encrypt
-from app.utils.decorators import admin_required
+from app.utils.decorators import governance_required
 
 bp = Blueprint('guardrails', __name__, url_prefix='/api/guardrails')
 
@@ -59,7 +60,7 @@ def _warnings(scope_key, policy):
 # ------------------------------------------------------------------
 @bp.route('/catalog', methods=['GET'])
 @jwt_required()
-@admin_required
+@governance_required
 def catalog(user):
     """Everything the page needs to render its forms."""
     rows = ModelConfiguration.query.filter(
@@ -79,7 +80,7 @@ def catalog(user):
 
 @bp.route('/policy', methods=['GET'])
 @jwt_required()
-@admin_required
+@governance_required
 def get_policy(user):
     scope_key = scope_for_user(user)
     policy = load_policy(scope_key)
@@ -107,7 +108,7 @@ def _save(user, raw, expected_version=None, action='guardrails.policy.update'):
 
 @bp.route('/policy', methods=['PUT'])
 @jwt_required()
-@admin_required
+@governance_required
 def update_policy(user):
     data = request.get_json(silent=True) or {}
     if not isinstance(data.get("policy"), dict):
@@ -117,14 +118,14 @@ def update_policy(user):
 
 @bp.route('/policy/reset', methods=['POST'])
 @jwt_required()
-@admin_required
+@governance_required
 def reset_policy(user):
     return _save(user, {}, action='guardrails.policy.reset')
 
 
 @bp.route('/policy/export', methods=['GET'])
 @jwt_required()
-@admin_required
+@governance_required
 def export_policy(user):
     policy = load_policy(scope_for_user(user))
     body = json.dumps({"saarthi_guardrails_policy": 1, "exported_at": datetime.utcnow().isoformat() + "Z",
@@ -135,13 +136,93 @@ def export_policy(user):
 
 @bp.route('/policy/import', methods=['POST'])
 @jwt_required()
-@admin_required
+@governance_required
 def import_policy(user):
     data = request.get_json(silent=True) or {}
     policy = data.get("policy") if isinstance(data.get("policy"), dict) else None
     if policy is None:
         return _error("The file is not a Saarthi guardrails policy export.")
     return _save(user, policy, action='guardrails.policy.import')
+
+
+# ------------------------------------------------------------------
+# Guardrail cards (Governance > Security Guardrails)
+# ------------------------------------------------------------------
+def _families(scope_key):
+    rows = {r.provider_type: r for r in GuardrailProvider.query.filter_by(scope_key=scope_key).all()}
+    out = []
+    for key, fam in guard_catalog.FAMILIES.items():
+        engines = []
+        for engine in fam["engines"]:
+            row = rows.get(engine)
+            connected = engine.startswith("builtin") or bool(row and row.enabled)
+            engines.append({"engine": engine, "label": ENGINE_LABELS.get(engine, engine), "connected": connected,
+                            "configured": engine.startswith("builtin") or row is not None,
+                            "last_test_status": row.last_test_status if row else None})
+        out.append({"key": key, "label": fam["label"], "description": fam["description"],
+                    "default": bool(fam.get("default")), "engines": engines,
+                    "connected": any(e["connected"] for e in engines)})
+    return out
+
+
+@bp.route('/cards', methods=['GET'])
+@jwt_required()
+@governance_required
+def list_cards(user):
+    """The sixteen input and output guardrails, provider families and token usage."""
+    scope_key = scope_for_user(user)
+    policy = load_policy(scope_key)
+    try:
+        days = max(1, min(365, int(request.args.get('days', 30))))
+    except ValueError:
+        days = 30
+    return jsonify({
+        "version": policy_version(scope_key),
+        "general": policy["general"],
+        "families": _families(scope_key),
+        "cards": [guard_catalog.public_card(c, policy) for c in guard_catalog.CARDS],
+        "usage": guard_usage.summary(scope_key, days),
+        "pii_types": PII_TYPES,
+        "warnings": _warnings(scope_key, policy),
+    })
+
+
+@bp.route('/cards/<string:card_id>', methods=['PUT'])
+@jwt_required()
+@governance_required
+def update_card(user, card_id):
+    """Turn one guardrail on or off, move it to another provider, or change its settings.
+    Body: {"enabled": bool, "engine": str, "action": str, "params": {...}, "version": int}"""
+    data = request.get_json(silent=True) or {}
+    if card_id not in guard_catalog.CARD_BY_ID:
+        return _error("Unknown guardrail.", 404)
+    scope_key = scope_for_user(user)
+    invalidate_cache(scope_key)
+    try:
+        policy = guard_catalog.apply(load_policy(scope_key), card_id, enabled=bool(data.get("enabled")),
+                                     engine=data.get("engine") or None, action=data.get("action") or None,
+                                     params=data.get("params") if isinstance(data.get("params"), dict) else {})
+    except PolicyError as e:
+        return _error(str(e))
+    response = _save(user, policy, data.get("version"), action=f'guardrails.card.{card_id}')
+    if isinstance(response, tuple):  # _error(): (response, status)
+        return response
+    body = response.get_json()
+    card = guard_catalog.CARD_BY_ID[card_id]
+    body["card"] = guard_catalog.public_card(card, body["policy"])
+    body.pop("policy", None)
+    return jsonify(body)
+
+
+@bp.route('/usage', methods=['GET'])
+@jwt_required()
+@governance_required
+def usage_summary(user):
+    try:
+        days = max(1, min(365, int(request.args.get('days', 30))))
+    except ValueError:
+        days = 30
+    return jsonify(guard_usage.summary(scope_for_user(user), days))
 
 
 # ------------------------------------------------------------------
@@ -193,7 +274,7 @@ def _missing_required(provider_type, config, secrets):
 
 @bp.route('/providers', methods=['GET'])
 @jwt_required()
-@admin_required
+@governance_required
 def list_providers(user):
     scope_key = scope_for_user(user)
     rows = {r.provider_type: r for r in GuardrailProvider.query.filter_by(scope_key=scope_key).all()}
@@ -202,7 +283,7 @@ def list_providers(user):
 
 @bp.route('/providers/<string:provider_type>', methods=['PUT'])
 @jwt_required()
-@admin_required
+@governance_required
 def save_provider(user, provider_type):
     if provider_type not in PROVIDER_TYPES:
         return _error("Unknown provider", 404)
@@ -233,7 +314,7 @@ def save_provider(user, provider_type):
 
 @bp.route('/providers/<string:provider_type>/test', methods=['POST'])
 @jwt_required()
-@admin_required
+@governance_required
 @limiter.limit("10 per minute")
 def test_provider(user, provider_type):
     if provider_type not in PROVIDER_TYPES:
@@ -260,7 +341,7 @@ def test_provider(user, provider_type):
 
 @bp.route('/providers/<string:provider_type>', methods=['DELETE'])
 @jwt_required()
-@admin_required
+@governance_required
 def delete_provider(user, provider_type):
     if provider_type not in PROVIDER_TYPES:
         return _error("Unknown provider", 404)
@@ -278,7 +359,7 @@ def delete_provider(user, provider_type):
 # ------------------------------------------------------------------
 @bp.route('/test', methods=['POST'])
 @jwt_required()
-@admin_required
+@governance_required
 @limiter.limit("30 per minute")
 def test_console(user):
     """Runs the checks on pasted text without running a query or logging
@@ -329,7 +410,7 @@ def test_console(user):
 # ------------------------------------------------------------------
 @bp.route('/events', methods=['GET'])
 @jwt_required()
-@admin_required
+@governance_required
 def list_events(user):
     scope_key = scope_for_user(user)
     try:
