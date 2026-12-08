@@ -87,9 +87,17 @@ def create_app(config_name='development'):
     swagger_template = {
         "swagger": "2.0",
         "info": {
-            "title": "Saarthi API",
-            "description": "Saarthi Chat API reference",
+            "title": "Saarthi Gateway API",
+            "description": "Saarthi as a service: ask questions over your data sources, list and describe them, and fetch result rows. Authenticate with a Saarthi Gateway API key (Settings > Saarthi Gateway) sent as 'Authorization: Bearer sg_...'.",
             "version": "1.0.0"
+        },
+        "securityDefinitions": {
+            "Bearer": {
+                "type": "apiKey",
+                "name": "Authorization",
+                "in": "header",
+                "description": "Saarthi Gateway API key, as 'Bearer sg_...'"
+            }
         }
     }
     Swagger(app, template=swagger_template)
@@ -120,7 +128,9 @@ def create_app(config_name='development'):
         user_model_pipeline_routes,
         alert_routes,
         sharepoint_routes,
-        guardrail_routes
+        guardrail_routes,
+        gateway_routes,
+        mcp_connector_routes
     )
 
     # HTML page routes (no prefix)
@@ -149,6 +159,8 @@ def create_app(config_name='development'):
     app.register_blueprint(alert_routes.bp)
     app.register_blueprint(sharepoint_routes.bp)
     app.register_blueprint(guardrail_routes.bp)
+    app.register_blueprint(gateway_routes.bp)
+    app.register_blueprint(mcp_connector_routes.bp)
 
     # `flask run-due-jobs` - the every-minute scheduler for alerts and
     # subscriptions (see app/commands.py).

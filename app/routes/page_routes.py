@@ -2,7 +2,7 @@
 Main HTML Pages Routes
 Serves the frontend HTML pages with navigation
 """
-from flask import Blueprint, render_template
+from flask import Blueprint, redirect, render_template
 
 bp = Blueprint('pages', __name__)
 
@@ -37,8 +37,14 @@ def verify_email_page():
 
 @bp.route('/api_mode')
 def api_mode():
-    """API Mode page showing Swagger docs inside the app layout."""
-    return render_template('apidocs.html')
+    """Old API Mode page: using Saarthi as a service now lives under
+    Settings > Saarthi Gateway."""
+    return redirect('/settings#gateway')
+
+@bp.route('/gateway/docs')
+def gateway_docs():
+    """Saarthi Gateway REST API reference (OpenAPI, rendered by RapiDoc)."""
+    return render_template('gateway_docs.html')
 
 # Data Sources - Directory of all data sources visible to the current user
 @bp.route('/data_sources')

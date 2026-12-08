@@ -1,0 +1,176 @@
+{#
+  Settings > Saarthi Gateway - use Saarthi from other systems, as a REST
+  API or an MCP server. Included by settings.html; behaviour in
+  static/js/settings_gateway.js, backend in app/routes/gateway_routes.py.
+  No element here may carry data-path: settings.html's Save Settings button
+  collects every [data-path] field into the RAG config.
+#}
+<style>
+    .gw-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-color); margin: 18px 0 16px; }
+    .gw-tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 14px; font-size: 13px; cursor: pointer; margin-bottom: -1px; }
+    .gw-tab.active { color: var(--text-primary); border-bottom-color: var(--primary-blue); font-weight: 600; }
+    .gw-panel { display: none; }
+    .gw-panel.active { display: block; }
+    .gw-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .gw-field label, .gw-label { font-size: 12px; color: var(--text-secondary); }
+    .gw-input, .gw-select { padding: 8px 10px; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); font-size: 13px; }
+    .gw-create-row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+    .gw-scopes { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+    .gw-scopes label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-primary); }
+    .gw-scope-hint { color: var(--text-secondary); font-size: 11px; }
+    .gw-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+    .gw-msg { font-size: 12px; }
+    .gw-secret { display: none; margin-top: 14px; padding: 14px; border: 1px solid var(--accent-green); border-radius: 6px; background: rgba(78, 201, 176, 0.08); }
+    .gw-secret.show { display: block; }
+    .gw-secret strong { color: var(--accent-green); font-size: 13px; }
+    .gw-copy-row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
+    .gw-code { flex: 1; font-family: Consolas, 'Courier New', monospace; font-size: 12px; padding: 8px 10px; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); overflow-x: auto; white-space: nowrap; }
+    .gw-snippet { font-family: Consolas, 'Courier New', monospace; font-size: 12px; padding: 12px; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); white-space: pre; overflow-x: auto; margin: 0; }
+    .gw-snippet-wrap { position: relative; margin-bottom: 14px; }
+    .gw-snippet-wrap .btn { position: absolute; top: 6px; right: 6px; padding: 4px 10px; font-size: 11px; }
+    .gw-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .gw-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.4px; padding: 8px; border-bottom: 1px solid var(--border-color); }
+    .gw-table td { padding: 8px; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+    .gw-badge { font-size: 10px; padding: 3px 8px; border-radius: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.4px; }
+    .gw-badge-active { background: rgba(78, 201, 176, 0.18); color: var(--accent-green); }
+    .gw-badge-revoked, .gw-badge-expired { background: rgba(255, 255, 255, 0.08); color: var(--text-secondary); }
+    .gw-off-note { display: none; margin-top: 12px; font-size: 12px; color: var(--status-warn, #d7ba7d); }
+    .gw-off-note.show { display: block; }
+    .gw-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .gw-h4 { font-size: 13px; font-weight: 600; color: var(--text-primary); margin: 16px 0 8px; }
+    .gw-p { font-size: 12px; color: var(--text-secondary); margin: 0 0 10px; line-height: 1.5; }
+    .gw-tool-list { margin: 0 0 12px; padding-left: 18px; font-size: 12px; color: var(--text-secondary); line-height: 1.7; }
+    .gw-tool-list code { color: var(--text-primary); }
+</style>
+
+<div class="settings-main-section" id="gateway">
+    <div class="settings-main-header collapsed" onclick="toggleMainSection(this)">
+        <div>
+            <h2>Saarthi Gateway</h2>
+            <div class="settings-main-desc">Use Saarthi from other systems &mdash; as a REST API or an MCP server</div>
+        </div>
+        <span class="expand-icon">▼</span>
+    </div>
+    <div class="settings-main-body collapsed">
+        <div class="settings-section" style="margin-left: 0;">
+            <div class="setting-row">
+                <div>
+                    <div class="setting-label">Enable Saarthi Gateway</div>
+                    <div class="setting-desc">Lets other systems and AI assistants ask Saarthi questions with your API keys. Every key acts as you: it sees only the data sources you can see, with the same guardrails. Turning this off stops all your keys at once.</div>
+                </div>
+                <label class="toggle"><input type="checkbox" id="gwEnabled" aria-label="Enable Saarthi Gateway"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="gw-off-note" id="gwOffNote">The Gateway is off: your keys are kept, but every request with them is refused until you turn it on.</div>
+
+            <div class="gw-tabs" role="tablist">
+                <button type="button" class="gw-tab active" role="tab" data-gw-tab="access">Access</button>
+                <button type="button" class="gw-tab" role="tab" data-gw-tab="rest">REST API</button>
+                <button type="button" class="gw-tab" role="tab" data-gw-tab="mcp">MCP</button>
+            </div>
+
+            <!-- Access: API keys -->
+            <div class="gw-panel active" data-gw-panel="access">
+                <div class="gw-create-row">
+                    <div class="gw-field">
+                        <label for="gwKeyName">New key name</label>
+                        <input type="text" id="gwKeyName" class="gw-input" maxlength="100" placeholder="e.g. Power BI refresh, Sales agent">
+                    </div>
+                    <div class="gw-field">
+                        <label for="gwKeyExpiry">Expires</label>
+                        <select id="gwKeyExpiry" class="gw-select">
+                            <option value="30">In 30 days</option>
+                            <option value="90" selected>In 90 days</option>
+                            <option value="180">In 180 days</option>
+                            <option value="365">In 1 year</option>
+                            <option value="">Never</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="gw-field">
+                    <span class="gw-label">Allowed to</span>
+                    <div class="gw-scopes" id="gwKeyScopes">
+                        <label><input type="checkbox" value="query" checked> Ask questions <span class="gw-scope-hint">(query)</span></label>
+                        <label><input type="checkbox" value="read" checked> List data sources and read result rows <span class="gw-scope-hint">(read)</span></label>
+                        <label><input type="checkbox" value="export" checked> Download results as Excel <span class="gw-scope-hint">(export)</span></label>
+                    </div>
+                </div>
+                <div class="gw-actions">
+                    <span class="gw-msg" id="gwKeyMsg"></span>
+                    <button type="button" class="btn btn-primary" id="gwCreateKeyBtn">Create key</button>
+                </div>
+
+                <div class="gw-secret" id="gwSecretBox" role="status">
+                    <strong>Copy this key now &mdash; it won't be shown again.</strong>
+                    <div class="gw-copy-row">
+                        <code class="gw-code" id="gwSecretValue"></code>
+                        <button type="button" class="btn btn-secondary" data-gw-copy="gwSecretValue">Copy</button>
+                    </div>
+                </div>
+
+                <div class="gw-h4">Your keys</div>
+                <div id="gwKeysList"><div class="ds-loading">Loading keys...</div></div>
+            </div>
+
+            <!-- REST API -->
+            <div class="gw-panel" data-gw-panel="rest">
+                <p class="gw-p">Send your key as a Bearer token. Answers use your main model from Model Selection unless a request names one.</p>
+                <div class="gw-field">
+                    <span class="gw-label">Base URL</span>
+                    <div class="gw-copy-row">
+                        <code class="gw-code" id="gwRestBase"></code>
+                        <button type="button" class="btn btn-secondary" data-gw-copy="gwRestBase">Copy</button>
+                    </div>
+                </div>
+                <div class="gw-field">
+                    <span class="gw-label">Endpoints</span>
+                    <ul class="gw-tool-list">
+                        <li><code>POST /chat</code> &mdash; ask a question</li>
+                        <li><code>GET /datasources</code> &mdash; list your data sources; <code>GET /datasources/{type}/{id}</code> &mdash; describe one</li>
+                        <li><code>GET /results/{result_id}/rows</code> &mdash; every row behind an answer; <code>GET /results/{result_id}/export</code> &mdash; as Excel</li>
+                    </ul>
+                </div>
+                <div class="gw-subtabs" id="gwRestSnippetTabs">
+                    <button type="button" class="ds-filter-btn active" data-snippet="curl">curl</button>
+                    <button type="button" class="ds-filter-btn" data-snippet="python">Python</button>
+                    <button type="button" class="ds-filter-btn" data-snippet="powershell">PowerShell</button>
+                </div>
+                <div class="gw-snippet-wrap">
+                    <pre class="gw-snippet" id="gwRestSnippet"></pre>
+                    <button type="button" class="btn btn-secondary" data-gw-copy="gwRestSnippet">Copy</button>
+                </div>
+                <a href="/gateway/docs" class="btn btn-primary" style="text-decoration: none; display: inline-block;">Open full API reference</a>
+            </div>
+
+            <!-- MCP -->
+            <div class="gw-panel" data-gw-panel="mcp">
+                <p class="gw-p">Connect AI assistants and agents to Saarthi over the Model Context Protocol (Streamable HTTP). They authenticate with the same API keys.</p>
+                <div class="gw-field">
+                    <span class="gw-label">Server URL</span>
+                    <div class="gw-copy-row">
+                        <code class="gw-code" id="gwMcpUrl"></code>
+                        <button type="button" class="btn btn-secondary" data-gw-copy="gwMcpUrl">Copy</button>
+                    </div>
+                </div>
+                <div class="gw-field">
+                    <span class="gw-label">Tools Saarthi offers</span>
+                    <ul class="gw-tool-list">
+                        <li><code>ask_question</code> &mdash; answer a question over your data</li>
+                        <li><code>list_data_sources</code>, <code>describe_data_source</code> &mdash; what data is available</li>
+                        <li><code>get_result_rows</code> &mdash; every row behind an answer</li>
+                    </ul>
+                </div>
+                <div class="gw-subtabs" id="gwMcpSnippetTabs">
+                    <button type="button" class="ds-filter-btn active" data-snippet="claude_code">Claude Code</button>
+                    <button type="button" class="ds-filter-btn" data-snippet="vscode">VS Code</button>
+                    <button type="button" class="ds-filter-btn" data-snippet="cursor">Cursor</button>
+                    <button type="button" class="ds-filter-btn" data-snippet="claude_desktop">Claude Desktop</button>
+                </div>
+                <p class="gw-p" id="gwMcpSnippetNote"></p>
+                <div class="gw-snippet-wrap">
+                    <pre class="gw-snippet" id="gwMcpSnippet"></pre>
+                    <button type="button" class="btn btn-secondary" data-gw-copy="gwMcpSnippet">Copy</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

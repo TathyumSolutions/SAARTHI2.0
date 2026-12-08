@@ -58,14 +58,24 @@ def _sanitize_tool_name(name):
     return sanitized or 'tool'
 
 
-def fetch_and_translate_tools():
+def fetch_and_translate_tools(user_id=None):
     """
     Loads active API connectors and translates them into the structured
-    tool schema the LLM expects.
+    tool schema the LLM expects. With a user_id, the enabled tools of the
+    MCP servers that user can see (Data Sources > Integrations > MCP
+    Servers) are offered too, with their real input schemas.
     """
     tools = ApiConnector.query.filter_by(status='Active').all()
+    mcp_tools = []
+    if user_id is not None:
+        from app.services import mcp_client_service
+        from app.services.mcp_connector_service import visible_connectors
+        try:
+            mcp_tools = mcp_client_service.llm_tools_for(visible_connectors(user_id))
+        except Exception as e:
+            print(f"⚠️ [API] Could not load MCP server tools: {e}")
 
-    return [
+    return mcp_tools + [
         {
             "type": "function",
             "function": {
@@ -302,6 +312,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         # "Selected tool: Metal Price API") instead of a generic "Tool
         # selection complete." that gives the user nothing to trace.
         selected_tool = None
+        mcp_connector, mcp_tool_name = None, None
         target_name = None
         tool_args = {}
         if has_tools and tool_payload:
@@ -319,9 +330,20 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                      if _sanitize_tool_name(t.integration_name) == target_name),
                     None
                 )
+            # An MCP server tool - only one actually offered to the model
+            # (fetch_and_translate_tools() offered only the user's own).
+            offered_names = {t.get("function", {}).get("name") for t in llm_tools_list if isinstance(t, dict)}
+            if target_name and not selected_tool and target_name in offered_names:
+                from app.models.mcp_connector import McpConnector
+                from app.services.mcp_client_service import resolve_llm_tool
+                mcp_connector, mcp_tool_name = resolve_llm_tool(
+                    McpConnector.query.filter_by(status='Active').all(), target_name
+                )
 
         if selected_tool:
             push_tool_event("complete", "Finding the Right Tool", f"Selected tool: {selected_tool.integration_name}.")
+        elif mcp_connector:
+            push_tool_event("complete", "Finding the Right Tool", f"Selected tool: {mcp_tool_name} on the {mcp_connector.name} MCP server.")
         elif has_tools:
             push_tool_event("complete", "Finding the Right Tool", f"Selected tool: {target_name or 'unknown'} (its connection details could not be found).")
         else:
@@ -343,6 +365,13 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                 f"Strategy: call {selected_tool.integration_name} with a {selected_tool.method} request to fetch the data needed for your question."
             )
             push_tool_event("complete", "Planning the Approach", f"Ready to call {selected_tool.integration_name}.")
+        elif mcp_connector:
+            push_tool_event(
+                "start",
+                "Planning the Approach",
+                f"Strategy: call the {mcp_tool_name} tool on the {mcp_connector.name} MCP server to fetch the data needed for your question."
+            )
+            push_tool_event("complete", "Planning the Approach", f"Ready to call {mcp_tool_name}.")
 
         tool_call_detail = None
 
@@ -350,52 +379,69 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             try:
                 tool = selected_tool
 
-                if tool:
-                    base_url, endpoint, method = tool.base_url, tool.endpoint, tool.method
-                    full_target_url = build_full_api_url(base_url, endpoint)
+                if tool or mcp_connector:
+                    if tool:
+                        base_url, endpoint, method = tool.base_url, tool.endpoint, tool.method
+                        full_target_url = build_full_api_url(base_url, endpoint)
 
-                    # Re-checked here, not just at registration time - the
-                    # host this resolves to today might not be the one it
-                    # resolved to when the tool was registered (DNS can
-                    # change), and this is what actually gets called.
-                    safe, reason = is_safe_url(full_target_url)
-                    if not safe:
-                        push_tool_event("start", "Calling the Live System", "This tool's endpoint is no longer reachable.")
-                        push_tool_event("complete", "Calling the Live System", "Blocked: the endpoint resolves to a private or internal address.")
-                        stream_manager.push_step(session_id, "DONE", is_sql=False)
-                        return {
-                            "answer": "This tool's endpoint can't be called because it points to a private or internal address.",
-                            "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought
+                        # Re-checked here, not just at registration time - the
+                        # host this resolves to today might not be the one it
+                        # resolved to when the tool was registered (DNS can
+                        # change), and this is what actually gets called.
+                        safe, reason = is_safe_url(full_target_url)
+                        if not safe:
+                            push_tool_event("start", "Calling the Live System", "This tool's endpoint is no longer reachable.")
+                            push_tool_event("complete", "Calling the Live System", "Blocked: the endpoint resolves to a private or internal address.")
+                            stream_manager.push_step(session_id, "DONE", is_sql=False)
+                            return {
+                                "answer": "This tool's endpoint can't be called because it points to a private or internal address.",
+                                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought
+                            }
+
+                        push_tool_event("start", "Calling the Live System", f"Calling {tool.integration_name} with a {method} request.")
+
+                        auth_headers, auth_params = _auth_headers_and_params(tool.auth_type, tool.api_token)
+                        print(f"🔌 DEBUG [{tool.integration_name}] auth_type={tool.auth_type!r} "
+                              f"has_token={bool(tool.api_token)} header_sent={list(auth_headers.keys()) or 'none'} "
+                              f"param_sent={list(auth_params.keys()) or 'none'} url={full_target_url}")
+
+                        if str(method).upper() == "POST":
+                            api_res = requests.post(url=full_target_url, json=tool_args, params=auth_params, headers=auth_headers, timeout=15)
+                        else:
+                            api_res = requests.get(url=full_target_url, params={**auth_params, **(tool_args or {})}, headers=auth_headers, timeout=15)
+
+                        print(f"🔌 DEBUG [{tool.integration_name}] response status={api_res.status_code} "
+                              f"body_preview={api_res.text[:300]!r}")
+
+                        raw_data = api_res.json()
+                        api_grounding = str(raw_data)[:20000]
+                        push_tool_event("complete", "Calling the Live System", f"{tool.integration_name} responded successfully.")
+
+                        # Mirrors the "View technical query" detail the SQL track
+                        # shows for its generated query - lets anyone trace this
+                        # answer back to the exact live request that produced it.
+                        tool_call_detail = {
+                            "tool_name": tool.integration_name,
+                            "method": method,
+                            "url": full_target_url,
+                            "params": tool_args or {},
                         }
 
-                    push_tool_event("start", "Calling the Live System", f"Calling {tool.integration_name} with a {method} request.")
-
-                    auth_headers, auth_params = _auth_headers_and_params(tool.auth_type, tool.api_token)
-                    print(f"🔌 DEBUG [{tool.integration_name}] auth_type={tool.auth_type!r} "
-                          f"has_token={bool(tool.api_token)} header_sent={list(auth_headers.keys()) or 'none'} "
-                          f"param_sent={list(auth_params.keys()) or 'none'} url={full_target_url}")
-
-                    if str(method).upper() == "POST":
-                        api_res = requests.post(url=full_target_url, json=tool_args, params=auth_params, headers=auth_headers, timeout=15)
                     else:
-                        api_res = requests.get(url=full_target_url, params={**auth_params, **(tool_args or {})}, headers=auth_headers, timeout=15)
-
-                    print(f"🔌 DEBUG [{tool.integration_name}] response status={api_res.status_code} "
-                          f"body_preview={api_res.text[:300]!r}")
-
-                    raw_data = api_res.json()
-                    api_grounding = str(raw_data)[:20000]
-                    push_tool_event("complete", "Calling the Live System", f"{tool.integration_name} responded successfully.")
-
-                    # Mirrors the "View technical query" detail the SQL track
-                    # shows for its generated query - lets anyone trace this
-                    # answer back to the exact live request that produced it.
-                    tool_call_detail = {
-                        "tool_name": tool.integration_name,
-                        "method": method,
-                        "url": full_target_url,
-                        "params": tool_args or {},
-                    }
+                        from app.services import mcp_client_service
+                        push_tool_event("start", "Calling the Live System", f"Calling {mcp_tool_name} on the {mcp_connector.name} MCP server.")
+                        mcp_result = mcp_client_service.call_tool(mcp_connector, mcp_tool_name, tool_args)
+                        if mcp_result.is_error:
+                            raise RuntimeError(f"{mcp_connector.name} returned an error from {mcp_tool_name}: {mcp_result.text[:300]}")
+                        raw_data = mcp_result.structured if mcp_result.structured is not None else mcp_result.text
+                        api_grounding = str(raw_data)[:20000]
+                        push_tool_event("complete", "Calling the Live System", f"{mcp_connector.name} responded successfully.")
+                        tool_call_detail = {
+                            "tool_name": f"{mcp_connector.name} / {mcp_tool_name}",
+                            "method": "MCP",
+                            "url": mcp_connector.server_url,
+                            "params": tool_args or {},
+                        }
 
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
 

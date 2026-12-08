@@ -1,0 +1,20 @@
+{#
+  Data Sources > Integrations: tab bar shared by the REST APIs and MCP
+  Servers pages. Pass `active` = 'rest' | 'mcp'.
+#}
+<style>
+    .int-header h1 { font-size: 28px; margin: 0 0 6px; color: var(--text-primary); }
+    .int-header p { color: var(--text-secondary); font-size: 13px; margin: 0 0 16px; }
+    .int-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: 20px; }
+    .int-tab { padding: 9px 16px; font-size: 14px; color: var(--text-secondary); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .int-tab.active { color: var(--text-primary); border-bottom-color: var(--primary-blue); font-weight: 600; }
+    .int-tab:hover:not(.active) { color: var(--text-primary); }
+</style>
+<div class="int-header">
+    <h1>Integrations</h1>
+    <p>Bring data in from other systems. Saarthi decides when to call each integration from its description.</p>
+</div>
+<nav class="int-tabs" aria-label="Integration types">
+    <a class="int-tab {{ 'active' if active == 'rest' else '' }}" href="/api_connectors/rest_apis">REST APIs</a>
+    <a class="int-tab {{ 'active' if active == 'mcp' else '' }}" href="/api_connectors/mcp_servers">MCP Servers</a>
+</nav>

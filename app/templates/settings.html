@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}RAG Settings – Saarthi{% endblock %}
+{% block title %}Settings – Saarthi{% endblock %}
 
 {% block extra_styles %}
 <style>
@@ -113,6 +113,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Saarthi Gateway (REST API + MCP for other systems) -->
+    {% include "settings/_gateway.html" %}
 
     <!-- 1. Query Instructions -->
     <div class="settings-main-section">
@@ -347,6 +350,7 @@
 
 {% block extra_scripts %}
 <script src="{{ asset_url('js/settings_appearance.js') }}"></script>
+<script src="{{ asset_url('js/settings_gateway.js') }}"></script>
 <script>
     // ==========================================
     // MAIN SECTION EXPAND / COLLAPSE

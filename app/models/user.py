@@ -48,6 +48,10 @@ class User(db.Model):
     # see get_smart_response()'s system_instructions handling in
     # router_service.py. Free text, no fixed schema.
     query_instructions = db.Column(db.Text, nullable=True)
+    # Settings > Saarthi Gateway: whether this user's Gateway API keys
+    # (REST API and MCP) are accepted at all. Off by default; turning it
+    # off stops every key at once without revoking them.
+    gateway_enabled = db.Column(db.Boolean, nullable=False, default=False)
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

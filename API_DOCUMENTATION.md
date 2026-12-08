@@ -13,6 +13,7 @@
 10. [Export APIs](#export-apis)
 11. [Model Configuration APIs](#model-configuration-apis)
 12. [User Management APIs](#user-management-apis)
+13. [Saarthi Gateway (REST API, MCP server, MCP Servers data sources)](#saarthi-gateway)
 
 
 Start PostgreSQL in Docker on port 5433 (different from the existing 5432)
@@ -721,3 +722,89 @@ For list endpoints, use query parameters:
 - `per_page` - Items per page (default: 20, max: 100)
 
 Example: `GET /api/queries/history?page=2&per_page=50`
+
+---
+
+## Saarthi Gateway
+
+Saarthi as a service for other systems, and MCP servers as data sources.
+Design: `docs/SAARTHI_GATEWAY_DESIGN.md`. Interactive reference: `/gateway/docs`.
+
+### Authentication
+
+Each user turns the Gateway on and creates personal API keys under
+**Settings > Saarthi Gateway > Access**. Send a key as
+`Authorization: Bearer sg_...`. A key acts as its owner: it sees only the
+owner's data sources, with the same guardrails and model selection.
+Scopes: `query` (ask questions), `read` (list/describe data sources, result rows),
+`export` (Excel download). A key stops working when it is revoked or expires,
+or when its owner turns the Gateway off. Keys are stored hashed and shown once.
+
+`/api/v1/*` also accepts the app's own login token.
+
+| Status | Meaning |
+|---|---|
+| 401 | No key, unknown/revoked/expired key, or the owner's Gateway is off |
+| 403 | The key lacks the scope this endpoint needs |
+| 429 | Rate limit (`GATEWAY_RATE_LIMIT` per key, default 60/min; `/chat` 20/min) |
+
+### REST API (`/api/v1`)
+
+| Endpoint | Scope | Purpose |
+|---|---|---|
+| `POST /api/v1/chat` | query | Ask a question. Body: `query` (required), `model`, `session_id`, `chat_history`, `system_instructions` |
+| `GET /api/v1/datasources?type=` | read | Data sources visible to the key's owner (`database`, `file`, `api`, `mcp`) |
+| `GET /api/v1/datasources/<type>/<id>` | read | What Saarthi knows about one source (tables/columns, documents, tools) |
+| `GET /api/v1/results/<result_id>/rows?offset=&limit=` | read | Every row behind an answer, paged (limit up to 1000) |
+| `GET /api/v1/results/<result_id>/export` | export | Every row behind an answer as `.xlsx` |
+
+`POST /api/v1/chat` response adds, to the existing fields, `query_code` (Query
+Logs entry, tagged channel `API`), `session_id` (send it back to continue),
+`model`, and `result_id` / `result_row_count` (set when the answer has 2+ rows;
+kept 7 days).
+
+```bash
+curl -X POST "https://<host>/api/v1/chat" \
+  -H "Authorization: Bearer sg_..." -H "Content-Type: application/json" \
+  -d '{"query": "Show revenue by region for last quarter"}'
+```
+
+### MCP server
+
+Streamable HTTP at `http://<host>:5002/mcp` (docker-compose service
+`gateway-mcp`; set `GATEWAY_MCP_URL` when published elsewhere), stateless,
+JSON responses. Same API keys as the REST API. Tools: `ask_question`
+(`question`, optional `session_id`; returns up to 50 rows inline plus
+`result_id`), `list_data_sources`, `describe_data_source`, `get_result_rows`.
+Questions are tagged channel `MCP` in Query Logs. Client setup snippets
+(Claude Code, VS Code, Cursor, Claude Desktop) are on **Settings > Saarthi
+Gateway > MCP**.
+
+### Gateway settings (login token only)
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/gateway` | On/off, the user's keys (never the secrets), REST and MCP URLs |
+| `PUT /api/gateway/settings` | `{"enabled": true\|false}` |
+| `POST /api/gateway/keys` | `{"name", "scopes": [...], "expires_in_days": 1-730 or null}` -> `{"key", "secret"}` (the only time the secret is returned) |
+| `DELETE /api/gateway/keys/<id>` | Revoke one of your keys |
+
+### MCP Servers as data sources (login token)
+
+Page: **Data Sources > Integrations > MCP Servers**. Saarthi connects over
+Streamable HTTP, lists the server's tools, and offers the enabled ones to the
+router's API track with their input schemas.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/mcp-connectors` | Servers visible to the user (own + granted) |
+| `POST /api/mcp-connectors/test` | Connect with form values and list tools; saves nothing |
+| `POST /api/mcp-connectors` | Register: `name`, `server_url`, `description`, `auth_type` (`No Auth`, `Bearer Token`, `API Key`), `auth_header`, `auth_token`, optional `enabled_tools` |
+| `PUT /api/mcp-connectors/<id>` | Change connection details (reconnects) |
+| `PATCH /api/mcp-connectors/<id>` | `enabled_tools` and/or `status` (`Active`/`Inactive`) |
+| `POST /api/mcp-connectors/<id>/sync` | Re-list tools (new tools are turned on) |
+| `DELETE /api/mcp-connectors/<id>` | Remove |
+
+Server URLs pass the same SSRF guard as REST connectors, tokens are encrypted
+at rest, and each call is time-limited (30 s to connect and list, 60 s per tool call).
+

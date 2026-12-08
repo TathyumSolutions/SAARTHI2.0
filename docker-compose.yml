@@ -41,9 +41,41 @@ services:
       - ./requirements.txt:/app/requirements.txt:ro
       
       - uploads_data:/app/uploads
+      # Saved answer results (result_id), shared with gateway-mcp so a
+      # result from either the REST API or MCP can be read through both.
+      - result_exports:/app/instance/result_exports
       # Persist NLTK data and the HuggingFace cache so container recreation
       # doesn't re-download punkt/punkt_tab and the sentence-transformers
       # embedding model on every `docker compose up`.
+      - nltk_data:/root/nltk_data
+      - hf_cache:/root/.cache/huggingface
+
+  # Saarthi Gateway MCP server (Settings > Saarthi Gateway > MCP). Same image,
+  # code and databases as `web`, served by uvicorn because the MCP SDK's
+  # HTTP transport is ASGI. Clients connect to http://<host>:5002/mcp with a
+  # Gateway API key. Publish it elsewhere (e.g. behind a reverse proxy at
+  # https://saarthi.example.com/mcp) by setting GATEWAY_MCP_URL in .env so
+  # the Settings page shows the right address.
+  gateway-mcp:
+    build: .
+    ports:
+      - "5002:5002"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - FLASK_ENV=production
+      - REDIS_URL=redis://redis:6379/0
+    command: uvicorn app.services.gateway.asgi:app --host 0.0.0.0 --port 5002 --workers 2 --proxy-headers
+    restart: unless-stopped
+    depends_on:
+      # web runs the schema bootstrap; start once it is healthy.
+      web:
+        condition: service_healthy
+    volumes:
+      - ./app:/app/app
+      - uploads_data:/app/uploads
+      - result_exports:/app/instance/result_exports
       - nltk_data:/root/nltk_data
       - hf_cache:/root/.cache/huggingface
 
@@ -176,5 +208,6 @@ volumes:
   qdrant_data: 
   ollama_data:
   uploads_data:
+  result_exports:
   nltk_data:
   hf_cache:

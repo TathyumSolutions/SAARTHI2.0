@@ -65,6 +65,13 @@ def list_query_logs():
     if run_type in ('Q', 'A', 'S'):
         query = query.filter(QueryLog.run_type == run_type)
 
+    # Where the question came from: the app, or Saarthi Gateway (REST API / MCP).
+    channel = (request.args.get('channel') or 'all').strip().upper()
+    if channel == 'UI':
+        query = query.filter(db.or_(QueryLog.channel == 'UI', QueryLog.channel.is_(None)))
+    elif channel in ('API', 'MCP'):
+        query = query.filter(QueryLog.channel == channel)
+
     source = (request.args.get('source') or 'all').strip().upper()
     if source != 'ALL':
         query = query.filter(QueryLog.router_decision == source)

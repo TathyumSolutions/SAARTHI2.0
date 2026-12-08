@@ -3,8 +3,8 @@ Database Models
 
 3 logical databases (see config/config.py SQLALCHEMY_BINDS):
   - core:      Company, User, ResourceMapping, AuditLog, GuardrailPolicy,
-    GuardrailProvider
-  - resources: DatabaseConnection, ApiConnector, FileResource
+    GuardrailProvider, GatewayApiKey
+  - resources: DatabaseConnection, ApiConnector, McpConnector, FileResource
   - workspace: ChatSession, ModelConfiguration, ResponseFeedback, QueryLog,
     LLMCallLog, ScheduledJob, ScheduledJobRun, GuardrailEvent,
     SharePointAccount
@@ -20,9 +20,11 @@ from .company import Company
 from .user import User
 from .resource_mapping import ResourceMapping
 from .audit_log import AuditLog
+from .gateway_api_key import GatewayApiKey
 
 from .database_connection import DatabaseConnection
 from .api_connector import ApiConnector
+from .mcp_connector import McpConnector
 from .file_resource import FileResource
 
 from .chat import ChatSession
@@ -42,8 +44,10 @@ __all__ = [
     'User',
     'ResourceMapping',
     'AuditLog',
+    'GatewayApiKey',
     'DatabaseConnection',
     'ApiConnector',
+    'McpConnector',
     'FileResource',
     'ChatSession',
     'ModelConfiguration',

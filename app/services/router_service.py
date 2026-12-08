@@ -2155,7 +2155,7 @@ class RouterService:
             # LAYER 2: Load config + tools, build token-budgeted messages
             # ------------------------------------------------
             router_config = _load_router_config(user_id, session_id)
-            active_db_tools = fetch_and_translate_tools()
+            active_db_tools = fetch_and_translate_tools(user_id=user_id)
             live_tools_summary = "\n".join(
                 f"- Tool: '{t.get('function', {}).get('name')}' -> {t.get('function', {}).get('description')}"
                 for t in active_db_tools

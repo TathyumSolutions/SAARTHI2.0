@@ -61,6 +61,12 @@ class QueryLog(db.Model):
     # and for the one-off question asked while setting a job up.
     scheduled_job_id = db.Column(db.Integer, nullable=True, index=True)
 
+    # Where the question came from: 'UI' the Saarthi app (and its alerts /
+    # subscriptions), 'API' the Saarthi Gateway REST API, 'MCP' the Saarthi
+    # Gateway MCP server. api_key_id is the GatewayApiKey used, if any.
+    channel = db.Column(db.String(10), nullable=False, default='UI', index=True)
+    api_key_id = db.Column(db.Integer, nullable=True, index=True)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
 
     def to_dict(self):
@@ -82,5 +88,7 @@ class QueryLog(db.Model):
             'related_queries': self.related_queries or [],
             'run_type': self.run_type or 'Q',
             'scheduled_job_id': self.scheduled_job_id,
+            'channel': self.channel or 'UI',
+            'api_key_id': self.api_key_id,
             'created_at': self.created_at.isoformat() if self.created_at else None,
         }
