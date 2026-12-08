@@ -1,13 +1,8 @@
 // Page state for Governance > Security Guardrails, and the figures derived from it.
 
-export const FAMILY_STYLE = {
-    saarthi: { color: '#4EC9B0', bg: '#1F3A35' },
-    aws: { color: '#F0A24A', bg: '#3D2E1A' },
-    azure: { color: '#6CB4F5', bg: '#1C3047' },
-    gcp: { color: '#C9A7F0', bg: '#33284A' },
-    openai: { color: '#9AD07A', bg: '#26361D' },
-    llama: { color: '#F5A3C7', bg: '#45263A' },
-};
+// Provider colours are CSS variables (css/governance.css) so they follow
+// the Dark / Light theme.
+export const FAMILY_STYLE = ['saarthi', 'aws', 'azure', 'gcp', 'openai', 'llama'];
 
 export const state = {
     data: null,          // GET /api/guardrails/cards
@@ -21,8 +16,8 @@ export const state = {
 };
 
 export function famStyle(key) {
-    const s = FAMILY_STYLE[key] || FAMILY_STYLE.saarthi;
-    return `--fam-color:${s.color};--fam-bg:${s.bg}`;
+    const k = FAMILY_STYLE.includes(key) ? key : 'saarthi';
+    return `--fam-color:var(--fam-${k});--fam-bg:color-mix(in srgb, var(--fam-${k}) 14%, transparent)`;
 }
 
 export function family(key) {

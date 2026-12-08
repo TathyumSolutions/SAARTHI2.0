@@ -1,0 +1,16 @@
+{#
+  Sidebar / UI icon macro.
+
+  Icons are Lucide SVGs (ISC license, see app/static/icons/lucide/LICENSE)
+  stored as static files. They are painted through a CSS mask with
+  background-color: currentColor, so each icon takes the text colour of
+  its parent (hover, active and accent states need no extra rules).
+
+  Usage:
+      {% from "macros/icons.html" import icon %}
+      {{ icon('database') }}
+      {{ icon('chevron-down', 'expand-icon') }}
+#}
+{% macro icon(name, extra_class='') -%}
+<span class="ui-icon {{ extra_class }}" aria-hidden="true" style="--icon-url: url('{{ url_for('static', filename='icons/lucide/' ~ name ~ '.svg') }}')"></span>
+{%- endmacro %}

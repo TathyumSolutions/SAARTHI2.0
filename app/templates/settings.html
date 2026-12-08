@@ -37,7 +37,7 @@
     .btn { padding: 8px 14px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; }
     .btn-primary { background: var(--primary-blue); color: white; }
     .btn-secondary { background: var(--dark-bg); color: var(--text-primary); border: 1px solid var(--border-color); }
-    .btn-danger { background: var(--dark-bg); color: #F48771; border: 1px solid var(--border-color); }
+    .btn-danger { background: var(--dark-bg); color: var(--status-error); border: 1px solid var(--border-color); }
     .save-bar { position: sticky; bottom: 0; background: var(--sidebar-bg); padding: 16px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 12px; align-items: center; }
     .save-status { font-size: 13px; }
     #queryInstructions { width: 100%; min-height: 110px; padding: 10px; margin-top: 10px; box-sizing: border-box; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); font-family: inherit; font-size: 13px; resize: vertical; }
@@ -60,7 +60,7 @@
     .qy-badge { font-size: 10px; padding: 3px 9px; border-radius: 10px; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.4px; font-weight: 600; }
     .qy-badge-source { background: rgba(0, 120, 212, 0.18); color: #5AA9F0; }
     .qy-badge-accepted { background: rgba(78, 201, 176, 0.18); color: var(--accent-green); }
-    .qy-badge-rejected { background: rgba(244, 135, 113, 0.18); color: #F48771; }
+    .qy-badge-rejected { background: rgba(244, 135, 113, 0.18); color: var(--status-error); }
     .qy-badge-unrated { background: rgba(255,255,255,0.08); color: var(--text-secondary); }
     .qy-field { font-size: 12px; color: var(--text-secondary); }
     .qy-field strong { color: var(--text-primary); font-weight: 600; }
@@ -73,12 +73,46 @@
     .sl-remarks-input { width: 100%; min-height: 60px; padding: 8px; box-sizing: border-box; background: var(--dark-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); font-family: inherit; font-size: 12px; resize: vertical; }
     .sl-edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
     .sl-save-msg { font-size: 12px; margin-left: 6px; }
+
+    /* Appearance: Dark / Light / System segmented control */
+    .theme-switch { display: inline-flex; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; }
+    .theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
+    .theme-switch label { padding: 7px 16px; font-size: 13px; cursor: pointer; color: var(--text-secondary); background: var(--dark-bg); border-left: 1px solid var(--border-color); user-select: none; }
+    .theme-switch label:first-of-type { border-left: none; }
+    .theme-switch input:checked + label { background: var(--primary-blue); color: #fff; }
+    .theme-switch input:focus-visible + label { outline: 2px solid var(--primary-blue); outline-offset: -2px; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="settings-container">
     <h1 class="page-title">Settings</h1>
+
+    <!-- Appearance (Dark / Light mode) -->
+    <div class="settings-main-section">
+        <div class="settings-main-header" onclick="toggleMainSection(this)">
+            <div>
+                <h2>Appearance</h2>
+                <div class="settings-main-desc">Show Saarthi in dark or light mode</div>
+            </div>
+            <span class="expand-icon">▼</span>
+        </div>
+        <div class="settings-main-body">
+            <div class="settings-section" style="margin-left: 0;">
+                <div class="setting-row">
+                    <div>
+                        <div class="setting-label" id="themeLabel">Theme</div>
+                        <div class="setting-desc">System follows your computer's setting. Saved in this browser and applied right away.</div>
+                    </div>
+                    <div class="theme-switch" role="radiogroup" aria-labelledby="themeLabel">
+                        <input type="radio" name="theme" id="themeDark" value="dark"><label for="themeDark">Dark</label>
+                        <input type="radio" name="theme" id="themeLight" value="light"><label for="themeLight">Light</label>
+                        <input type="radio" name="theme" id="themeSystem" value="system"><label for="themeSystem">System</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- 1. Query Instructions -->
     <div class="settings-main-section">
@@ -312,6 +346,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{{ asset_url('js/theme_switch.js') }}"></script>
 <script>
     // ==========================================
     // MAIN SECTION EXPAND / COLLAPSE
@@ -368,7 +403,7 @@
             statusEl.style.color = 'var(--accent-green)';
         } catch (e) {
             statusEl.textContent = '✗ Failed to save: ' + e.message;
-            statusEl.style.color = '#F48771';
+            statusEl.style.color = 'var(--status-error)';
         }
         setTimeout(() => { statusEl.textContent = ''; }, 2500);
     }
@@ -392,7 +427,7 @@
             statusEl.style.color = 'var(--accent-green)';
         } catch (e) {
             statusEl.textContent = '✗ Failed to save: ' + e.message;
-            statusEl.style.color = '#F48771';
+            statusEl.style.color = 'var(--status-error)';
         }
     }
 
@@ -523,7 +558,7 @@
         const selected = panel.querySelector('input[type="radio"]:checked');
         if (!selected) {
             msgEl.textContent = 'Pick Like or Dislike first';
-            msgEl.style.color = '#F48771';
+            msgEl.style.color = 'var(--status-error)';
             return;
         }
         const remarks = panel.querySelector('.sl-remarks-input').value;
@@ -538,7 +573,7 @@
             await loadSelfLearningFeedback();
         } catch (err) {
             msgEl.textContent = '✗ Failed to save: ' + err.message;
-            msgEl.style.color = '#F48771';
+            msgEl.style.color = 'var(--status-error)';
         }
     }
 

@@ -77,7 +77,7 @@
             const res = await authFetch('/api/history/audit?' + params.toString());
             const data = await res.json();
             if (!res.ok) {
-                tbody.innerHTML = `<tr><td colspan="5" style="padding: 12px; color: #F48771;">${data.message || 'Failed to load logs (admin access required)'}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" style="padding: 12px; color: var(--status-error);">${data.message || 'Failed to load logs (admin access required)'}</td></tr>`;
                 return;
             }
             if (!data.logs.length) {
@@ -94,7 +94,7 @@
                 </tr>
             `).join('');
         } catch (e) {
-            tbody.innerHTML = '<tr><td colspan="5" style="padding: 12px; color: #F48771;">Failed to reach server</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" style="padding: 12px; color: var(--status-error);">Failed to reach server</td></tr>';
         }
     }
 
