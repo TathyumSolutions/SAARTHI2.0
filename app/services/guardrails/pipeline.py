@@ -17,6 +17,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from . import events, usage
+from app.services.evaluation import recorder as eval_recorder
 from .context import GROUNDING_RULES, GuardContext, activate, deactivate
 from .findings import CheckResult, strongest
 from .input_guard import run_input_checks
@@ -322,15 +323,19 @@ def run_guarded(router_service, user_query: str, *, channel: str, user=None, com
                                             "output": mask_text(str(response.get("answer") or ""),
                                                                 ctx.detect_pii(str(response.get("answer") or "")))},
                              query_code=response.get("query_code"))
-        events.record(results, **record_kwargs)
-        usage.record(scope_key, runner.usage)
-        repeat = events.check_repeat_offender(policy, scope_key=scope_key, company_code=company_code,
-                                              user_id=user_id, user_name=user_name)
-        if repeat:
-            results.append(repeat)
-        if ctx.enforce:
-            events.notify_block(policy, results, user_name=user_name, channel=channel)
-        events.purge_old(scope_key, policy["retention_days"])
+        # Evaluation runs (Governance > Evaluators) keep their guardrail
+        # results in the run's trace only: no violations, usage, alerts or
+        # repeat-offender counts from test traffic.
+        if eval_recorder.active() is None:
+            events.record(results, **record_kwargs)
+            usage.record(scope_key, runner.usage)
+            repeat = events.check_repeat_offender(policy, scope_key=scope_key, company_code=company_code,
+                                                  user_id=user_id, user_name=user_name)
+            if repeat:
+                results.append(repeat)
+            if ctx.enforce:
+                events.notify_block(policy, results, user_name=user_name, channel=channel)
+            events.purge_old(scope_key, policy["retention_days"])
 
         if runner.errors and ctx.role == "admin":
             notes.append("A guardrail provider was unavailable: " + runner.errors[0])

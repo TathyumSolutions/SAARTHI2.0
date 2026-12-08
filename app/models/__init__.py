@@ -38,6 +38,9 @@ from .guardrail_provider import GuardrailProvider
 from .guardrail_event import GuardrailEvent
 from .guardrail_usage import GuardrailUsage
 from .sharepoint_account import SharePointAccount
+from .evaluation import (EvalEvaluator, EvalEvaluatorVersion, EvalDataset, EvalDatasetVersion, EvalSuite,
+                         EvalSuiteVersion, EvalRun, EvalResult, EvalTrace, EvalJudgeCache, EvalSchedule,
+                         EvalCIToken, EvalBudget)
 
 __all__ = [
     'Company',
@@ -59,4 +62,7 @@ __all__ = [
     'GuardrailEvent',
     'GuardrailUsage',
     'SharePointAccount',
+    'EvalEvaluator', 'EvalEvaluatorVersion', 'EvalDataset', 'EvalDatasetVersion', 'EvalSuite',
+    'EvalSuiteVersion', 'EvalRun', 'EvalResult', 'EvalTrace', 'EvalJudgeCache', 'EvalSchedule',
+    'EvalCIToken', 'EvalBudget',
 ]

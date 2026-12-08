@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Evaluators – Saarthi{% endblock %}
+
+{% block extra_styles %}
+<link rel="stylesheet" href="{{ asset_url('css/governance.css') }}">
+<link rel="stylesheet" href="{{ asset_url('css/evaluators.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="gv-page" id="evPage">
+    <div class="gv-head">
+        <div>
+            {% set gov_crumb = 'Evaluators' %}
+            {% include 'governance/_governance_header.html' %}
+            <h2>Evaluators</h2>
+            <p class="gv-sub">Test Saarthi's answers before users see them. Run a question through the real pipeline and
+                score every stage, from routing and SQL to the final answer. Keep test datasets, group checks into
+                suites, and run them in batches to compare models and catch regressions. Evaluation runs are isolated:
+                they never write to Query Logs, never teach the self-learning cache, and are billed as evaluation.</p>
+        </div>
+        <div class="gv-actions">
+            <label class="gv-field ev-company" id="evCompanyWrap" hidden>
+                Company
+                <select class="gv-select" id="evCompany" aria-label="Company to work on"></select>
+            </label>
+        </div>
+    </div>
+    <div id="evBanners"></div>
+
+    <div class="gv-tabs" role="tablist" id="evTabs">
+        <button class="gv-tab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button class="gv-tab" role="tab" data-tab="simulator" aria-selected="false">Simulator</button>
+        <button class="gv-tab" role="tab" data-tab="library" aria-selected="false">Evaluators</button>
+        <button class="gv-tab" role="tab" data-tab="datasets" aria-selected="false">Datasets</button>
+        <button class="gv-tab" role="tab" data-tab="suites" aria-selected="false">Suites</button>
+        <button class="gv-tab" role="tab" data-tab="runs" aria-selected="false">Runs &amp; compare</button>
+        <button class="gv-tab" role="tab" data-tab="live" aria-selected="false">Live &amp; review</button>
+    </div>
+    <section role="tabpanel" id="evPanel-overview" data-panel="overview"></section>
+    <section role="tabpanel" id="evPanel-simulator" data-panel="simulator" hidden></section>
+    <section role="tabpanel" id="evPanel-library" data-panel="library" hidden></section>
+    <section role="tabpanel" id="evPanel-datasets" data-panel="datasets" hidden></section>
+    <section role="tabpanel" id="evPanel-suites" data-panel="suites" hidden></section>
+    <section role="tabpanel" id="evPanel-runs" data-panel="runs" hidden></section>
+    <section role="tabpanel" id="evPanel-live" data-panel="live" hidden></section>
+</div>
+<div class="ev-drawer-backdrop" id="evBackdrop" hidden></div>
+<aside class="ev-drawer" id="evDrawer" role="dialog" aria-modal="true" aria-labelledby="evDrawerTitle" hidden>
+    <div class="ev-drawer-head">
+        <h3 id="evDrawerTitle"></h3>
+        <button class="gv-btn small" id="evDrawerClose" aria-label="Close">Close</button>
+    </div>
+    <div class="ev-drawer-body" id="evDrawerBody"></div>
+</aside>
+<div class="gv-toast" id="gvToast" role="status" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="module" src="{{ asset_url('js/governance/evaluators/main.js') }}"></script>
+{% endblock %}

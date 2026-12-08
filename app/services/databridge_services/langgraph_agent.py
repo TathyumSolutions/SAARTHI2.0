@@ -7,6 +7,7 @@ from .agent_routers import validation_router, error_recovery_router, format_rout
 from app.services.stream_manager import stream_manager
 import time
 from app.services.model_selection_service import get_model_for_step, get_step_credentials
+from app.services.evaluation.recorder import step_model_override, traced_node
 from app.services.databridge_services.result_summary import is_single_row, summarize_single_row
 
 # Import all agents from the agents package
@@ -85,7 +86,10 @@ def _use_step_model(state: DataBridgeState, step_name: str) -> str:
         state["requested_custom_key"] = state.get("custom_key") or ""
     user_id = state.get("user_id", 1)
 
-    step_model = get_model_for_step(step_name, requested_main_model=requested, user_id=user_id) or requested
+    # An evaluation run can set a model per step (Governance > Evaluators).
+    step_model = (step_model_override(step_name)
+                  or get_model_for_step(step_name, requested_main_model=requested, user_id=user_id)
+                  or requested)
     state["model_name"] = step_model
     state["custom_key"] = get_step_credentials(
         step_model, requested, state["requested_custom_key"], user_id=user_id
@@ -335,16 +339,16 @@ def create_data_bridge_graph():
     workflow = StateGraph(DataBridgeState)
     
     # Add nodes
-    workflow.add_node("simplifier", simplifier_node)
-    workflow.add_node("query_sense", query_sense_node)
-    workflow.add_node("validator", validator_node)
-    workflow.add_node("sql_generator", sql_generator_node)
-    workflow.add_node("query_formatter", query_formatter_node)
-    workflow.add_node("insight_generator", insight_generator_node)
-    workflow.add_node("visualizer", visualizer_node)
-    workflow.add_node("error_diagnosis", error_diagnosis_node)
-    workflow.add_node("response_builder", response_builder_node)
-    workflow.add_node("error_handler", error_handler_node)
+    workflow.add_node("simplifier", traced_node("simplifier", simplifier_node))
+    workflow.add_node("query_sense", traced_node("query_sense", query_sense_node))
+    workflow.add_node("validator", traced_node("validator", validator_node))
+    workflow.add_node("sql_generator", traced_node("sql_generator", sql_generator_node))
+    workflow.add_node("query_formatter", traced_node("query_formatter", query_formatter_node))
+    workflow.add_node("insight_generator", traced_node("insight_generator", insight_generator_node))
+    workflow.add_node("visualizer", traced_node("visualizer", visualizer_node))
+    workflow.add_node("error_diagnosis", traced_node("error_diagnosis", error_diagnosis_node))
+    workflow.add_node("response_builder", traced_node("response_builder", response_builder_node))
+    workflow.add_node("error_handler", traced_node("error_handler", error_handler_node))
     
     # Set entry point
     workflow.set_entry_point("simplifier")

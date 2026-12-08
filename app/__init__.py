@@ -156,8 +156,9 @@ def create_app(config_name='development'):
 
     # `flask run-due-jobs` - the every-minute scheduler for alerts and
     # subscriptions (see app/commands.py).
-    from app.commands import run_due_jobs_command
+    from app.commands import run_due_evaluations_command, run_due_jobs_command
     app.cli.add_command(run_due_jobs_command)
+    app.cli.add_command(run_due_evaluations_command)
 
     from app.routes.upload_routes import upload_bp
     app.register_blueprint(upload_bp)

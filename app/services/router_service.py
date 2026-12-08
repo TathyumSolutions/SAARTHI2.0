@@ -71,6 +71,7 @@ from app.services.router_llm import select_router_model, local_text, route_with_
 from app.services.router_schema_compact import DETAIL_FULL, DETAIL_NAMES, compact_table, compact_files_info
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
 from app.services.router_tool_merge import merge_same_source_calls
+from app.services.evaluation import recorder as eval_recorder
 
 # Token counting is best-effort: fall back to a rough estimate if tiktoken
 # isn't installed, rather than hard-failing the whole router.
@@ -123,7 +124,12 @@ if not _strategy_logger.handlers:
 
 def _log_strategy_event(stage: str, **fields) -> None:
     """Appends one structured record: {"ts", "stage", ...fields}. Never
-    raises into the caller - a broken log write must not break routing."""
+    raises into the caller - a broken log write must not break routing.
+    While an evaluation records, the event also goes to its trace (and may
+    stop the run there - see app/services/evaluation/recorder.py)."""
+    rec = eval_recorder.active()
+    if rec is not None:
+        rec.event(stage, fields)
     try:
         record = {"ts": datetime.datetime.utcnow().isoformat() + "Z", "stage": stage, **fields}
         _strategy_logger.info(json.dumps(record, default=str))
@@ -261,6 +267,7 @@ def _load_router_config(user_id: int, chat_session_id=None) -> dict:
     and spreadsheets attached in that chat (see app/models/resource_scope.py).
     """
     menu = generate_router_config(user_id, use_cached_metadata=True, chat_session_id=chat_session_id)
+    menu = eval_recorder.scope_router_config(menu)  # evaluation runs may narrow the sources
     if not menu:
         return {"routing_menu": {"datasources": {}, "routing_rules": {}, "instructions": ""}}
     return menu
@@ -688,7 +695,17 @@ def _log_query(
 
     run_type: 'Q' regular question, 'A' alert, 'S' subscription (see
     QueryLog.run_type). scheduled_job_id is set only by scheduled runs.
+
+    Evaluation runs (simulator and batch) never write here: Query Logs feed
+    self-learning, alerts and feedback, so the row is kept in the run's
+    trace instead.
     """
+    rec = eval_recorder.active()
+    if rec is not None:
+        rec.query_log({"router_decision": router_decision, "strategy": strategy, "sources": sources,
+                       "main_query": main_query, "execution_type": execution_type,
+                       "matched_query_code": matched_query_code, "match_score": match_score})
+        return None
     try:
         code = generate_query_code()
         db.session.add(QueryLog(
@@ -754,6 +771,9 @@ def _find_reusable_query(company_code: Optional[str], user_id: Optional[int], us
     """
     if not user_query or (not company_code and not user_id):
         return None, 0.0, None
+    rec = eval_recorder.active()
+    if rec is not None and not rec.allow_reuse:
+        return None, 0.0, None  # an evaluation measures fresh answers
 
     candidates_query = (
         QueryLog.query
@@ -1916,6 +1936,8 @@ def _execute_tool_call(call: dict, ctx: dict):
             f"Verifying availability for {requested_track}."
         )
 
+    rec = eval_recorder.active()
+    started_ms = rec.offset_ms() if rec is not None else 0
     try:
         result = worker(args, ctx)
     except Exception as e:
@@ -1932,6 +1954,9 @@ def _execute_tool_call(call: dict, ctx: dict):
         # stream never closes and the Chain of Thought UI spins forever.
         # Push it here so a crashed track still counts as done.
         _push_router_done(session_id)
+
+    if rec is not None:
+        rec.track(name, args, started_ms, result)
 
     if name == "check_data_source_status":
         _push_router_event(
@@ -2155,7 +2180,7 @@ class RouterService:
             # LAYER 2: Load config + tools, build token-budgeted messages
             # ------------------------------------------------
             router_config = _load_router_config(user_id, session_id)
-            active_db_tools = fetch_and_translate_tools()
+            active_db_tools = eval_recorder.scope_tools(fetch_and_translate_tools())
             live_tools_summary = "\n".join(
                 f"- Tool: '{t.get('function', {}).get('name')}' -> {t.get('function', {}).get('description')}"
                 for t in active_db_tools

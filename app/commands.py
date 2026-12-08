@@ -49,3 +49,30 @@ def run_due_jobs_command(limit, loop):
         # Sleep to just past the next minute boundary, so a job set for
         # 09:00 runs at 09:00:01 rather than drifting through the minute.
         time.sleep(60 - (time.time() % 60) + 1)
+
+
+@click.command('run-due-evaluations')
+@with_appcontext
+def run_due_evaluations_command():
+    """Run scheduled evaluation runs that are due (nightly / weekly), then
+    delete run results older than each company's retention (180 days by
+    default). Schedule it hourly, e.g. `0 * * * * flask --app run.py run-due-evaluations`."""
+    from app import db
+    from app.models.evaluation import EvalRun
+    from app.services.evaluation import runner
+
+    try:
+        for run_id in runner.run_due_schedules():
+            run = db.session.get(EvalRun, run_id)
+            click.echo(f"{datetime.utcnow():%Y-%m-%d %H:%M:%S} UTC: evaluation run {run_id}: {run.status}"
+                       f" (passed={run.passed})")
+        scopes = {k for (k,) in db.session.query(EvalRun.scope_key).distinct()}
+        for key in scopes:
+            removed = runner.purge_old(key)
+            if removed:
+                click.echo(f"{datetime.utcnow():%Y-%m-%d %H:%M:%S} UTC: removed {removed} old runs for {key}")
+    except Exception as e:
+        db.session.rollback()
+        click.echo(f"run-due-evaluations failed: {e}", err=True)
+    finally:
+        db.session.remove()

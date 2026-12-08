@@ -86,7 +86,38 @@ def record_llm_call(*, purpose, model_name, provider=None, prompt_text=None, res
                      duration_ms=None, status="success", error_message=None,
                      user_id=None, company_code=None, session_id=None, query_code=None,
                      model_configuration_id=None):
-    """Writes one LLMCallLog row. Never raises."""
+    """Writes one LLMCallLog row. Never raises - except that, while an
+    evaluation is recording (app/services/evaluation/recorder.py), a call
+    that takes the run past its budget stops the pipeline."""
+    from app.services.evaluation import recorder as eval_recorder
+    rec = eval_recorder.active()
+    if rec is not None:
+        purpose = eval_recorder.evaluation_purpose(purpose)
+    entry = _write_llm_call_log(
+        purpose=purpose, model_name=model_name, provider=provider, prompt_text=prompt_text,
+        response_text=response_text, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+        total_tokens=total_tokens, duration_ms=duration_ms, status=status, error_message=error_message,
+        user_id=user_id, company_code=company_code, session_id=session_id, query_code=query_code,
+        model_configuration_id=model_configuration_id,
+    )
+    if rec is not None:
+        if total_tokens is None and (prompt_tokens is not None or completion_tokens is not None):
+            total_tokens = (prompt_tokens or 0) + (completion_tokens or 0)
+        rec.llm_call({
+            "purpose": purpose, "model": str(model_name or "unknown"), "provider": provider,
+            "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "total_tokens": total_tokens,
+            "cost": (entry.cost if entry is not None else
+                     (compute_cost(model_name, prompt_tokens, completion_tokens) if status == "success" else 0.0)),
+            "duration_ms": duration_ms, "status": status, "error": _truncate(error_message, 300),
+            "prompt": scrub_for_log(prompt_text), "response": scrub_for_log(response_text),
+            "call_code": entry.call_code if entry is not None else None,
+        })
+    return entry
+
+
+def _write_llm_call_log(*, purpose, model_name, provider, prompt_text, response_text, prompt_tokens,
+                        completion_tokens, total_tokens, duration_ms, status, error_message, user_id,
+                        company_code, session_id, query_code, model_configuration_id):
     cfg = _logging_config()
     if not cfg.get("enabled", True):
         return None
