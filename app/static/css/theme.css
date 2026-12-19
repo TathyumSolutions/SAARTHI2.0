@@ -8,34 +8,160 @@
  */
 
 :root[data-theme="light"] {
-    /* Core palette (same names as base.html) */
-    --primary-blue: #0067B8;
-    --dark-bg: #FFFFFF;
-    --sidebar-bg: #F3F4F6;
-    --panel-bg: #F8F9FB;
-    --border-color: #D5D9E0;
-    --text-primary: #1A1D23;
-    --text-secondary: #4B5563;
-    --hover-bg: #E6E9EF;
+    /* Core palette (same names as base.html). Modelled on Microsoft's
+       Fluent 2 light theme: white chrome and cards on a near-white canvas,
+       neutral grey hairlines and the Fluent brand blue. */
+    --primary-blue: #0F6CBD;
+    --dark-bg: #FAFAFA;          /* page canvas behind cards */
+    --sidebar-bg: #FFFFFF;       /* header, nav pane, bars, dialogs */
+    --panel-bg: #FFFFFF;         /* cards and controls */
+    --border-color: #E0E0E0;
+    --text-primary: #242424;
+    --text-secondary: #616161;
+    --hover-bg: #F5F5F5;
     --accent-green: #0B7A66;
     --accent-orange: #A4532A;
     --accent-purple: #8A3E86;
 
     /* Semantic colours */
-    --text-body: #1F2937;
-    --text-muted: #64748B;
-    --text-dim: #4B5563;
-    --text-faint: #6B7280;
-    --row-border: #E3E6EB;
+    --text-body: #242424;
+    --text-muted: #707070;
+    --text-dim: #616161;
+    --text-faint: #707070;
+    --row-border: #EDEBE9;
     --control-bg: #FFFFFF;
-    --control-border: #CBD5E1;
-    --surface-subtle: rgba(15, 23, 42, 0.03);
-    --hairline: rgba(15, 23, 42, 0.12);
+    --control-border: #D1D1D1;
+    --surface-subtle: rgba(0, 0, 0, 0.02);
+    --hairline: rgba(0, 0, 0, 0.08);
     --status-error: #B42318;
     --status-error-soft: #B42318;
     --status-ok-soft: #0B7A66;
     --status-warn: #A16207;
     --status-alert-soft: #9A4A22;
+
+    /* Fluent-style selection and elevation */
+    --brand-tint: #EBF3FC;
+    --brand-tint-hover: #CFE4FA;
+    --shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+    --shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.14);
+}
+
+/* ── App shell (templates/base.html) ── */
+:root[data-theme="light"] .header {
+    background: #FFFFFF;
+    border-bottom-color: #E0E0E0;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    position: relative;
+    z-index: 2;
+}
+
+:root[data-theme="light"] .logo,
+:root[data-theme="light"] .user-profile {
+    color: #FFFFFF;
+}
+
+:root[data-theme="light"] .left-sidebar {
+    border-right-color: #E0E0E0;
+}
+
+:root[data-theme="light"] .sidebar-section {
+    border-bottom-color: #F0F0F0;
+}
+
+:root[data-theme="light"] .section-title {
+    color: #707070;
+}
+
+:root[data-theme="light"] .section-item,
+:root[data-theme="light"] .sub-item {
+    position: relative;
+    color: #424242;
+}
+
+:root[data-theme="light"] .section-item:hover,
+:root[data-theme="light"] .sub-item:hover {
+    background: #F5F5F5;
+    color: #242424;
+}
+
+/* Selected nav item: brand tint with a brand bar on the left */
+:root[data-theme="light"] .section-item.active,
+:root[data-theme="light"] .sub-item.active {
+    background: var(--brand-tint);
+    color: var(--primary-blue);
+    font-weight: 600;
+}
+
+:root[data-theme="light"] .section-item.active::before,
+:root[data-theme="light"] .sub-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--primary-blue);
+}
+
+/* "New Chat" carries inline styles meant for the dark page */
+:root[data-theme="light"] #new-chat-btn {
+    background: var(--primary-blue) !important;
+    border: 1px solid var(--primary-blue) !important;
+    border-radius: 4px !important;
+}
+
+:root[data-theme="light"] #new-chat-btn:hover {
+    background: #115EA3 !important;
+}
+
+:root[data-theme="light"] #new-chat-btn,
+:root[data-theme="light"] #new-chat-btn span,
+:root[data-theme="light"] #new-chat-btn .item-icon {
+    color: #FFFFFF !important;
+}
+
+:root[data-theme="light"] .user-dropdown-menu {
+    border-color: #E0E0E0;
+    box-shadow: var(--shadow-flyout);
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+    background: #D1D1D1;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+    background: #B3B3B3;
+}
+
+/* ── Cards: white on the canvas, lifted by a soft Fluent shadow ── */
+:root[data-theme="light"] .connection-section,
+:root[data-theme="light"] .settings-main-section,
+:root[data-theme="light"] .warehouse-section,
+:root[data-theme="light"] .upload-section,
+:root[data-theme="light"] .model-section,
+:root[data-theme="light"] .mapping-section,
+:root[data-theme="light"] .target-group-card,
+:root[data-theme="light"] .visualization-panel,
+:root[data-theme="light"] .insight-box,
+:root[data-theme="light"] .gv-card,
+:root[data-theme="light"] .db-type-card {
+    background: #FFFFFF;
+    border-color: #E0E0E0;
+    box-shadow: var(--shadow-card);
+}
+
+:root[data-theme="light"] .db-type-card:hover {
+    box-shadow: var(--shadow-flyout);
+}
+
+:root[data-theme="light"] .modal-content,
+:root[data-theme="light"] dialog {
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.12), 0 32px 64px rgba(0, 0, 0, 0.14);
 }
 
 /* Chain-of-thought timeline (templates/index.html) */
