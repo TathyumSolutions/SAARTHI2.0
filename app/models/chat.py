@@ -34,3 +34,35 @@ class ChatSession(db.Model):
             'chat_history': self.chat_history,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
         }
+
+
+class ChatMessage(db.Model):
+    """One turn of a chat, kept so a follow-up question can be read in the
+    light of the ones before it (see app/services/conversation_context.py).
+
+    ChatSession.chat_history above is the rendered HTML the chat page
+    redraws from - it can't be fed back to a model. These rows are the
+    plain-text record: the user's question in the stand-alone form it was
+    answered in, and for an answer a short summary
+    (answer text, the SQL that ran, the result's columns and first rows).
+
+    Rows are keyed on (session_id, user_id): a chat id is only ever read
+    back for the user who wrote it, so one user can never pull another
+    user's conversation into their prompt by guessing a session id.
+    """
+    __bind_key__ = 'workspace'
+    __tablename__ = 'chat_messages'
+
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.String(255), nullable=False, index=True)
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    company_code = db.Column(db.String(50), nullable=True, index=True)
+
+    role = db.Column(db.String(20), nullable=False)  # 'user' | 'assistant'
+    # User turns: the question as it was answered - after guardrail cleaning
+    # and the follow-up rewrite - not the raw text typed (the chat page's
+    # own HTML history keeps that for display).
+    content = db.Column(db.Text, nullable=False)
+    query_code = db.Column(db.String(64), nullable=True)
+
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)

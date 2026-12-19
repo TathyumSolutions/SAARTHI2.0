@@ -19,6 +19,9 @@ from app.models.chat import ChatSession
 from app.services.router_service import RouterService
 from app.services.guardrails.pipeline import run_guarded
 from app.services.visual_bundle import attach_visual_bundle
+from app.services.conversation_context import (
+    delete_session_messages, load_recent_turns, record_exchange,
+)
 from app.routes.model_config_routes import _resolve_company_context
 from app.utils.auth_helpers import get_current_user
 from app.services.audit_service import log_event
@@ -299,6 +302,7 @@ def delete_chat_session(session_id):
         # Files/spreadsheets attached in this chat live only as long as the
         # chat does - delete them, with all their metadata, first.
         deleted_attachments = delete_session_resources(session_id, current_user.id)
+        delete_session_messages(session_id, current_user.id)
 
         db.session.delete(session)
         db.session.commit()
@@ -548,6 +552,10 @@ def send_message():
         if current_user:
             system_instructions = current_user.effective_query_instructions(system_instructions)
 
+        # Earlier turns of this chat, read server-side and only for this
+        # user - so a follow-up ("and for 2023?") is answered in context.
+        chat_history = load_recent_turns(session_id, user_id) if current_user else []
+
         # Guardrails & Governance (Management > Guardrails & Governance)
         # wrap the answer pipeline: input checks, fact checks, PII and
         # language masking, per the company's policy.
@@ -563,6 +571,7 @@ def send_message():
             company_code=company_code,
             user_id=user_id,
             run_type=run_type,
+            chat_history=chat_history,
         )
 
         # The interactive visual pane (tabs, slicers, measure toggle) is
@@ -579,6 +588,9 @@ def send_message():
                     ai_response["export"] = export
             except Exception as e:
                 print(f"⚠️ Could not save result export: {e}")
+
+        if current_user:
+            record_exchange(session_id, user_id, company_code, user_query, ai_response)
 
         # STEP 2: Return the response in the format the frontend expects
         return jsonify({

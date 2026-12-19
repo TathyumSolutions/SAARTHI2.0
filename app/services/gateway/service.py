@@ -99,7 +99,14 @@ def ask_question(principal: GatewayPrincipal, query: str, *, channel: str,
     custom_key, _ = resolve_model_credentials(model_name, company_code)
     # Each call gets its own session unless the caller continues one, so
     # concurrent outside callers never share live-step streams.
+    from app.services.conversation_context import load_recent_turns, record_exchange
+    continuing = bool(session_id)
     session_id = str(session_id) if session_id else f"gw-{uuid.uuid4().hex[:16]}"
+    # A caller that continues a session (passes back the session_id an
+    # earlier answer returned) gets that session's stored turns as context,
+    # unless it sends its own chat_history.
+    if chat_history is None and continuing:
+        chat_history = load_recent_turns(session_id, user.id)
 
     response = run_guarded(
         _router(),
@@ -115,6 +122,7 @@ def ask_question(principal: GatewayPrincipal, query: str, *, channel: str,
         user_id=user.id,
     )
     attach_visual_bundle(response, query, instructions)
+    record_exchange(session_id, user.id, user.company_code, query, response)
 
     query_code = response.get("query_code")
     _tag_query_log(query_code, channel, principal)

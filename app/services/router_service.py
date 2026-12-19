@@ -71,6 +71,7 @@ from app.services.router_llm import select_router_model, local_text, route_with_
 from app.services.router_schema_compact import DETAIL_FULL, DETAIL_NAMES, compact_table, compact_files_info
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
 from app.services.router_tool_merge import merge_same_source_calls
+from app.services.conversation_context import rewrite_standalone
 from app.services.evaluation import recorder as eval_recorder
 
 # Token counting is best-effort: fall back to a rough estimate if tiktoken
@@ -2034,12 +2035,57 @@ class RouterService:
         app/services/ollama_fallback.py, which reads the chat-bar model
         and key set here."""
         with request_context(model_name, custom_key, user_id=user_id, session_id=str(session_id)):
-            return self._get_smart_response(
-                user_query, model_name=model_name, session_id=session_id,
+            history = _normalize_chat_history(chat_history)
+            standalone = self._resolve_follow_up(
+                user_query, history, model_name=model_name, custom_key=custom_key,
+                company_code=company_code, user_id=user_id, session_id=session_id,
+            )
+            result = self._get_smart_response(
+                standalone, model_name=model_name, session_id=session_id,
                 custom_key=custom_key, system_instructions=system_instructions,
-                chat_history=chat_history, company_code=company_code,
+                chat_history=history, company_code=company_code,
                 user_id=user_id, run_type=run_type,
             )
+            if isinstance(result, dict):
+                result["standalone_query"] = standalone
+                if standalone != user_query:
+                    step = f"Understanding Follow-up - read as: \"{standalone}\""
+                    for key in ("steps", "chain_of_thought"):
+                        if isinstance(result.get(key), list):
+                            result[key] = [step] + result[key]
+            return result
+
+    def _resolve_follow_up(self, user_query: str, history: list, *, model_name: str, custom_key: str,
+                           company_code: Optional[str], user_id: int, session_id) -> str:
+        """LAYER -1: rewrite a follow-up ("and for 2023?") into a question
+        that stands on its own, from the chat's recent turns, so that every
+        later layer - heuristics, self-learning reuse, feedback lookup, the
+        data tracks and the query log - sees a complete question. See
+        app/services/conversation_context.py. No history, no model call."""
+        if not history:
+            return user_query
+        session_id = str(session_id)
+        _push_router_event(session_id, "start", "Understanding Follow-up",
+                           "Reading this question in the light of the conversation so far.")
+        try:
+            router_model = select_router_model(model_name, custom_key, company_code, temperature=0.0)
+            standalone = rewrite_standalone(
+                user_query, history,
+                lambda messages: _router_text(
+                    router_model, messages, purpose="router.follow_up_rewrite",
+                    user_id=user_id, session_id=session_id, company_code=company_code,
+                ),
+            )
+        except Exception as e:
+            print(f"⚠️ [Router] Follow-up rewrite skipped: {e}")
+            standalone = user_query
+        if standalone != user_query:
+            print(f"🔁 [Router] Follow-up rewritten: {scrub_for_log(user_query)!r} -> {scrub_for_log(standalone)!r}")
+            desc = f"Read as: \"{standalone}\""
+        else:
+            desc = "The question stands on its own."
+        _push_router_event(session_id, "complete", "Understanding Follow-up", desc)
+        return standalone
 
     def _get_smart_response(
         self,
