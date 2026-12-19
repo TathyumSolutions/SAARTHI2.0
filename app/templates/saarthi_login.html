@@ -42,12 +42,13 @@
        LEFT PANEL — value proposition
     ════════════════════════════════ */
     .left-panel {
-      flex: 1 1 54%;
+      flex: 1 1 58%;
       background: var(--bg-panel);
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      padding: 34px 64px;
+      padding: 36px 56px 48px;
+      align-items: center;
       position: relative;
       overflow-y: auto;
       overflow-x: hidden;
@@ -99,7 +100,7 @@
       to   { transform: translate(50px,-30px) scale(1.08); }
     }
 
-    .panel-content { position: relative; z-index: 1; max-width: 520px; }
+    .panel-content { position: relative; z-index: 1; width: 100%; max-width: 860px; container-type: inline-size; }
 
     /* Entrance animation */
     @keyframes fadeUp {
@@ -160,100 +161,158 @@
       font-weight: 500;
     }
 
-    /* ── Source network animation ── */
-    .source-network {
+    /* ── Data → Brain → Answer flow ── */
+    .flow {
       position: relative;
-      height: 156px;
-      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: minmax(118px, 0.8fr) 1.25fr 1.1fr minmax(112px, 0.75fr);
+      grid-template-rows: auto 1fr;
+      column-gap: 40px;
+      row-gap: 12px;
+      align-items: center;
+      margin: 6px 0 24px;
     }
-    .network-svg { width: 100%; height: 156px; overflow: visible; display: block; }
+    .flow-wires {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .flow-label {
+      grid-row: 1;
+      align-self: end;
+      font-size: 10.5px; font-weight: 600;
+      color: var(--text-lo);
+      text-transform: uppercase; letter-spacing: 1px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .flow-label b {
+      width: 16px; height: 16px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 9px; color: #fff; font-weight: 700;
+      background: var(--border);
+    }
+    .l-data { grid-column: 1; } .l-brain { grid-column: 2; } .l-reason { grid-column: 3; } .l-answer { grid-column: 4; }
+    .flow-label.l-brain b  { background: var(--accent); }
+    .flow-label.l-reason b { background: var(--teal); color: #06101A; }
+    .flow-label.l-answer b { background: var(--amber); color: #1A1204; }
 
-    .flow-path {
+    .flow-sources {
+      grid-row: 2; grid-column: 1;
+      display: flex; flex-direction: column; gap: 9px;
+      position: relative; z-index: 1;
+      margin-right: 18px;
+    }
+    .src {
+      display: flex; align-items: center; gap: 9px;
+      padding: 8px 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px; color: var(--text-mid);
+      white-space: nowrap;
+      transition: border-color 0.3s, color 0.3s;
+    }
+    .src svg { flex-shrink: 0; color: var(--text-mid); }
+    .src.lit { border-color: rgba(0,212,200,0.45); color: var(--text-hi); }
+    .src.lit svg { color: var(--teal); }
+
+    .stage {
+      grid-row: 2;
+      position: relative; z-index: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 16px 14px;
+    }
+    .stage-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .stage-icon {
+      width: 38px; height: 38px; border-radius: 11px;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .stage-name {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 15px; font-weight: 600; color: var(--text-hi);
+      line-height: 1.2;
+    }
+    .stage-tag { font-size: 10.5px; color: var(--text-mid); margin-top: 2px; }
+    .stage ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .stage li {
+      font-size: 12px; line-height: 1.45; color: var(--text-mid);
+      padding-left: 14px; position: relative;
+    }
+    .stage li::before {
+      content: ''; position: absolute; left: 0; top: 6px;
+      width: 5px; height: 5px; border-radius: 50%;
+      background: currentColor; opacity: 0.6;
+    }
+
+    .stage-brain {
+      grid-column: 2;
+      border-color: rgba(59,91,255,0.55);
+      box-shadow: 0 0 0 1px rgba(59,91,255,0.12), 0 18px 50px rgba(59,91,255,0.18);
+      animation: brainGlow 3.4s ease-in-out infinite;
+    }
+    @keyframes brainGlow {
+      0%, 100% { box-shadow: 0 0 0 1px rgba(59,91,255,0.12), 0 18px 46px rgba(59,91,255,0.14); }
+      50%      { box-shadow: 0 0 0 1px rgba(59,91,255,0.3),  0 18px 60px rgba(59,91,255,0.3); }
+    }
+    .stage-brain .stage-icon {
+      background: linear-gradient(135deg, var(--accent) 0%, #7B5BFF 100%);
+      color: #fff;
+      position: relative;
+    }
+    .stage-brain .stage-icon::after {
+      content: ''; position: absolute; inset: -5px;
+      border-radius: 14px; border: 1.5px solid var(--accent);
+      animation: iconPulse 2.6s ease-out infinite;
+    }
+    @keyframes iconPulse {
+      0%   { transform: scale(0.9); opacity: 0.7; }
+      80%, 100% { transform: scale(1.35); opacity: 0; }
+    }
+    .stage-brain li { color: #B7BBE0; }
+    .stage-brain li::before { color: var(--accent); opacity: 1; }
+    .brain-note {
+      margin-top: 12px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(59,91,255,0.1);
+      border: 1px dashed rgba(59,91,255,0.45);
+      font-size: 11px; line-height: 1.45; color: #C9CCF2;
+    }
+
+    .stage-reason { grid-column: 3; border-color: rgba(0,212,200,0.35); }
+    .stage-reason .stage-icon { background: rgba(0,212,200,0.12); color: var(--teal); }
+    .stage-reason li::before { color: var(--teal); opacity: 1; }
+
+    .stage-answer {
+      grid-column: 4;
+      border-color: rgba(245,166,35,0.55);
+      text-align: center;
+      padding: 16px 12px;
+    }
+    .stage-answer .stage-icon {
+      margin: 0 auto 10px;
+      background: rgba(245,166,35,0.14); color: var(--amber);
+    }
+    .stage-answer .stage-name { font-size: 14px; }
+    .stage-answer .stage-tag { margin-top: 6px; line-height: 1.45; }
+
+    .wire {
       fill: none;
-      stroke: rgba(59,91,255,0.22);
       stroke-width: 1.4;
       stroke-dasharray: 4 7;
       animation: dashmove 1.4s linear infinite;
     }
+    .wire-in     { stroke: rgba(0,212,200,0.3); }
+    .wire-mid    { stroke: rgba(59,91,255,0.45); }
+    .wire-out    { stroke: rgba(245,166,35,0.45); }
     @keyframes dashmove { to { stroke-dashoffset: -22; } }
-
-    .flow-particle {
-      fill: var(--teal);
-      filter: drop-shadow(0 0 5px rgba(0,212,200,0.9));
-      animation-name: flowmove;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
-    }
-    @keyframes flowmove {
-      0%   { offset-distance: 0%;   opacity: 0; }
-      8%   { opacity: 1; }
-      92%  { opacity: 1; }
-      100% { offset-distance: 100%; opacity: 0; }
-    }
-
-    .hub-pulse {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 1.5;
-      transform-origin: center;
-      animation: hubPulse 2.6s ease-out infinite;
-    }
-    @keyframes hubPulse {
-      0%   { transform: scale(0.85); opacity: 0.55; }
-      80%  { transform: scale(1.5); opacity: 0; }
-      100% { transform: scale(1.5); opacity: 0; }
-    }
-
-    .src-node circle.node-bg {
-      transition: stroke 0.3s, fill 0.3s;
-    }
-    .src-node { animation: fadeUp 0.6s ease forwards; opacity: 0; }
-    .src-label {
-      font-family: 'Inter', sans-serif;
-      font-size: 10px;
-      fill: var(--text-mid);
-      letter-spacing: 0.3px;
-    }
-
-    /* Output node — "One answer" */
-    .output-line {
-      fill: none;
-      stroke: rgba(245,166,35,0.28);
-      stroke-width: 1.4;
-      stroke-dasharray: 4 7;
-      animation: dashmove 1.4s linear infinite reverse;
-    }
-    .output-particle {
-      fill: var(--amber);
-      filter: drop-shadow(0 0 5px rgba(245,166,35,0.9));
-      animation: flowmove 2.4s linear infinite;
-      animation-delay: 0.6s;
-    }
-    .output-pulse {
-      fill: none;
-      stroke: var(--amber);
-      stroke-width: 1.5;
-      transform-origin: center;
-      animation: hubPulse 2.6s ease-out infinite;
-      animation-delay: 0.9s;
-    }
-    .output-box {
-      fill: var(--bg-card);
-      stroke: var(--amber);
-      stroke-width: 1.5;
-    }
-    .output-title {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 13px;
-      font-weight: 600;
-      fill: var(--text-hi);
-    }
-    .output-sub {
-      font-family: 'Inter', sans-serif;
-      font-size: 10px;
-      fill: var(--text-mid);
-      letter-spacing: 0.3px;
-    }
+    .pulse-in  { fill: var(--teal);  filter: drop-shadow(0 0 5px rgba(0,212,200,0.9)); }
+    .pulse-mid { fill: #7B8CFF;      filter: drop-shadow(0 0 5px rgba(59,91,255,0.9)); }
+    .pulse-out { fill: var(--amber); filter: drop-shadow(0 0 5px rgba(245,166,35,0.9)); }
 
     /* Headline */
     .panel-headline {
@@ -283,199 +342,67 @@
       font-size: 14.5px;
       color: var(--text-mid);
       line-height: 1.7;
-      margin-bottom: 20px;
-      max-width: 440px;
+      margin-bottom: 26px;
+      max-width: 680px;
+    }
+    .panel-sub strong { color: var(--text-hi); font-weight: 600; }
+
+    /* Medium width: sources become a row on top, the three stages sit below */
+    @container (max-width: 779px) {
+      .flow { grid-template-columns: 1.3fr 1.15fr 0.8fr; grid-template-rows: auto auto auto; column-gap: 30px; }
+      .flow-sources {
+        grid-column: 1 / -1; grid-row: 1;
+        flex-direction: row; flex-wrap: wrap; justify-content: center;
+        margin: 0 0 46px;
+      }
+      .flow-label { display: none; }
+      .stage { grid-row: 3; }
+      .stage-brain { grid-column: 1; } .stage-reason { grid-column: 2; } .stage-answer { grid-column: 3; }
+    }
+    /* Narrow: everything stacks, no wires */
+    @container (max-width: 559px) {
+      .flow { grid-template-columns: 1fr; grid-template-rows: none; row-gap: 14px; }
+      .flow > * { grid-column: 1 !important; grid-row: auto !important; }
+      .flow-sources { justify-content: flex-start; margin: 0; }
+      .flow-label, .flow-wires { display: none; }
     }
 
-    /* Live query demo */
-    .query-demo {
+    /* Product screenshot */
+    .product-shot { margin-top: 26px; }
+    .shot-head {
+      display: flex; align-items: baseline; gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .shot-kicker {
+      font-size: 10.5px; font-weight: 600;
+      color: var(--teal);
+      text-transform: uppercase; letter-spacing: 1px;
+    }
+    .shot-caption { font-size: 12.5px; color: var(--text-mid); }
+    .shot-frame {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 14px;
       overflow: hidden;
-      margin-bottom: 18px;
-      box-shadow: 0 16px 48px rgba(0,0,0,0.4);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.45), 0 0 0 1px rgba(59,91,255,0.08);
     }
-
-    .demo-bar {
+    .shot-bar {
       display: flex; align-items: center; gap: 8px;
-      padding: 10px 16px;
+      padding: 9px 14px;
       border-bottom: 1px solid var(--border);
       background: rgba(255,255,255,0.02);
     }
-
-    .demo-dot { width: 9px; height: 9px; border-radius: 50%; }
-    .demo-dot:nth-child(1) { background: #FF5F57; }
-    .demo-dot:nth-child(2) { background: #FFBD2E; }
-    .demo-dot:nth-child(3) { background: #28CA41; }
-    .demo-label {
-      margin-left: auto;
+    .shot-bar i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+    .shot-bar i:nth-child(1) { background: #FF5F57; }
+    .shot-bar i:nth-child(2) { background: #FFBD2E; }
+    .shot-bar i:nth-child(3) { background: #28CA41; }
+    .shot-bar span {
+      margin-left: 10px;
       font-size: 11px; color: var(--text-lo);
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      display: flex; align-items: center; gap: 6px;
+      letter-spacing: 0.3px;
     }
-    .demo-label::before {
-      content: '';
-      width: 6px; height: 6px; border-radius: 50%;
-      background: var(--success);
-      animation: blink 1.6s ease-in-out infinite;
-    }
-    @keyframes blink {
-      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34,211,160,0.5); }
-      50%      { opacity: 0.4; box-shadow: 0 0 0 4px rgba(34,211,160,0); }
-    }
-
-    /* Body: QnA on the left, chain-of-thought on the right */
-    .demo-body {
-      display: grid;
-      grid-template-columns: 1fr 140px;
-      gap: 14px;
-      padding: 14px 16px;
-      align-items: start;
-    }
-
-    /* ── QnA column ── */
-    .demo-chat { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-
-    .chat-msg { display: flex; align-items: flex-start; gap: 8px; }
-
-    .chat-avatar {
-      width: 24px; height: 24px; border-radius: 6px;
-      display: grid; place-items: center;
-      flex-shrink: 0; margin-top: 1px;
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 10px; font-weight: 700;
-    }
-    .chat-avatar-user { background: var(--accent-glow); }
-    .chat-avatar-ai {
-      background: linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%);
-      color: #fff;
-    }
-
-    .chat-bubble {
-      flex: 1; min-width: 0;
-      background: rgba(255,255,255,0.03);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 11px;
-    }
-
-    .chat-role {
-      font-size: 9px; color: var(--text-mid);
-      text-transform: uppercase; letter-spacing: 0.6px;
-      margin-bottom: 4px;
-    }
-
-    .chat-text {
-      font-size: 12px; color: var(--text-mid);
-      line-height: 1.55; min-height: 36px;
-    }
-    .chat-text em { font-style: normal; color: var(--text-hi); }
-
-    #demoQuestion::after {
-      content: '';
-      display: inline-block;
-      width: 2px; height: 12px;
-      background: var(--teal);
-      margin-left: 2px;
-      vertical-align: -2px;
-      animation: caretBlink 0.9s step-end infinite;
-    }
-    @keyframes caretBlink { 50% { opacity: 0; } }
-
-    /* AI answer bubble */
-    .chat-bubble.demo-result {
-      background: rgba(0,212,200,0.06);
-      border-color: rgba(0,212,200,0.18);
-      opacity: 0;
-      transform: translateY(6px);
-      transition: opacity 0.5s ease, transform 0.5s ease;
-    }
-    .chat-bubble.demo-result.show { opacity: 1; transform: translateY(0); }
-
-    .demo-result-label {
-      font-size: 10px; color: var(--teal);
-      text-transform: uppercase; letter-spacing: 0.7px;
-      margin-bottom: 5px;
-    }
-
-    .demo-result-value {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 18px; font-weight: 700;
-      color: var(--text-hi);
-      letter-spacing: -0.2px;
-    }
-
-    .demo-result-sub {
-      font-size: 10.5px; color: var(--text-mid);
-      line-height: 1.5;
-      margin-top: 4px;
-    }
-
-    /* ── Chain-of-thought column ── */
-    .demo-cot {
-      border-left: 1px solid var(--border);
-      padding-left: 14px;
-    }
-
-    .cot-title {
-      font-size: 10px; font-weight: 600;
-      color: var(--text-lo);
-      text-transform: uppercase; letter-spacing: 0.8px;
-      margin-bottom: 10px;
-    }
-
-    .demo-step {
-      border-left: 2px solid var(--accent);
-      background: rgba(255,255,255,0.025);
-      border-radius: 0 6px 6px 0;
-      padding: 6px 8px;
-      margin-bottom: 6px;
-      opacity: 0;
-      transform: translateX(8px);
-      transition: opacity 0.4s ease, transform 0.4s ease;
-    }
-    .demo-step:nth-child(3) { border-left-color: var(--teal); }
-    .demo-step:nth-child(4) { border-left-color: var(--success); }
-    .demo-step:nth-child(5) { border-left-color: var(--amber); }
-    .demo-step.show { opacity: 1; transform: translateX(0); }
-
-    .step-head {
-      display: flex; align-items: center; gap: 6px;
-      margin-bottom: 3px;
-    }
-
-    .step-num {
-      width: 13px; height: 13px; border-radius: 50%;
-      background: var(--accent); color: #fff;
-      font-size: 8px; font-weight: 700;
-      display: grid; place-items: center;
-      flex-shrink: 0;
-    }
-    .demo-step:nth-child(3) .step-num { background: var(--teal); }
-    .demo-step:nth-child(4) .step-num { background: var(--success); }
-    .demo-step:nth-child(5) .step-num { background: var(--amber); }
-
-    .step-title {
-      font-size: 10px; font-weight: 600;
-      color: var(--text-hi); line-height: 1.2;
-    }
-
-    .step-check {
-      margin-left: auto;
-      font-size: 9px; color: var(--success);
-      opacity: 0;
-      transition: opacity 0.3s ease 0.15s;
-    }
-    .demo-step.show .step-check { opacity: 1; }
-
-    .step-desc {
-      font-size: 9px; color: var(--text-mid);
-      line-height: 1.4;
-      padding-left: 19px;
-    }
-
+    .shot-frame img { display: block; width: 100%; height: auto; }
 
     /* Feature pills */
     .features {
@@ -512,13 +439,13 @@
        RIGHT PANEL — login form
     ════════════════════════════════ */
     .right-panel {
-      flex: 0 0 46%;
+      flex: 0 0 38%;
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
       align-items: center;
       padding: 32px 40px;
-      min-width: 380px;
+      min-width: 400px;
       overflow: hidden;
       overflow-x: hidden;
       scrollbar-width: thin;
@@ -851,7 +778,6 @@
         padding: 40px 28px;
       }
 
-      .query-demo, .source-network { display: none; }
 
       .right-panel {
         flex: none;
@@ -861,10 +787,9 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .demo-step, .demo-result, .orb, .brand-mark, .flow-path,
-      .flow-particle, .hub-pulse, .panel-headline em, .tathyum-tag span,
-      .feat-dot, .reveal, .form-wrap, #demoQuestion::after, .demo-label::before,
-      .output-line, .output-particle, .output-pulse {
+      .orb, .brand-mark, .wire, .stage-brain, .stage-brain .stage-icon::after, .panel-headline em, .tathyum-tag span,
+      .feat-dot, .reveal, .form-wrap, 
+      .src {
         animation: none !important;
         transition: none !important;
         opacity: 1 !important;
@@ -1000,197 +925,94 @@
     </h1>
 
     <p class="panel-sub reveal" style="animation-delay:0.2s">
-      Saarthi connects to all your files, databases, and APIs, then figures out where the answer lives — you never have to point it to the right source. It learns from your corrections, so every answer gets sharper. Secure by design, and built to run economically at scale.
+      Saarthi doesn&rsquo;t just connect to your files, databases and APIs. <strong>It understands them</strong>, even when IT isn&rsquo;t sure what is stored where. It works out what each source holds and what it means, then answers your question across all of them at once. It learns from your corrections, is secure by design, and is built to run economically at scale.
     </p>
 
-    <!-- Source network animation -->
-    <div class="source-network reveal" style="animation-delay:0.3s">
-      <svg class="network-svg" viewBox="0 0 520 156" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <defs>
-          <radialGradient id="hubGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#3B5BFF" stop-opacity="0.35"/>
-            <stop offset="100%" stop-color="#3B5BFF" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
+    <!-- Data sources → Saarthi Brain → Answer -->
+    <div class="flow reveal" id="flow" style="animation-delay:0.3s">
+      <svg class="flow-wires" id="flowWires" aria-hidden="true"></svg>
 
-        <circle cx="180" cy="78" r="64" fill="url(#hubGlow)"/>
+      <div class="flow-label l-data">Your data</div>
+      <div class="flow-label l-brain"><b>1</b>Understand</div>
+      <div class="flow-label l-reason"><b>2</b>Reason</div>
+      <div class="flow-label l-answer"><b>3</b>Answer</div>
 
-        <!-- flow paths -->
-        <path class="flow-path" d="M468,16  C 320,16  318,50  206,74"/>
-        <path class="flow-path" d="M468,47  C 340,47  338,64  206,76"/>
-        <path class="flow-path" d="M468,78  L 206,78"/>
-        <path class="flow-path" d="M468,109 C 340,109 338,92  206,80"/>
-        <path class="flow-path" d="M468,140 C 320,140 318,106 206,82"/>
-
-        <!-- traveling particles -->
-        <circle class="flow-particle" r="3" style="offset-path:path('M468,16  C 320,16  318,50  206,74'); animation-duration:3.2s; animation-delay:0s"></circle>
-        <circle class="flow-particle" r="3" style="offset-path:path('M468,47  C 340,47  338,64  206,76'); animation-duration:3.6s; animation-delay:0.5s"></circle>
-        <circle class="flow-particle" r="3" style="offset-path:path('M468,78  L 206,78'); animation-duration:2.8s; animation-delay:1s"></circle>
-        <circle class="flow-particle" r="3" style="offset-path:path('M468,109 C 340,109 338,92  206,80'); animation-duration:3.4s; animation-delay:1.5s"></circle>
-        <circle class="flow-particle" r="3" style="offset-path:path('M468,140 C 320,140 318,106 206,82'); animation-duration:3.0s; animation-delay:2s"></circle>
-
-        <!-- hub pulse rings -->
-        <circle class="hub-pulse" cx="180" cy="78" r="32"/>
-        <circle class="hub-pulse" cx="180" cy="78" r="32" style="animation-delay:1.3s"/>
-
-        <!-- hub -->
-        <circle cx="180" cy="78" r="30" fill="#0F1230" stroke="#3B5BFF" stroke-width="1.5"/>
-        <path d="M180 60 L200.5 71 V93 L180 104 L159.5 93 V71 Z" stroke="#3B5BFF" stroke-width="1.8" fill="none" stroke-linejoin="round"/>
-        <path d="M170 78h20M180 68v20" stroke="#00D4C8" stroke-width="1.6" stroke-linecap="round"/>
-
-        <!-- output: One answer -->
-        <path class="output-line" d="M150,78 L86,78"/>
-        <circle class="output-particle" r="3" style="offset-path:path('M150,78 L86,78'); animation-duration:2.2s"/>
-        <circle class="output-pulse" cx="47" cy="78" r="24"/>
-
-        <g class="src-node" style="animation-delay:0.95s">
-          <rect class="output-box" x="8" y="56" width="78" height="44" rx="10"/>
-          <text class="output-title" x="47" y="71" text-anchor="middle" dominant-baseline="central">One</text>
-          <text class="output-sub" x="47" y="89" text-anchor="middle" dominant-baseline="central">answer</text>
-        </g>
-
-        <!-- source node: Database -->
-        <g class="src-node" style="animation-delay:0.2s">
-          <circle class="node-bg" cx="468" cy="16" r="19" fill="#161936" stroke="#1F2348"/>
-          <g transform="translate(468,16)" stroke="#8D90B5" stroke-width="1.3" fill="none">
-            <ellipse cx="0" cy="-6" rx="8" ry="2.8"/>
-            <path d="M-8,-6 v9 a8,2.8 0 0 0 16,0 v-9"/>
-            <path d="M-8,-1.5 a8,2.8 0 0 0 16,0"/>
-          </g>
-          <text class="src-label" x="438" y="20" text-anchor="end">Database</text>
-        </g>
-
-        <!-- source node: API -->
-        <g class="src-node" style="animation-delay:0.35s">
-          <circle class="node-bg" cx="468" cy="47" r="19" fill="#161936" stroke="#1F2348"/>
-          <g transform="translate(468,47)" stroke="#8D90B5" stroke-width="1.3" fill="none">
-            <circle r="8.5"/>
-            <ellipse rx="3.4" ry="8.5"/>
-            <path d="M-8.5,0 h17 M-8.5,0 a8.5,8.5 0 0 0 17,0 M-8.5,0 a8.5,8.5 0 0 1 17,0"/>
-          </g>
-          <text class="src-label" x="438" y="51" text-anchor="end">APIs</text>
-        </g>
-
-        <!-- source node: Files -->
-        <g class="src-node" style="animation-delay:0.5s">
-          <circle class="node-bg" cx="468" cy="78" r="19" fill="#161936" stroke="#1F2348"/>
-          <g transform="translate(468,78)" stroke="#8D90B5" stroke-width="1.3" fill="none" stroke-linejoin="round">
-            <path d="M-6,-9 h8 l4,4 v14 h-12 z"/>
-            <path d="M2,-9 v4 h4"/>
-            <path d="M-3.5,0 h7 M-3.5,3.5 h7"/>
-          </g>
-          <text class="src-label" x="438" y="82" text-anchor="end">Files</text>
-        </g>
-
-        <!-- source node: Spreadsheets -->
-        <g class="src-node" style="animation-delay:0.65s">
-          <circle class="node-bg" cx="468" cy="109" r="19" fill="#161936" stroke="#1F2348"/>
-          <g transform="translate(468,109)" stroke="#8D90B5" stroke-width="1.3" fill="none">
-            <rect x="-8" y="-8" width="16" height="16" rx="1.5"/>
-            <path d="M-8,-2.6 h16 M-8,2.6 h16 M-2.6,-8 v16 M2.6,-8 v16"/>
-          </g>
-          <text class="src-label" x="438" y="113" text-anchor="end">Spreadsheets</text>
-        </g>
-
-        <!-- source node: Cloud Storage -->
-        <g class="src-node" style="animation-delay:0.8s">
-          <circle class="node-bg" cx="468" cy="140" r="19" fill="#161936" stroke="#1F2348"/>
-          <g transform="translate(468,140)" stroke="#8D90B5" stroke-width="1.3" fill="none" stroke-linejoin="round">
-            <path d="M-8,2 a4,4 0 0 1 0,-8 a5,5 0 0 1 9.5,-1.5 a4.5,4.5 0 0 1 1.5,9 a3,3 0 0 1 -1,0.5 z"/>
-          </g>
-          <text class="src-label" x="438" y="144" text-anchor="end">Cloud Storage</text>
-        </g>
-      </svg>
-    </div>
-    <!-- Live query demo -->
-    <div class="query-demo reveal" style="animation-delay:0.4s">
-      <div class="demo-bar">
-        <div class="demo-dot"></div>
-        <div class="demo-dot"></div>
-        <div class="demo-dot"></div>
-        <span class="demo-label">Live session</span>
+      <div class="flow-sources">
+        <div class="src">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+          Databases
+        </div>
+        <div class="src">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>
+          Files &amp; PDFs
+        </div>
+        <div class="src">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+          Spreadsheets
+        </div>
+        <div class="src">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+          APIs &amp; apps
+        </div>
+        <div class="src">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M17.5 19H8a5 5 0 1 1 1.6-9.74A6 6 0 0 1 21 11.5a4 4 0 0 1-3.5 7.5z"/></svg>
+          Cloud storage
+        </div>
       </div>
-      <div class="demo-body">
 
-        <!-- QnA -->
-        <div class="demo-chat">
-          <div class="chat-msg">
-            <div class="chat-avatar chat-avatar-user">
-              <svg width="13" height="13" fill="none" viewBox="0 0 16 16">
-                <circle cx="8" cy="8" r="7" stroke="#3B5BFF" stroke-width="1.4"/>
-                <path d="M8 7.5v4M8 5h.01" stroke="#3B5BFF" stroke-width="1.5" stroke-linecap="round"/>
-              </svg>
-            </div>
-            <div class="chat-bubble">
-              <div class="chat-role">You</div>
-              <div class="chat-text"><em id="demoQuestion"></em></div>
-            </div>
+      <div class="stage stage-brain" id="stageBrain">
+        <div class="stage-head">
+          <div class="stage-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M12 18V5"/></svg>
           </div>
-
-          <div class="chat-msg">
-            <div class="chat-avatar chat-avatar-ai">S</div>
-            <div class="chat-bubble demo-result">
-              <div class="chat-role">Saarthi AI</div>
-              <div class="demo-result-label">Product A · Q3 summary</div>
-              <div class="demo-result-value">₹2.4 Cr revenue · 14 tickets</div>
-              <div class="demo-result-sub">↑ 18.3% revenue · 3 shipments delayed &gt;48h · no source selection needed</div>
-            </div>
+          <div>
+            <div class="stage-name">Saarthi Brain</div>
+            <div class="stage-tag">Understands your data</div>
           </div>
         </div>
+        <ul>
+          <li>Discovers every table, file and API on its own</li>
+          <li>Learns what each field actually means</li>
+          <li>Maps what is stored where, and how it links up</li>
+        </ul>
+        <div class="brain-note">Works even when IT isn&rsquo;t sure what lives where. No data dictionary needed.</div>
+      </div>
 
-        <!-- Chain of thought -->
-        <div class="demo-cot">
-          <div class="cot-title">Chain of thought</div>
-
-          <div class="demo-step">
-            <div class="step-head">
-              <span class="step-num">1</span>
-              <span class="step-title">Scanning sources</span>
-              <span class="step-check">✓</span>
-            </div>
-            <div class="step-desc">3 DBs, 2 APIs, 1 file store</div>
+      <div class="stage stage-reason" id="stageReason">
+        <div class="stage-head">
+          <div class="stage-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6h2a3 3 0 0 1 3 3v0a3 3 0 0 0 3 3M8.5 18h2a3 3 0 0 0 3-3v0a3 3 0 0 1 3-3"/></svg>
           </div>
-
-          <div class="demo-step">
-            <div class="step-head">
-              <span class="step-num">2</span>
-              <span class="step-title">Source selection</span>
-              <span class="step-check">✓</span>
-            </div>
-            <div class="step-desc">sales_db, Zendesk, shipping_logs</div>
-          </div>
-
-          <div class="demo-step">
-            <div class="step-head">
-              <span class="step-num">3</span>
-              <span class="step-title">Query &amp; merge</span>
-              <span class="step-check">✓</span>
-            </div>
-            <div class="step-desc">132 rows merged</div>
-          </div>
-
-          <div class="demo-step">
-            <div class="step-head">
-              <span class="step-num">4</span>
-              <span class="step-title">Synthesis</span>
-              <span class="step-check">✓</span>
-            </div>
-            <div class="step-desc">Cross-source analysis done</div>
+          <div>
+            <div class="stage-name">Answer engine</div>
+            <div class="stage-tag">Works across sources</div>
           </div>
         </div>
+        <ul>
+          <li>Picks the right sources for your question</li>
+          <li>Queries and joins across them</li>
+          <li>Checks the result against your data</li>
+        </ul>
+      </div>
 
+      <div class="stage stage-answer" id="stageAnswer">
+        <div class="stage-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>
+        </div>
+        <div class="stage-name">One verified answer</div>
+        <div class="stage-tag">With charts, tables and the reasoning behind it</div>
       </div>
     </div>
 
     <!-- Feature pills -->
-    <div class="features reveal" style="animation-delay:0.5s">
+    <div class="features reveal" style="animation-delay:0.4s">
       <div class="feat">
         <div class="feat-dot" style="background:#3B5BFF;"></div>
-        Connects files, databases &amp; APIs
+        Understands data it has never seen
       </div>
       <div class="feat">
         <div class="feat-dot" style="background:#00D4C8; animation-delay:0.3s;"></div>
-        Auto-discovers the right source
+        Answers across every source at once
       </div>
       <div class="feat">
         <div class="feat-dot" style="background:#22D3A0; animation-delay:0.6s;"></div>
@@ -1203,6 +1025,20 @@
       <div class="feat">
         <div class="feat-dot" style="background:#9B8FFF; animation-delay:1.2s;"></div>
         Built to run economically
+      </div>
+    </div>
+
+    <!-- Real product screenshot -->
+    <div class="product-shot reveal" style="animation-delay:0.5s">
+      <div class="shot-head">
+        <span class="shot-kicker">Saarthi in action</span>
+        <span class="shot-caption">One question answered across loans, branches and products: verified, charted, with its chain of thought.</span>
+      </div>
+      <div class="shot-frame">
+        <div class="shot-bar"><i></i><i></i><i></i><span>Saarthi · Chat</span></div>
+        <img src="{{ url_for('static', filename='images/saarthi-product.webp') }}"
+             alt="Saarthi chat answering a loan question with a verified answer, a monthly trend chart by region, and a chain-of-thought panel"
+             loading="lazy" width="1919" height="911" />
       </div>
     </div>
 
@@ -1509,41 +1345,88 @@
     }
   }
 
-  /* Looping typewriter + chain-of-thought demo */
-  const demoText = "How did our top product perform last quarter, including support tickets and shipping delays?";
-  const demoEl = document.getElementById('demoQuestion');
-  const stepEls = document.querySelectorAll('.demo-step');
-  const resultEl = document.querySelector('.demo-result');
+  /* Draw the animated wires: sources → brain → answer engine → answer */
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SVGNS = 'http://www.w3.org/2000/svg';
 
-  function runDemo() {
-    demoEl.textContent = '';
-    stepEls.forEach(s => s.classList.remove('show'));
-    resultEl.classList.remove('show');
+  function drawFlowWires() {
+    const flow = document.getElementById('flow');
+    const svg = document.getElementById('flowWires');
+    if (!flow || !svg) return;
+    svg.innerHTML = '';
+    if (getComputedStyle(svg).display === 'none') return;
 
-    if (reduced) {
-      demoEl.textContent = demoText;
-      stepEls.forEach(s => s.classList.add('show'));
-      resultEl.classList.add('show');
-      return;
+    const box = flow.getBoundingClientRect();
+    const rel = el => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top,
+               cy: r.top - box.top + r.height / 2 };
+    };
+    const brain = rel(document.getElementById('stageBrain'));
+    const reason = rel(document.getElementById('stageReason'));
+    const answer = rel(document.getElementById('stageAnswer'));
+
+    function wire(d, cls, pulseCls, dur, delay) {
+      const p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('class', 'wire ' + cls);
+      svg.appendChild(p);
+      if (reduced) return;
+      const c = document.createElementNS(SVGNS, 'circle');
+      c.setAttribute('r', '3');
+      c.setAttribute('class', pulseCls);
+      const m = document.createElementNS(SVGNS, 'animateMotion');
+      m.setAttribute('dur', dur + 's');
+      m.setAttribute('begin', delay + 's');
+      m.setAttribute('repeatCount', 'indefinite');
+      m.setAttribute('path', d);
+      c.appendChild(m);
+      svg.appendChild(c);
     }
+    const curve = (x1, y1, x2, y2) => {
+      const mx = (x1 + x2) / 2;
+      return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    };
 
-    let i = 0;
-    function type() {
-      if (i <= demoText.length) {
-        demoEl.textContent = demoText.slice(0, i);
-        i++;
-        setTimeout(type, 22);
+    const srcs = document.querySelectorAll('.flow-sources .src');
+    const n = srcs.length;
+    const span = Math.min(brain.b - brain.t - 40, 110);
+    const sourcesInRow = srcs.length && getComputedStyle(srcs[0].parentElement).flexDirection === 'row';
+    srcs.forEach((el, i) => {
+      const s = rel(el);
+      let d;
+      if (sourcesInRow) {
+        /* sources above the brain: drop down into its top edge */
+        const w = Math.min(brain.r - brain.l - 40, 140);
+        const tx = (brain.l + brain.r) / 2 - w / 2 + (n > 1 ? (w * i) / (n - 1) : w / 2);
+        const sx = (s.l + s.r) / 2, my = (s.b + brain.t) / 2;
+        d = `M${sx},${s.b} C${sx},${my} ${tx},${my} ${tx},${brain.t}`;
       } else {
-        stepEls.forEach((s, idx) => setTimeout(() => s.classList.add('show'), idx * 600));
-        setTimeout(() => resultEl.classList.add('show'), stepEls.length * 600 + 300);
+        const ty = brain.cy - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
+        d = curve(s.r, s.cy, brain.l, ty);
       }
-    }
-    type();
+      wire(d, 'wire-in', 'pulse-in', 2.6 + (i % 3) * 0.4, i * 0.45);
+    });
+    [-14, 0, 14].forEach((off, i) => {
+      wire(curve(brain.r, brain.cy + off, reason.l, reason.cy + off), 'wire-mid', 'pulse-mid', 1.8, 0.6 + i * 0.5);
+    });
+    wire(curve(reason.r, reason.cy, answer.l, answer.cy), 'wire-out', 'pulse-out', 1.6, 1.2);
   }
 
-  runDemo();
-  if (!reduced) setInterval(runDemo, 11500);
+  /* Light up sources one by one, as if the brain is reading them */
+  function cycleSources() {
+    const srcs = document.querySelectorAll('.flow-sources .src');
+    let i = 0;
+    setInterval(() => {
+      srcs.forEach((s, j) => s.classList.toggle('lit', j === i));
+      i = (i + 1) % srcs.length;
+    }, 900);
+  }
+
+  window.addEventListener('load', drawFlowWires);
+  window.addEventListener('resize', () => { clearTimeout(window.__wireT); window.__wireT = setTimeout(drawFlowWires, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawFlowWires);
+  if (!reduced) cycleSources();
 
   /* Inline form feedback, replacing blocking alert() popups */
   function showFormMessage(text, type) {
