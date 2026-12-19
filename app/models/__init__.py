@@ -28,7 +28,7 @@ from .api_connector import ApiConnector
 from .mcp_connector import McpConnector
 from .file_resource import FileResource
 
-from .chat import ChatSession
+from .chat import ChatSession, ChatMessage
 from .model_config import ModelConfiguration
 from .user_model_pipeline import UserModelPipeline
 from .feedback import ResponseFeedback
@@ -55,6 +55,7 @@ __all__ = [
     'McpConnector',
     'FileResource',
     'ChatSession',
+    'ChatMessage',
     'ModelConfiguration',
     'ResponseFeedback',
     'QueryLog',

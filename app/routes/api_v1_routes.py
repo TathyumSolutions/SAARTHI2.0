@@ -64,7 +64,7 @@ def chat():
               example: external-123
             chat_history:
               type: array
-              description: Optional prior chat messages for context.
+              description: "Optional prior messages, each with role (user or assistant) and content. When left out and session_id is sent, that session's stored turns are used."
               items:
                 type: object
             system_instructions:
