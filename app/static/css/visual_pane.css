@@ -78,7 +78,7 @@
 .sv-note { color: var(--sv-warn); font-size: 12.5px; }
 
 .sv-heading { margin: 12px 0 6px; }
-.sv-title { font-size: 14px; font-weight: 600; color: #F1F5F9; }
+.sv-title { font-size: 14px; font-weight: 600; color: var(--sv-text); }
 .sv-question { font-size: 12px; color: var(--sv-muted); margin-top: 2px; }
 
 .sv-body { min-width: 0; }
