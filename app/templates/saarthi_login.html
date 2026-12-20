@@ -403,6 +403,9 @@
       letter-spacing: 0.3px;
     }
     .shot-frame img { display: block; width: 100%; height: auto; }
+    .shot-frame img.shot-light { display: none; }
+    html[data-theme="light"] .shot-frame img.shot-light { display: block; }
+    html[data-theme="light"] .shot-frame img.shot-dark { display: none; }
 
     /* Feature pills */
     .features {
@@ -1036,9 +1039,13 @@
       </div>
       <div class="shot-frame">
         <div class="shot-bar"><i></i><i></i><i></i><span>Saarthi · Chat</span></div>
-        <img src="{{ url_for('static', filename='images/saarthi-product.webp') }}"
+        <!-- One screenshot per theme; CSS shows the one matching <html data-theme> -->
+        <img class="shot-light" src="{{ url_for('static', filename='images/saarthi-product.webp') }}"
              alt="Saarthi chat answering a loan question with a verified answer, a monthly trend chart by region, and a chain-of-thought panel"
              loading="lazy" width="1919" height="911" />
+        <img class="shot-dark" src="{{ url_for('static', filename='images/saarthi-product-dark.webp') }}"
+             alt="Saarthi chat answering a loan question with a verified answer, a monthly trend chart by region, and a chain-of-thought panel"
+             loading="lazy" width="1916" height="911" />
       </div>
     </div>
 
@@ -1170,11 +1177,10 @@
 
     <p class="tathyum-tag">Powered by <span>Tathyum Intelligence</span></p>
 
-    <!-- Dark / Light / System (same choice as Settings > Appearance) -->
+    <!-- Dark / Light (same choice as Settings > Appearance) -->
     <div class="auth-theme-switch" role="radiogroup" aria-label="Theme">
       <input type="radio" name="theme" id="themeDark" value="dark"><label for="themeDark">Dark</label>
       <input type="radio" name="theme" id="themeLight" value="light"><label for="themeLight">Light</label>
-      <input type="radio" name="theme" id="themeSystem" value="system"><label for="themeSystem">System</label>
     </div>
   </div>
 </div>

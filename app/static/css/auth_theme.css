@@ -59,7 +59,7 @@
     stroke: #555A7A;
 }
 
-/* ── Dark / Light / System switch (under the sign-in form) ── */
+/* ── Dark / Light switch (under the sign-in form) ── */
 .auth-theme-switch {
     display: flex;
     width: max-content;

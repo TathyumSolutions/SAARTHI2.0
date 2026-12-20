@@ -1,13 +1,12 @@
 /**
- * Saarthi theme (Dark / Light / System).
+ * Saarthi theme (Dark / Light).
  *
  * Loaded synchronously in <head> so the saved theme is applied to <html>
  * before the first paint (no flash of the wrong theme). The choice is kept
- * per browser in localStorage; "system" follows the OS colour-scheme and
- * updates live when the OS setting changes.
+ * per browser in localStorage.
  *
  * API (window.SaarthiTheme):
- *   getPreference()  -> 'dark' | 'light' | 'system'
+ *   getPreference()  -> 'dark' | 'light'
  *   setPreference(p) -> saves and applies p
  *   current()        -> the applied theme, 'dark' | 'light'
  * Every change fires a 'saarthi:themechange' event on window with
@@ -17,26 +16,28 @@
     'use strict';
 
     const STORAGE_KEY = 'saarthi.theme';
-    const PREFERENCES = ['dark', 'light', 'system'];
+    const PREFERENCES = ['dark', 'light'];
     const DEFAULT_PREFERENCE = 'dark';
-    const osQuery = window.matchMedia('(prefers-color-scheme: light)');
 
     function readPreference() {
         try {
             const saved = localStorage.getItem(STORAGE_KEY);
-            return PREFERENCES.includes(saved) ? saved : DEFAULT_PREFERENCE;
+            if (PREFERENCES.includes(saved)) return saved;
+            // The old "System" option is gone: keep what those users were
+            // seeing by saving the OS setting once as their fixed choice.
+            if (saved === 'system') {
+                const migrated = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+                localStorage.setItem(STORAGE_KEY, migrated);
+                return migrated;
+            }
+            return DEFAULT_PREFERENCE;
         } catch {
             return DEFAULT_PREFERENCE; // storage blocked (privacy mode)
         }
     }
 
-    function resolve(preference) {
-        if (preference === 'system') return osQuery.matches ? 'light' : 'dark';
-        return preference;
-    }
-
     function apply(preference) {
-        const theme = resolve(preference);
+        const theme = preference;
         const root = document.documentElement;
         root.dataset.theme = theme;
         root.style.colorScheme = theme; // native form controls and scrollbars
@@ -53,10 +54,6 @@
         }
         apply(preference);
     }
-
-    osQuery.addEventListener('change', () => {
-        if (readPreference() === 'system') apply('system');
-    });
 
     // Keep other open tabs in step with a change made in this one.
     window.addEventListener('storage', (event) => {

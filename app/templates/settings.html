@@ -74,7 +74,7 @@
     .sl-edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
     .sl-save-msg { font-size: 12px; margin-left: 6px; }
 
-    /* Appearance: Dark / Light / System segmented control */
+    /* Appearance: Dark / Light segmented control */
     .theme-switch { display: inline-flex; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; }
     .theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
     .theme-switch label { padding: 7px 16px; font-size: 13px; cursor: pointer; color: var(--text-secondary); background: var(--dark-bg); border-left: 1px solid var(--border-color); user-select: none; }
@@ -102,12 +102,11 @@
                 <div class="setting-row">
                     <div>
                         <div class="setting-label" id="themeLabel">Theme</div>
-                        <div class="setting-desc">System follows your computer's setting. Saved in this browser and applied right away.</div>
+                        <div class="setting-desc">Saved in this browser and applied right away.</div>
                     </div>
                     <div class="theme-switch" role="radiogroup" aria-labelledby="themeLabel">
                         <input type="radio" name="theme" id="themeDark" value="dark"><label for="themeDark">Dark</label>
                         <input type="radio" name="theme" id="themeLight" value="light"><label for="themeLight">Light</label>
-                        <input type="radio" name="theme" id="themeSystem" value="system"><label for="themeSystem">System</label>
                     </div>
                 </div>
             </div>

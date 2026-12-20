@@ -1,5 +1,5 @@
 /**
- * Dark / Light / System switch: binds every <input type="radio" name="theme">
+ * Dark / Light switch: binds every <input type="radio" name="theme">
  * on the page to window.SaarthiTheme (js/theme.js, loaded in <head>).
  * Used by Settings > Appearance and the sign-in page.
  */
