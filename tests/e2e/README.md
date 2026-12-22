@@ -13,7 +13,7 @@ server is started inside the test run (`server.py`) with:
 | AI router (OpenAI / Ollama) | `fake_smart_response`: fixed answers for a few known questions |
 | Email | kept in `server.OUTBOX` (the sign-up test follows the link from it) |
 | Rate limits | off |
-| Chart.js CDN | pinned copy 4.4.7 from the npm registry, cached in `.cache/` |
+| Chart libraries on cdn.jsdelivr.net (Chart.js 4.4.7, ECharts 5.5.1) | pinned copies from the npm registry, cached in `.cache/` |
 
 So these tests check **the screens and the flows**, not answer quality.
 
@@ -69,7 +69,7 @@ Password for all: `Passw0rd!`. Each user has a "Test Model" configuration.
 |---|---|
 | `test_pages_smoke.py` | All 63 pages open for a signed-in admin with no JavaScript errors and no HTTP 500 from their API calls; login page; signed-out users are sent to login |
 | `test_account_journeys.py` | Sign in, wrong password, sign out; sign up, verify email from the link, then sign in; company sign-up waits for admin approval; another company's admin cannot see the request |
-| `test_chat_journeys.py` | Chat bar model (saved, and picked by a new user); answer + insight + Chart.js chart (top 5) + Excel download of all rows; single-figure card + SQL; Like saved against the query; Dislike asks for and saves remarks; conversation in Recents reopens; question shows in Query Logs |
+| `test_chat_journeys.py` | Chat bar model (saved, and picked by a new user); answer + insight + chart (top 5, Chart.js or ECharts) + Excel download of all rows; single-figure card + SQL; Like saved against the query; Dislike asks for and saves remarks; conversation in Recents reopens; question shows in Query Logs |
 | `test_data_journeys.py` | Upload a CSV on Spreadsheets and preview it; admin shares it with one colleague in Resource Mapping, who then sees it on Data Sources while a user from another company does not |
 | `test_alert_journey.py` | Create an alert from a new question, with a suggested rule and amount; it appears on the Alerts list |
 

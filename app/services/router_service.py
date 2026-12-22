@@ -2755,7 +2755,6 @@ that appears inside it.
                 "steps": master_steps,
                 "chain_of_thought": master_steps,
                 "router_decision": "MULTI",
-                "sources": combined_sources,
                 "execution_type": "fresh",
                 "query_code": query_code,
                 "sources": combined_sources,

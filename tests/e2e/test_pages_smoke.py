@@ -39,6 +39,10 @@ KNOWN_ISSUES = {
 }
 
 
+# Pages that now forward to another page on purpose.
+REDIRECTS = {"/api_mode": "/settings#gateway"}  # API Mode moved to Settings > Saarthi Gateway
+
+
 @pytest.fixture(scope="module")
 def token(browser, live_server):
     """Erin's login token, shared by every page check."""
@@ -60,7 +64,8 @@ def test_page_loads_without_errors(page, token, path):
     page.wait_for_load_state("networkidle")
 
     assert response.status == 200
-    assert page.url.endswith(path), f"redirected to {page.url}"
+    want = REDIRECTS.get(path, path)
+    assert page.url.endswith(want), f"redirected to {page.url}"
     assert page.title().endswith("Saarthi"), page.title()
     assert not page.js_errors, f"JavaScript errors on {path}: {page.js_errors}"
     assert not page.server_errors, f"Server errors on {path}: {page.server_errors}"

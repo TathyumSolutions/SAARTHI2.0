@@ -10,8 +10,8 @@ Playwright fixtures for Saarthi's browser tests.
   final screen to tests/e2e/artifacts/.
 - `other_page()`: opens a second, separate browser (another person) with
   the same set-up, inside one test.
-- Chart.js is served from a pinned copy (4.4.7, from the npm registry,
-  cached in tests/e2e/.cache) instead of the CDN, so charts draw the same
+- Chart.js and ECharts are served from pinned copies (CDN_LIBS, from the npm
+  registry, cached in tests/e2e/.cache) instead of the CDN, so charts draw the same
   way everywhere, even without internet access. Google Fonts and the API
   docs viewer script are answered with an empty file.
 """
@@ -32,7 +32,13 @@ from tests.e2e import server as srv  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARTIFACTS = os.path.join(HERE, "artifacts")
 CACHE = os.path.join(HERE, ".cache")
-CHART_JS_VERSION = "4.4.7"
+# Chart libraries the pages load from cdn.jsdelivr.net, served from the npm
+# registry instead (same files), so the tests work where the CDN is blocked.
+# (URL pattern, npm package, version, file inside the package)
+CDN_LIBS = [
+    (r"https://cdn\.jsdelivr\.net/npm/chart\.js.*", "chart.js", "4.4.7", "package/dist/chart.umd.js"),
+    (r"https://cdn\.jsdelivr\.net/npm/echarts@.*", "echarts", "5.5.1", "package/dist/echarts.min.js"),
+]
 
 
 def pytest_collection_modifyitems(config, items):
@@ -52,26 +58,36 @@ def live_server():
     server.stop()
 
 
-@pytest.fixture(scope="session")
-def chart_js():
-    """Chart.js UMD bundle bytes, or None to let the CDN request through."""
-    path = os.path.join(CACHE, f"chart-{CHART_JS_VERSION}.umd.js")
+def _npm_file(package, version, member):
+    """A file from an npm package, cached in tests/e2e/.cache; None if offline."""
+    path = os.path.join(CACHE, f"{package}-{version}-{os.path.basename(member)}")
     if not os.path.exists(path):
         try:
             import requests
-            url = f"https://registry.npmjs.org/chart.js/-/chart.js-{CHART_JS_VERSION}.tgz"
-            tgz = requests.get(url, timeout=30)
+            url = f"https://registry.npmjs.org/{package}/-/{package.split('/')[-1]}-{version}.tgz"
+            tgz = requests.get(url, timeout=60)
             tgz.raise_for_status()
             with tarfile.open(fileobj=io.BytesIO(tgz.content)) as tf:
-                data = tf.extractfile("package/dist/chart.umd.js").read()
+                data = tf.extractfile(member).read()
             os.makedirs(CACHE, exist_ok=True)
             with open(path, "wb") as fh:
                 fh.write(data)
         except Exception as exc:  # pragma: no cover - offline fallback
-            print(f"[e2e] Could not fetch Chart.js {CHART_JS_VERSION} ({exc}); using the CDN")
+            print(f"[e2e] Could not fetch {package} {version} ({exc}); using the CDN")
             return None
     with open(path, "rb") as fh:
         return fh.read()
+
+
+@pytest.fixture(scope="session")
+def cdn_libs():
+    """[(compiled URL pattern, file bytes)] for every library that could be fetched."""
+    out = []
+    for pattern, package, version, member in CDN_LIBS:
+        data = _npm_file(package, version, member)
+        if data is not None:
+            out.append((re.compile(pattern), data))
+    return out
 
 
 @pytest.fixture(scope="session")
@@ -82,13 +98,18 @@ def browser():
         b.close()
 
 
-def _open_page(browser, live_server, chart_js):
+def _serve_js(data):
+    # A one-argument handler: Playwright passes the request as a second
+    # argument to handlers that take two, which would replace `data`.
+    return lambda route: route.fulfill(body=data, content_type="application/javascript")
+
+
+def _open_page(browser, live_server, cdn_libs):
     """A new browser (context) and tab with the CDN handling and recorders."""
     context = browser.new_context(base_url=live_server.url, viewport={"width": 1440, "height": 900},
                                   accept_downloads=True)
-    if chart_js is not None:
-        context.route(re.compile(r"https://cdn\.jsdelivr\.net/npm/chart\.js.*"),
-                      lambda route: route.fulfill(body=chart_js, content_type="application/javascript"))
+    for pattern, data in cdn_libs:
+        context.route(pattern, _serve_js(data))
     context.route(re.compile(r"https://fonts\.(googleapis|gstatic)\.com/.*"),
                   lambda route: route.fulfill(body="", content_type="text/css"))
     context.route(re.compile(r"https://unpkg\.com/.*"),
@@ -119,21 +140,21 @@ def _screenshot(pg, name):
 
 
 @pytest.fixture
-def page(browser, live_server, chart_js, request):
-    pg = _open_page(browser, live_server, chart_js)
+def page(browser, live_server, cdn_libs, request):
+    pg = _open_page(browser, live_server, cdn_libs)
     yield pg
     _screenshot(pg, request.node.name)
     pg.context.close()
 
 
 @pytest.fixture
-def other_page(browser, live_server, chart_js, request):
+def other_page(browser, live_server, cdn_libs, request):
     """Opens a second, separate browser (another person) during a test:
     `admin = other_page()`. Each is screenshotted and closed at the end."""
     opened = []
 
     def _open():
-        pg = _open_page(browser, live_server, chart_js)
+        pg = _open_page(browser, live_server, cdn_libs)
         opened.append(pg)
         return pg
     yield _open

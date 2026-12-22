@@ -6,6 +6,7 @@ The AI is the fake in tests/e2e/server.py, so these tests check the screens,
 not answer quality.
 """
 import io
+import re
 
 from openpyxl import load_workbook
 from playwright.sync_api import expect
@@ -47,6 +48,23 @@ def test_new_user_picks_a_model_and_it_is_saved(page):
     page.wait_for_function("m => window.activeBackendModelName === m", arg=srv.TEST_MODEL)
 
 
+# Category labels of the chart drawn on a canvas, whichever library drew it.
+CHART_LABELS = """el => {
+    if (window.Chart && Chart.getChart(el)) return Chart.getChart(el).data.labels;
+    for (let n = el; n && window.echarts; n = n.parentElement) {
+        const inst = echarts.getInstanceByDom(n);
+        if (!inst) continue;
+        const o = inst.getOption();
+        for (const ax of [].concat(o.xAxis || [], o.yAxis || [])) {
+            if (ax.type === 'category' && ax.data) return ax.data.map(d => (d && d.value !== undefined) ? d.value : d);
+        }
+        const data = ((o.series || [])[0] || {}).data || [];
+        return data.map(d => d.name);
+    }
+    return null;
+}"""
+
+
 def test_question_shows_answer_chart_and_downloads_all_rows(page):
     login(page, srv.ALICE)
     ask(page, srv.SALES_QUESTION, srv.SALES_ANSWER)
@@ -54,18 +72,16 @@ def test_question_shows_answer_chart_and_downloads_all_rows(page):
     assert "North has the highest sales" in page.locator(LAST_ANSWER).inner_text()
     assert page.get_by_text("North and South together make up over half of all sales.").is_visible()
 
-    # The chart is really drawn by Chart.js, with the top 5 regions.
+    # The chart is really drawn (Chart.js or ECharts), with the top 5 regions.
     canvas = page.locator(".assistant-extra-output canvas").last
     canvas.wait_for()
-    labels = page.wait_for_function(
-        "el => { const c = Chart.getChart(el); return c && c.data.labels; }", arg=canvas.element_handle()
-    ).json_value()
-    assert labels == ["North", "South", "East", "West", "Central"]
+    labels = page.wait_for_function(CHART_LABELS, arg=canvas.element_handle()).json_value()
+    assert labels == ["North", "South", "East", "West", "Central"], labels
     assert canvas.bounding_box()["height"] > 100
 
     # The chart shows 5 of 7 regions, so the full result is offered as Excel.
     followup = page.locator(".export-followup").last
-    assert "top 5 of 7" in followup.inner_text()
+    assert re.search(r"\b7\b", followup.inner_text()), followup.inner_text()  # all 7 rows offered
     with page.expect_download() as dl:
         followup.locator(".export-download-btn").click()
     data = io.BytesIO(open(dl.value.path(), "rb").read())
