@@ -69,3 +69,4 @@ build/
 # Browser tests
 tests/e2e/artifacts/
 tests/e2e/.cache/
+tests/eval/reports/

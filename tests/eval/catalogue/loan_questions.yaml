@@ -1,0 +1,318 @@
+# docs/LoanQestions.txt - 15 graded questions against lending_demo_db.
+#
+# The text file gives no expected answers, only notes on what each tests.
+# The SQL below is the answer under the definition written in `notes`.
+# Two questions are deliberately ambiguous ("last financial year" and
+# "collection efficiency"): a different, clearly stated definition can be
+# right too, so their numbers are marked definition_dependent and a miss
+# there shows as PARTIAL, not FAIL.
+
+bank: loan_questions
+source_doc: docs/LoanQestions.txt
+database: lending_demo_db
+
+params:
+  as_of: "2026-08-22"
+  fy_start: "2025-04-01"    # last financial year (April-March) before :as_of
+  fy_end: "2026-03-31"
+  m12_start: "2025-08-01"   # last 12 complete months
+  m12_end: "2026-07-31"
+
+preamble: "Answer as of {as_of}: treat {as_of} as today."
+
+questions:
+
+- id: LQ-S1
+  category: 1 Simple (DB)
+  question: How many active branches are there in each region?
+  expect_sources: [Database]
+  reference:
+  - name: by_region
+    sql: |
+      SELECT region, COUNT(*) AS branches FROM branches WHERE is_active GROUP BY region ORDER BY region
+    keys: [branches]
+
+- id: LQ-S2
+  category: 1 Simple (DB)
+  question: Which loan products have a maximum tenure above 60 months?
+  expect_sources: [Database]
+  reference:
+  - name: products
+    sql: |
+      SELECT product_code, product_name, max_tenure_months FROM loan_products
+      WHERE max_tenure_months > 60 ORDER BY product_code
+    keys: [max_tenure_months]
+    text_keys: [product_name]
+
+- id: LQ-S3
+  category: 1 Simple (DB)
+  question: How many customers have KYC status Pending?
+  expect_sources: [Database]
+  reference:
+  - name: count
+    sql: SELECT COUNT(*) AS customers FROM customers WHERE kyc_status = 'Pending'
+    keys: [customers]
+
+- id: LQ-S4
+  category: 1 Simple (DB)
+  question: What is the total disbursed amount across all Active loans?
+  expect_sources: [Database]
+  reference:
+  - name: total
+    sql: SELECT SUM(disbursed_amount) AS disbursed FROM loans WHERE loan_status = 'Active'
+    keys: [disbursed]
+
+- id: LQ-S5
+  category: 1 Simple (DB)
+  question: How many collection receipts came through UPI versus NACH?
+  expect_sources: [Database]
+  notes: All receipts, including the few dated after :as_of (the generator posts receipts up to 2026-10-10).
+  reference:
+  - name: by_mode
+    sql: |
+      SELECT payment_mode, COUNT(*) AS receipts FROM collections
+      WHERE payment_mode IN ('UPI', 'NACH') GROUP BY payment_mode ORDER BY payment_mode
+    keys: [receipts]
+
+- id: LQ-M1
+  category: 2 Medium (DB)
+  question: What is the total disbursed amount and average interest rate per product category?
+  expect_sources: [Database]
+  notes: Simple average of loans.interest_rate.
+  reference:
+  - name: by_category
+    sql: |
+      SELECT p.category, SUM(l.disbursed_amount) AS disbursed, ROUND(AVG(l.interest_rate), 2) AS avg_rate
+      FROM loans l JOIN loan_products p ON p.product_id = l.product_id
+      GROUP BY p.category ORDER BY p.category
+    keys: [disbursed, avg_rate]
+
+- id: LQ-M2
+  category: 2 Medium (DB)
+  question: Which 10 branches have the highest number of NPA loans, and what is each one's NPA share of its total loans?
+  expect_sources: [Database]
+  notes: NPA = loans.npa_flag; booking branch = loans.branch_id.
+  reference:
+  - name: top10
+    sql: |
+      SELECT b.branch_code, b.branch_name,
+             COUNT(*) FILTER (WHERE l.npa_flag) AS npa_loans, COUNT(*) AS loans,
+             ROUND(100.0 * COUNT(*) FILTER (WHERE l.npa_flag) / COUNT(*), 2) AS npa_share_pct
+      FROM loans l JOIN branches b ON b.branch_id = l.branch_id
+      GROUP BY b.branch_code, b.branch_name
+      ORDER BY npa_loans DESC, b.branch_code LIMIT 10
+    keys: [npa_loans, npa_share_pct]
+    text_keys: [branch_name]
+
+- id: LQ-M3
+  category: 2 Medium (DB)
+  question: What is the application approval rate by product, and what are the top 3 rejection reasons overall?
+  expect_sources: [Database]
+  notes: Rate = Approved / (Approved + Rejected); Withdrawn is left out. Approved / all applications is also defensible if stated.
+  reference:
+  - name: approval_by_product
+    sql: |
+      SELECT p.product_name,
+             ROUND(100.0 * COUNT(*) FILTER (WHERE la.status = 'Approved')
+                   / NULLIF(COUNT(*) FILTER (WHERE la.status IN ('Approved', 'Rejected')), 0), 2) AS approval_pct
+      FROM loan_applications la JOIN loan_products p ON p.product_id = la.product_id
+      GROUP BY p.product_name ORDER BY p.product_name
+    keys: [approval_pct]
+    definition_dependent: true
+  - name: top3_reasons
+    sql: |
+      SELECT rejection_reason, COUNT(*) AS applications FROM loan_applications
+      WHERE status = 'Rejected' GROUP BY rejection_reason ORDER BY applications DESC LIMIT 3
+    keys: [applications]
+    text_keys: [rejection_reason]
+
+- id: LQ-M4
+  category: 2 Medium (DB)
+  question: Which agents sourced the most disbursed loans last financial year, and what was their total sanctioned amount?
+  expect_sources: [Database]
+  notes: Last financial year = 1 April 2025 to 31 March 2026, by disbursement_date. loans has no agent_id - the path is loans -> loan_applications -> agents. Top 10 by loan count.
+  reference:
+  - name: top10
+    sql: |
+      SELECT a.agent_code, a.agent_name, COUNT(*) AS loans, SUM(l.sanctioned_amount) AS sanctioned
+      FROM loans l
+      JOIN loan_applications la ON la.application_id = l.application_id
+      JOIN agents a ON a.agent_id = la.agent_id
+      WHERE l.disbursement_date BETWEEN %(fy_start)s AND %(fy_end)s
+      GROUP BY a.agent_code, a.agent_name
+      ORDER BY loans DESC, sanctioned DESC, a.agent_code LIMIT 10
+    keys: [loans, sanctioned]
+    text_keys: [agent_code]
+    definition_dependent: true
+  facts:
+  - label: financial year read as April-March
+    any_of: ['April', 'Apr', 'FY ?20?25', '2025-04-01', '2025-26', '2025/26']
+
+- id: LQ-M5
+  category: 2 Medium (DB)
+  question: What is the average CIBIL score and average monthly income of customers by occupation, for those with at least one active loan?
+  expect_sources: [Database]
+  reference:
+  - name: by_occupation
+    sql: |
+      SELECT c.occupation, COUNT(*) AS customers, ROUND(AVG(c.cibil_score), 1) AS avg_cibil,
+             ROUND(AVG(c.monthly_income), 2) AS avg_income
+      FROM customers c
+      WHERE EXISTS (SELECT 1 FROM loans l WHERE l.customer_id = c.customer_id AND l.loan_status = 'Active')
+      GROUP BY c.occupation ORDER BY c.occupation
+    keys: [avg_cibil, avg_income]
+
+- id: LQ-C1
+  category: 3 Complicated (DB)
+  question: For each disbursement-month cohort, what percentage of loans ever crossed 90 DPD within 12 months of disbursement, split by product?
+  expect_sources: [Database]
+  notes: A loan counts if any installment due within 12 months of disbursement has dpd_days > 90.
+  reference:
+  - name: cohorts
+    sql: |
+      WITH hit AS (
+        SELECT DISTINCT rs.loan_id FROM repayment_schedule rs JOIN loans l ON l.loan_id = rs.loan_id
+        WHERE rs.due_date < l.disbursement_date + interval '12 months' AND rs.dpd_days > 90)
+      SELECT date_trunc('month', l.disbursement_date)::date AS cohort_month, p.product_name,
+             COUNT(*) AS loans, COUNT(h.loan_id) AS crossed_90,
+             ROUND(100.0 * COUNT(h.loan_id) / COUNT(*), 2) AS crossed_pct
+      FROM loans l JOIN loan_products p ON p.product_id = l.product_id
+      LEFT JOIN hit h ON h.loan_id = l.loan_id
+      GROUP BY 1, 2 ORDER BY 1, 2
+    keys: [crossed_pct]
+    definition_dependent: true
+
+- id: LQ-C2
+  category: 3 Complicated (DB)
+  question: What is the monthly collection efficiency (amount collected / EMI due) by region for the last 12 months, and which regions declined three months in a row?
+  expect_sources: [Database]
+  notes: >
+    Efficiency = principal + interest received in the month / EMI due in the
+    month, for the 12 complete months Aug 2025 - Jul 2026. "Declined three
+    months in a row" = three consecutive month-on-month falls.
+  reference:
+  - name: monthly
+    sql: &lq_c2 |
+      WITH due AS (
+        SELECT b.region, date_trunc('month', rs.due_date)::date AS month, SUM(rs.emi_due) AS emi_due
+        FROM repayment_schedule rs JOIN loans l ON l.loan_id = rs.loan_id JOIN branches b ON b.branch_id = l.branch_id
+        WHERE rs.due_date BETWEEN %(m12_start)s AND %(m12_end)s GROUP BY 1, 2),
+      got AS (
+        SELECT b.region, date_trunc('month', c.collection_date)::date AS month,
+               SUM(c.principal_component + c.interest_component) AS collected
+        FROM collections c JOIN loans l ON l.loan_id = c.loan_id JOIN branches b ON b.branch_id = l.branch_id
+        WHERE c.collection_date BETWEEN %(m12_start)s AND %(m12_end)s GROUP BY 1, 2),
+      eff AS (
+        SELECT d.region, d.month, ROUND(100 * COALESCE(g.collected, 0) / d.emi_due, 2) AS efficiency_pct
+        FROM due d LEFT JOIN got g USING (region, month))
+    sql_tail: SELECT * FROM eff ORDER BY region, month
+    keys: [efficiency_pct]
+    definition_dependent: true
+  - name: declining_regions
+    role: info
+    sql: *lq_c2
+    sql_tail: |
+      , s AS (SELECT region, month, efficiency_pct,
+                     LAG(efficiency_pct, 1) OVER w AS p1, LAG(efficiency_pct, 2) OVER w AS p2,
+                     LAG(efficiency_pct, 3) OVER w AS p3
+              FROM eff WINDOW w AS (PARTITION BY region ORDER BY month))
+      SELECT region, MIN(month) AS first_streak_end FROM s
+      WHERE efficiency_pct < p1 AND p1 < p2 AND p2 < p3 GROUP BY region ORDER BY region
+    text_keys: [region]
+  facts:
+  - label: no region fell three months in a row (the correct answer)
+    any_of: ['(no|none|not any|neither).{0,60}(region|declin|consecutive|in a row)', 'did not decline']
+  - label: states the efficiency formula
+    any_of: ['collected.{0,40}(divided|/|÷|over).{0,40}(EMI|due)', 'formula', 'defin']
+
+- id: LQ-C3
+  category: 3 Complicated (DB)
+  question: As of the latest snapshot date, what is the total provisioning amount by asset classification and product category, and which 5 branches carry the highest provisioning as a percentage of outstanding principal?
+  expect_sources: [Database]
+  reference:
+  - name: by_class_category
+    sql: |
+      SELECT n.asset_classification, p.category, SUM(n.provisioning_amount) AS provision
+      FROM npa_classification n JOIN loans l ON l.loan_id = n.loan_id JOIN loan_products p ON p.product_id = l.product_id
+      WHERE n.as_of_date = (SELECT MAX(as_of_date) FROM npa_classification)
+      GROUP BY 1, 2 ORDER BY 1, 2
+    keys: [provision]
+  - name: top5_branches
+    sql: |
+      SELECT b.branch_code, b.branch_name,
+             ROUND(100 * SUM(n.provisioning_amount) / SUM(n.outstanding_principal), 2) AS provision_pct
+      FROM npa_classification n JOIN loans l ON l.loan_id = n.loan_id JOIN branches b ON b.branch_id = l.branch_id
+      WHERE n.as_of_date = (SELECT MAX(as_of_date) FROM npa_classification)
+      GROUP BY b.branch_code, b.branch_name ORDER BY provision_pct DESC, b.branch_code LIMIT 5
+    keys: [provision_pct]
+    text_keys: [branch_name]
+
+- id: LQ-C4
+  category: 3 Complicated (DB)
+  question: Which agents have an NPA rate on their sourced loans more than double their branch's average, and how much commission (paid plus pending) is tied to those agents?
+  expect_sources: [Database]
+  notes: >
+    Agent NPA rate = share of loans sourced (via loan_applications) with
+    npa_flag. Branch average = NPA share of all loans booked at the agent's
+    home branch (agents.branch_id). Commission = Agent Commission payables
+    for those agents, Paid and Pending.
+  reference:
+  - name: summary
+    sql: &lq_c4 |
+      WITH agent_rate AS (
+        SELECT la.agent_id, COUNT(*) AS loans, AVG(l.npa_flag::int) AS npa_rate
+        FROM loans l JOIN loan_applications la ON la.application_id = l.application_id
+        WHERE la.agent_id IS NOT NULL GROUP BY la.agent_id),
+      branch_rate AS (SELECT branch_id, AVG(npa_flag::int) AS npa_rate FROM loans GROUP BY branch_id),
+      flagged AS (
+        SELECT a.agent_id, a.agent_code, ar.loans, ROUND(100 * ar.npa_rate, 2) AS agent_npa_pct,
+               ROUND(100 * br.npa_rate, 2) AS branch_npa_pct
+        FROM agents a JOIN agent_rate ar ON ar.agent_id = a.agent_id
+        JOIN branch_rate br ON br.branch_id = a.branch_id
+        WHERE ar.npa_rate > 2 * br.npa_rate),
+      comm AS (
+        SELECT agent_id, SUM(amount) FILTER (WHERE status = 'Paid') AS paid,
+               SUM(amount) FILTER (WHERE status = 'Pending') AS pending
+        FROM payables WHERE payable_type = 'Agent Commission' GROUP BY agent_id)
+    sql_tail: |
+      SELECT COUNT(*) AS agents, SUM(COALESCE(c.paid, 0)) AS paid, SUM(COALESCE(c.pending, 0)) AS pending,
+             SUM(COALESCE(c.paid, 0) + COALESCE(c.pending, 0)) AS total_commission
+      FROM flagged f LEFT JOIN comm c ON c.agent_id = f.agent_id
+    keys: [agents, total_commission]
+  - name: agents
+    role: alternative
+    sql: *lq_c4
+    sql_tail: |
+      SELECT f.agent_code, f.loans, f.agent_npa_pct, f.branch_npa_pct,
+             COALESCE(c.paid, 0) + COALESCE(c.pending, 0) AS commission
+      FROM flagged f LEFT JOIN comm c ON c.agent_id = f.agent_id
+      ORDER BY commission DESC, f.agent_code
+    keys: [agent_npa_pct]
+    text_keys: [agent_code]
+
+- id: LQ-C5
+  category: 3 Complicated (DB)
+  question: "Which loans show a mismatch between the ledger and the loan record: disbursed amount not equal to the sum of Disbursement transactions, or processing fee not matching the product's fee percentage on the sanctioned amount?"
+  expect_sources: [Database]
+  notes: Fee check uses a Rs 1 tolerance for rounding. On the seeded data no loan has either mismatch.
+  reference:
+  - name: mismatch_counts
+    sql: |
+      WITH t AS (
+        SELECT loan_id,
+               SUM(amount) FILTER (WHERE transaction_type = 'Disbursement') AS disb,
+               SUM(amount) FILTER (WHERE transaction_type = 'Processing Fee') AS fee
+        FROM transactions_ledger GROUP BY loan_id),
+      c AS (
+        SELECT l.loan_account_number,
+               COALESCE(t.disb, 0) <> l.disbursed_amount AS disb_mismatch,
+               ABS(COALESCE(t.fee, 0) - l.sanctioned_amount * p.processing_fee_pct / 100) > 1 AS fee_mismatch
+        FROM loans l JOIN loan_products p ON p.product_id = l.product_id LEFT JOIN t ON t.loan_id = l.loan_id)
+      SELECT COUNT(*) FILTER (WHERE disb_mismatch) AS disbursement_mismatches,
+             COUNT(*) FILTER (WHERE fee_mismatch) AS fee_mismatches,
+             COUNT(*) FILTER (WHERE disb_mismatch OR fee_mismatch) AS loans_with_any_mismatch
+      FROM c
+    keys: [disbursement_mismatches, fee_mismatches]
+  facts:
+  - label: no loan has a mismatch (the correct answer)
+    any_of: ['(no|none|zero|0|not any).{0,40}(mismatch|loans?|discrepanc)', 'all .{0,40}match']
