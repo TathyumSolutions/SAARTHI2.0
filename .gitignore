@@ -65,3 +65,7 @@ temp/
 *.egg-info/
 dist/
 build/
+
+# Browser tests
+tests/e2e/artifacts/
+tests/e2e/.cache/
