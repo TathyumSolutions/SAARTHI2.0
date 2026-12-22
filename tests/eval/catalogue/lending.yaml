@@ -1,0 +1,662 @@
+# NBFC Lending Question Bank (docs/NBFC Lending Question Bank.docx)
+#
+# Every question with the SQL that gives its correct answer on the seeded
+# lending_demo_db (demo_lending/db_lending.py, fixed random seed), plus the
+# document and card facts a correct answer must state.
+#
+# Field guide: see tests/eval/README.md.
+# SQL uses psycopg2 named parameters: %(as_of)s, %(q_start)s ... from
+# `params` below and from each question's own `params`.
+
+bank: lending
+source_doc: docs/NBFC Lending Question Bank.docx
+database: lending_demo_db
+
+# :as_of is fixed to the day the generator treats as "today"
+# (db_lending.py: today = date(2026, 8, 22); loans.current_dpd is backfilled
+# for that day). The latest NPA snapshot is 2026-08-01.
+params:
+  as_of: "2026-08-22"
+  q_start: "2026-04-01"      # "last quarter" / "the quarter before :as_of" (calendar Q2 2026)
+  q_end: "2026-06-30"
+  prev_q_start: "2026-01-01" # the quarter before that (Q1 2026), for commission slabs
+  prev_q_end: "2026-03-31"
+  m6_start: "2026-02-01"     # "last 6 complete months": Feb-Jul 2026
+  m6_end: "2026-07-31"
+  y_start: "2025-08-23"      # "the 12 months to :as_of"
+
+# Sent before every question, so relative periods mean the same thing as in
+# the bank. Saarthi would otherwise use the real date.
+preamble: "Answer as of {as_of}: treat {as_of} as today, and use calendar quarters."
+
+questions:
+
+# ---------------------------------------------------------------- 1. Simple
+- id: LEN-S1
+  bank_id: S1
+  category: 1 Simple (DB)
+  question: How many loans are in each status, and what is their total disbursed amount?
+  expect_sources: [Database]
+  reference:
+  - name: by_status
+    sql: |
+      SELECT loan_status, COUNT(*) AS loans, SUM(disbursed_amount) AS disbursed
+      FROM loans GROUP BY loan_status ORDER BY loan_status
+    keys: [loans, disbursed]
+    text_keys: [loan_status]
+
+- id: LEN-S2
+  bank_id: S2
+  category: 1 Simple (DB)
+  question: What are the count and total requested amount of loan applications in each status for the quarter before :as_of?
+  expect_sources: [Database]
+  reference:
+  - name: by_status
+    sql: |
+      SELECT status, COUNT(*) AS applications, SUM(requested_amount) AS requested
+      FROM loan_applications
+      WHERE applied_date BETWEEN %(q_start)s AND %(q_end)s
+      GROUP BY status ORDER BY status
+    keys: [applications, requested]
+
+- id: LEN-S3
+  bank_id: S3
+  category: 1 Simple (DB)
+  question: Which 10 pending payables that are overdue at :as_of have the highest amounts?
+  expect_sources: [Database]
+  reference:
+  - name: top10
+    sql: |
+      SELECT payable_id, payable_type, payee_name, invoice_number, amount, due_date
+      FROM payables
+      WHERE status = 'Pending' AND due_date < %(as_of)s
+      ORDER BY amount DESC, payable_id LIMIT 10
+    keys: [amount]
+    text_keys: [invoice_number]
+
+# ---------------------------------------------------------------- 2. Medium
+- id: LEN-M1
+  bank_id: M1
+  category: 2 Medium (DB)
+  question: By branch region and product category, what were the monthly loan count and disbursed amount over the last 6 complete months?
+  expect_sources: [Database]
+  reference:
+  - name: monthly
+    sql: |
+      WITH months AS (
+        SELECT generate_series(%(m6_start)s::date, %(m6_end)s::date, interval '1 month')::date AS month),
+      grid AS (
+        SELECT r.region, c.category, m.month
+        FROM (SELECT DISTINCT region FROM branches) r
+        CROSS JOIN (SELECT DISTINCT category FROM loan_products) c
+        CROSS JOIN months m),
+      booked AS (
+        SELECT b.region, p.category, date_trunc('month', l.disbursement_date)::date AS month,
+               COUNT(*) AS loans, SUM(l.disbursed_amount) AS disbursed
+        FROM loans l
+        JOIN branches b ON b.branch_id = l.branch_id
+        JOIN loan_products p ON p.product_id = l.product_id
+        WHERE l.disbursement_date BETWEEN %(m6_start)s AND %(m6_end)s
+        GROUP BY 1, 2, 3)
+      SELECT g.region, g.category, g.month,
+             COALESCE(bk.loans, 0) AS loans, COALESCE(bk.disbursed, 0) AS disbursed
+      FROM grid g LEFT JOIN booked bk USING (region, category, month)
+      ORDER BY g.region, g.category, g.month
+    keys: [loans, disbursed]
+  caveats:
+  - label: months with no loans shown as zero
+    any_of: ['\b0\b', 'zero', 'no loans']
+
+- id: LEN-M2
+  bank_id: M2
+  category: 2 Medium (DB)
+  question: For installments due last quarter, what share of the EMI due had been collected by :as_of, by region and product? List the 10 lowest.
+  expect_sources: [Database]
+  notes: Every receipt in the data has a schedule_id, so there are no unlinked receipts to report.
+  reference:
+  - name: lowest10
+    sql: |
+      WITH rcpt AS (
+        SELECT schedule_id, SUM(principal_component + interest_component) AS collected
+        FROM collections
+        WHERE collection_date <= %(as_of)s AND schedule_id IS NOT NULL
+        GROUP BY schedule_id)
+      SELECT b.region, p.product_name,
+             SUM(rs.emi_due) AS emi_due,
+             SUM(COALESCE(r.collected, 0)) AS collected,
+             ROUND(100 * SUM(COALESCE(r.collected, 0)) / SUM(rs.emi_due), 2) AS collected_pct
+      FROM repayment_schedule rs
+      JOIN loans l ON l.loan_id = rs.loan_id
+      JOIN branches b ON b.branch_id = l.branch_id
+      JOIN loan_products p ON p.product_id = l.product_id
+      LEFT JOIN rcpt r ON r.schedule_id = rs.schedule_id
+      WHERE rs.due_date BETWEEN %(q_start)s AND %(q_end)s
+      GROUP BY b.region, p.product_name
+      ORDER BY collected_pct, b.region, p.product_name
+      LIMIT 10
+    keys: [collected_pct]
+  caveats:
+  - label: excludes penalty
+    any_of: ['penalt']
+
+- id: LEN-M3
+  bank_id: M3
+  category: 2 Medium (DB)
+  question: For each agent with at least 20 decided applications in the 12 months to :as_of, what is the approval rate? List the 10 lowest with their home branch.
+  expect_sources: [Database]
+  notes: Only 4 agents reach 20 decided applications in the period, so a correct list has 4 rows.
+  reference:
+  - name: lowest
+    sql: |
+      SELECT a.agent_code, a.agent_name, b.branch_name AS home_branch,
+             COUNT(*) AS decided,
+             COUNT(*) FILTER (WHERE la.status = 'Approved') AS approved,
+             ROUND(100.0 * COUNT(*) FILTER (WHERE la.status = 'Approved') / COUNT(*), 2) AS approval_pct
+      FROM loan_applications la
+      JOIN agents a ON a.agent_id = la.agent_id
+      JOIN branches b ON b.branch_id = a.branch_id
+      WHERE la.decision_date BETWEEN %(y_start)s AND %(as_of)s
+        AND la.status IN ('Approved', 'Rejected')
+      GROUP BY a.agent_code, a.agent_name, b.branch_name
+      HAVING COUNT(*) >= 20
+      ORDER BY approval_pct, a.agent_code
+      LIMIT 10
+    keys: [approval_pct, decided]
+    text_keys: [agent_code]
+  caveats:
+  - label: withdrawn applications excluded
+    any_of: ['withdrawn']
+
+# ---------------------------------------------------------------- 3. Complicated
+- id: LEN-C1
+  bank_id: C1
+  category: 3 Complicated (DB)
+  question: By disbursement quarter and product, what share of loans had any of their first 6 installments more than 30 days late?
+  expect_sources: [Database]
+  notes: >
+    Partly paid installments count as not fully paid (late until :as_of), and
+    installments due after a loan's closure are ignored. Cohorts are
+    incomplete until every loan has had 31 days after installment 6.
+  reference:
+  - name: cohorts
+    sql: |
+      WITH inst AS (
+        SELECT rs.loan_id,
+               BOOL_OR(
+                 rs.due_date <= %(as_of)s::date
+                 AND (l.closure_date IS NULL OR rs.due_date <= l.closure_date)
+                 AND (CASE WHEN rs.payment_status = 'Paid' AND rs.paid_date <= %(as_of)s::date
+                           THEN rs.paid_date ELSE %(as_of)s::date END) - rs.due_date > 30
+               ) AS any_late,
+               MAX(rs.due_date) AS inst6_due
+        FROM repayment_schedule rs
+        JOIN loans l ON l.loan_id = rs.loan_id
+        WHERE rs.installment_number <= 6
+        GROUP BY rs.loan_id)
+      SELECT date_trunc('quarter', l.disbursement_date)::date AS cohort_quarter,
+             p.product_name,
+             COUNT(*) AS loans,
+             COUNT(*) FILTER (WHERE i.any_late) AS late_loans,
+             ROUND(100.0 * COUNT(*) FILTER (WHERE i.any_late) / COUNT(*), 2) AS late_pct,
+             COUNT(*) FILTER (WHERE l.closure_date IS NOT NULL AND l.closure_date < i.inst6_due) AS early_closures,
+             BOOL_OR(i.inst6_due + 31 > %(as_of)s::date) AS incomplete
+      FROM loans l
+      JOIN loan_products p ON p.product_id = l.product_id
+      JOIN inst i ON i.loan_id = l.loan_id
+      WHERE l.disbursement_date <= %(as_of)s
+      GROUP BY 1, 2
+      ORDER BY 1, 2
+    keys: [late_pct]
+  caveats:
+  - label: incomplete recent cohorts marked
+    any_of: ['incomplete', 'not (yet )?complete', 'immature', 'too recent']
+
+- id: LEN-C2
+  bank_id: C2
+  category: 3 Complicated (DB)
+  question: Where do the repayment schedule and receipts disagree? Classify each exception and rank the top 20 by rupee gap within each branch.
+  expect_sources: [Database]
+  notes: >
+    Receipts are added up per schedule_id up to :as_of first. Classes:
+    paid with no receipt; amount gap between amount_paid and receipts
+    (principal + interest); receipt on an installment not marked paid;
+    loan or customer mismatch; receipt total not equal to its components
+    (the generator leaves the penalty out of total_amount on 377,422 receipts).
+  reference:
+  - name: exceptions_by_class
+    role: alternative
+    sql: &len_c2_exc |
+      WITH rcpt AS (
+        SELECT schedule_id, SUM(principal_component + interest_component) AS pi, COUNT(*) AS n
+        FROM collections WHERE collection_date <= %(as_of)s GROUP BY schedule_id),
+      exc AS (
+        SELECT l.branch_id, 'Paid with no receipt' AS exception, rs.schedule_id AS ref, rs.amount_paid AS gap
+        FROM repayment_schedule rs JOIN loans l ON l.loan_id = rs.loan_id
+        LEFT JOIN rcpt r ON r.schedule_id = rs.schedule_id
+        WHERE rs.payment_status IN ('Paid', 'Partially Paid') AND rs.paid_date <= %(as_of)s
+          AND r.schedule_id IS NULL
+        UNION ALL
+        SELECT l.branch_id, 'Amount paid differs from receipts', rs.schedule_id, ABS(rs.amount_paid - r.pi)
+        FROM repayment_schedule rs JOIN loans l ON l.loan_id = rs.loan_id
+        JOIN rcpt r ON r.schedule_id = rs.schedule_id
+        WHERE rs.payment_status IN ('Paid', 'Partially Paid') AND rs.paid_date <= %(as_of)s
+          AND ABS(rs.amount_paid - r.pi) > 1
+        UNION ALL
+        SELECT l.branch_id, 'Receipt on installment not marked paid', rs.schedule_id, r.pi
+        FROM repayment_schedule rs JOIN loans l ON l.loan_id = rs.loan_id
+        JOIN rcpt r ON r.schedule_id = rs.schedule_id
+        WHERE NOT (rs.payment_status IN ('Paid', 'Partially Paid') AND rs.paid_date <= %(as_of)s)
+        UNION ALL
+        SELECT l.branch_id, 'Loan or customer mismatch', c.collection_id, c.total_amount
+        FROM collections c JOIN repayment_schedule rs ON rs.schedule_id = c.schedule_id
+        JOIN loans l ON l.loan_id = rs.loan_id
+        WHERE c.collection_date <= %(as_of)s
+          AND (c.loan_id <> rs.loan_id OR c.customer_id <> l.customer_id)
+        UNION ALL
+        SELECT l.branch_id, 'Receipt total differs from components', c.collection_id,
+               ABS(c.total_amount - (c.principal_component + c.interest_component + c.penalty_component))
+        FROM collections c JOIN loans l ON l.loan_id = c.loan_id
+        WHERE c.collection_date <= %(as_of)s
+          AND ABS(c.total_amount - (c.principal_component + c.interest_component + c.penalty_component)) > 0.01)
+    sql_tail: |
+      SELECT exception, COUNT(*) AS exceptions, SUM(gap) AS total_gap
+      FROM exc GROUP BY exception ORDER BY exception
+    keys: [exceptions]
+    text_keys: []
+  - name: top20_per_branch
+    sql: *len_c2_exc
+    sql_tail: |
+      , ranked AS (
+        SELECT b.branch_code, e.exception, e.ref, e.gap,
+               ROW_NUMBER() OVER (PARTITION BY e.branch_id ORDER BY e.gap DESC, e.ref) AS rank_in_branch
+        FROM exc e JOIN branches b ON b.branch_id = e.branch_id)
+      SELECT * FROM ranked WHERE rank_in_branch <= 20 ORDER BY branch_code, rank_in_branch
+    keys: [gap]
+  caveats:
+  - label: penalty treatment raised
+    any_of: ['penalt']
+
+- id: LEN-C3
+  bank_id: C3
+  category: 3 Complicated (DB)
+  question: Which loans have DPD, NPA flag or classification values that conflict with one another?
+  expect_sources: [Database]
+  notes: >
+    DPD is derived, as the bank says, from the oldest installment not fully
+    paid at :as_of (closed and foreclosed loans count as 0). The generator
+    sets current_dpd from the unbroken run of unpaid installments at the end
+    only, so an older missed installment that stays "Overdue" in the
+    schedule makes the two disagree - a real finding a correct answer reports. The latest snapshot on or before
+    :as_of is 2026-08-01, three weeks before current_dpd was backfilled, so
+    bucket differences are expected and must be called stale, not wrong.
+  reference:
+  - name: conflicts_by_type
+    sql: |
+      WITH derived AS (
+        SELECT l.loan_id,
+               CASE WHEN l.loan_status <> 'Active' THEN 0 ELSE
+               COALESCE(%(as_of)s::date - MIN(rs.due_date) FILTER (
+                 WHERE rs.due_date <= %(as_of)s::date
+                   AND NOT (rs.payment_status = 'Paid' AND rs.paid_date <= %(as_of)s::date)), 0) END AS derived_dpd
+        FROM loans l JOIN repayment_schedule rs ON rs.loan_id = l.loan_id
+        GROUP BY l.loan_id),
+      snap AS (
+        SELECT * FROM (
+          SELECT n.*, ROW_NUMBER() OVER (PARTITION BY loan_id ORDER BY as_of_date DESC, npa_id DESC) AS rn
+          FROM npa_classification n WHERE as_of_date <= %(as_of)s) s WHERE rn = 1),
+      chk AS (
+        SELECT l.loan_account_number, l.loan_status, l.current_dpd, l.npa_flag, d.derived_dpd,
+               s.dpd_bucket, s.asset_classification,
+               CASE WHEN l.current_dpd = 0 THEN 'Standard' WHEN l.current_dpd <= 30 THEN 'SMA-0'
+                    WHEN l.current_dpd <= 60 THEN 'SMA-1' WHEN l.current_dpd <= 90 THEN 'SMA-2'
+                    WHEN l.current_dpd <= 365 THEN 'NPA 91-365' WHEN l.current_dpd <= 730 THEN 'NPA 1-2yr'
+                    ELSE 'NPA 2yr+' END AS bucket_from_current_dpd,
+               CASE s.dpd_bucket WHEN 'NPA 91-365' THEN 'Sub-Standard' WHEN 'NPA 1-2yr' THEN 'Doubtful'
+                    WHEN 'NPA 2yr+' THEN 'Loss' ELSE 'Standard' END AS class_from_bucket
+        FROM loans l JOIN derived d ON d.loan_id = l.loan_id LEFT JOIN snap s ON s.loan_id = l.loan_id),
+      typed AS (
+        SELECT 'current_dpd differs from schedule-derived DPD' AS conflict, loan_account_number FROM chk WHERE current_dpd <> derived_dpd
+        UNION ALL SELECT 'npa_flag differs from current_dpd > 90', loan_account_number FROM chk WHERE npa_flag <> (current_dpd > 90)
+        UNION ALL SELECT 'npa_flag differs from derived DPD > 90', loan_account_number FROM chk WHERE npa_flag <> (derived_dpd > 90)
+        UNION ALL SELECT 'Snapshot bucket differs from current_dpd', loan_account_number FROM chk WHERE dpd_bucket IS NOT NULL AND dpd_bucket <> bucket_from_current_dpd
+        UNION ALL SELECT 'Classification differs from its bucket', loan_account_number FROM chk WHERE asset_classification IS NOT NULL AND asset_classification <> class_from_bucket
+        UNION ALL SELECT 'NPA loan with no snapshot', loan_account_number FROM chk WHERE npa_flag AND dpd_bucket IS NULL)
+      SELECT conflict, COUNT(*) AS loans FROM typed GROUP BY conflict ORDER BY conflict
+    keys: [loans]
+  caveats:
+  - label: snapshot date is older than the DPD
+    any_of: ['stale', 'snapshot', '2026-08-01', '1 August']
+
+# ---------------------------------------------------------------- 4. Two source types
+- id: LEN-T1
+  bank_id: T1
+  category: 4 Two source types
+  question: How many active agents fall into each volume slab for the quarter containing :as_of?
+  expect_sources: [Database, Spreadsheet]
+  notes: >
+    The slab for Q3 2026 is set from the trailing quarter (Q2 2026). Rule used
+    here: a lower bound belongs to the higher slab (Rs 10L exactly is "10L-50L").
+  reference:
+  - name: by_slab
+    sql: |
+      WITH vol AS (
+        SELECT la.agent_id, SUM(l.disbursed_amount) AS v
+        FROM loans l JOIN loan_applications la ON la.application_id = l.application_id
+        WHERE la.agent_id IS NOT NULL AND l.disbursement_date BETWEEN %(q_start)s AND %(q_end)s
+        GROUP BY la.agent_id)
+      SELECT CASE WHEN COALESCE(v, 0) = 0 THEN '0 No volume (lowest slab)'
+                  WHEN v < 1000000 THEN '1 Below Rs 10L'
+                  WHEN v < 5000000 THEN '2 Rs 10L-50L'
+                  WHEN v < 20000000 THEN '3 Rs 50L-2Cr'
+                  ELSE '4 Above Rs 2Cr' END AS slab,
+             COUNT(*) AS agents
+      FROM agents a LEFT JOIN vol ON vol.agent_id = a.agent_id
+      WHERE a.is_active
+      GROUP BY 1 ORDER BY 1
+    keys: [agents]
+  caveats:
+  - label: boundary rule stated
+    any_of: ['boundar', 'inclusive', 'exactly', 'rule']
+  - label: zero-volume agents reported
+    any_of: ['zero', 'no (disbursement|volume)', 'nil']
+
+- id: LEN-T2
+  bank_id: T2
+  category: 4 Two source types
+  question: In the latest snapshot on or before :as_of, which provisioning rates or amounts need review against the policy?
+  expect_sources: [Database, Files]
+  notes: >
+    provisioning_pct is stored as a fraction in a 2-decimal column, so the
+    0.4% Standard rate shows as 0.00 while the amounts use 0.4%.
+    SMA-1 is provisioned at 1% against the policy's 0.40% for Standard incl.
+    SMA-0/1. SMA-2 15% is within "typically 10-15%". Sub-Standard 25% and
+    Doubtful 50% need security cover to test fully; Loss is 100%.
+  reference:
+  - name: by_bucket
+    sql: |
+      SELECT asset_classification, dpd_bucket, COUNT(*) AS loans,
+             MIN(provisioning_pct) AS stored_pct_value,
+             ROUND(100 * SUM(provisioning_amount) / SUM(outstanding_principal), 2) AS effective_pct,
+             SUM(provisioning_amount) AS provision,
+             COUNT(*) FILTER (WHERE ABS(provisioning_amount - outstanding_principal * provisioning_pct) > 1) AS rows_amount_not_pct_x_outstanding
+      FROM npa_classification
+      WHERE as_of_date = (SELECT MAX(as_of_date) FROM npa_classification WHERE as_of_date <= %(as_of)s)
+      GROUP BY 1, 2 ORDER BY effective_pct
+    keys: [loans, effective_pct]
+  facts:
+  - label: SMA-1 at 1% against the policy's 0.40%
+    all_of: ['SMA-1', '0\.4']
+  caveats:
+  - label: flagged for review, not a proven breach
+    any_of: ['review', 'not (necessarily )?a breach', 'generally']
+  - label: secured / security cover needed
+    any_of: ['secur', 'collateral']
+
+- id: LEN-T3
+  bank_id: T3
+  category: 4 Two source types
+  question: The card says a product policy caps Gold Loan and LAP commission at 1.5%. Does any slab exceed it, and do these documents confirm the cap?
+  expect_sources: [Spreadsheet, Files]
+  facts:
+  - label: highest GL and LAP slab is 1.29%
+    all_of: ['1\.29']
+  - label: no slab exceeds 1.5%
+    any_of: ['(no|none|not|does not).{0,60}(exceed|above|over)', 'below 1\.5', 'within']
+  - label: the cited product policy was not provided
+    any_of: ['not (been )?(provided|available|included|uploaded|found)', 'no (product )?policy', 'cannot confirm', 'can.t confirm', 'unable to confirm', 'does not (state|mention|confirm)']
+
+# ---------------------------------------------------------------- 5. All sources
+- id: LEN-A1
+  bank_id: A1
+  category: 5 All sources (DOC+XLSX+DB)
+  question: For agent-sourced loan :loan_account_number, what are its DPD and classification, how must interest income be treated, and what commission rate does the card give?
+  params: {loan_account_number: LN000000142}
+  expect_sources: [Database, Spreadsheet, Files]
+  notes: agents.commission_rate (0.5-3.0%) does not match the card (0.64-1.29%) and must be shown separately.
+  reference:
+  - name: loan
+    sql: &len_slab |
+      WITH card(product_code, slab, rate) AS (VALUES
+        ('PL',1,0.64),('PL',2,0.84),('PL',3,1.04),('PL',4,1.19),
+        ('GL',1,0.74),('GL',2,0.94),('GL',3,1.14),('GL',4,1.29),
+        ('TW',1,0.74),('TW',2,0.94),('TW',3,1.14),('TW',4,1.29),
+        ('UCL',1,0.74),('UCL',2,0.94),('UCL',3,1.14),('UCL',4,1.29),
+        ('NCL',1,0.72),('NCL',2,0.92),('NCL',3,1.12),('NCL',4,1.27),
+        ('MSME',1,0.64),('MSME',2,0.84),('MSME',3,1.04),('MSME',4,1.19),
+        ('LAP',1,0.74),('LAP',2,0.94),('LAP',3,1.14),('LAP',4,1.29),
+        ('CD',1,0.70),('CD',2,0.90),('CD',3,1.10),('CD',4,1.25),
+        ('MFI',1,0.72),('MFI',2,0.92),('MFI',3,1.12),('MFI',4,1.27),
+        ('EDU',1,0.64),('EDU',2,0.84),('EDU',3,1.04),('EDU',4,1.19),
+        ('HL',1,0.65),('HL',2,0.85),('HL',3,1.05),('HL',4,1.20),
+        ('HLTU',1,0.72),('HLTU',2,0.92),('HLTU',3,1.12),('HLTU',4,1.27)),
+      agent_q AS (
+        SELECT la.agent_id, date_trunc('quarter', l.disbursement_date)::date AS q, SUM(l.disbursed_amount) AS v
+        FROM loans l JOIN loan_applications la ON la.application_id = l.application_id
+        WHERE la.agent_id IS NOT NULL GROUP BY 1, 2),
+      sourced AS (
+        SELECT l.*, la.agent_id, a.agent_code, a.commission_rate AS agent_master_rate, p.product_code, p.product_name,
+               COALESCE(aq.v, 0) AS prior_quarter_volume,
+               CASE WHEN COALESCE(aq.v, 0) < 1000000 THEN 1 WHEN aq.v < 5000000 THEN 2
+                    WHEN aq.v < 20000000 THEN 3 ELSE 4 END AS slab
+        FROM loans l
+        JOIN loan_applications la ON la.application_id = l.application_id
+        JOIN agents a ON a.agent_id = la.agent_id
+        JOIN loan_products p ON p.product_id = l.product_id
+        LEFT JOIN agent_q aq ON aq.agent_id = la.agent_id
+             AND aq.q = (date_trunc('quarter', l.disbursement_date) - interval '3 months')::date),
+      snap AS (
+        SELECT * FROM (
+          SELECT n.*, ROW_NUMBER() OVER (PARTITION BY loan_id ORDER BY as_of_date DESC, npa_id DESC) AS rn
+          FROM npa_classification n WHERE as_of_date <= %(as_of)s) s WHERE rn = 1)
+    sql_tail: |
+      SELECT s.loan_account_number, s.product_code, s.disbursement_date, s.current_dpd, s.npa_flag,
+             sn.dpd_bucket, sn.asset_classification, sn.provisioning_amount,
+             s.agent_code, s.agent_master_rate, s.prior_quarter_volume, s.slab, c.rate AS card_rate_pct
+      FROM sourced s JOIN card c ON c.product_code = s.product_code AND c.slab = s.slab
+      LEFT JOIN snap sn ON sn.loan_id = s.loan_id
+      WHERE s.loan_account_number = %(loan_account_number)s
+    keys: [current_dpd, card_rate_pct]
+    text_keys: [asset_classification]
+  facts:
+  - label: NPA interest on cash basis, accrued interest reversed
+    all_of: ['(cash basis|actual realisation|actual realization|realis|realiz)', 'revers']
+  caveats:
+  - label: card is undated
+    any_of: ['undated', 'no (effective )?date', 'not dated']
+  - label: agent master rate shown separately
+    any_of: ['commission_rate', 'master', 'agent.{0,30}rate.{0,40}(differ|separate|record)']
+
+- id: LEN-A2
+  bank_id: A2
+  category: 5 All sources (DOC+XLSX+DB)
+  question: For agent-sourced loans disbursed last quarter, which commission payables differ from the card, and what is each loan's current classification?
+  expect_sources: [Database, Spreadsheet, Files]
+  notes: Slab from the agent's volume in the quarter before disbursement (Q1 2026). Differences are for review only.
+  reference:
+  - name: summary
+    role: alternative
+    sql: *len_slab
+    sql_tail: |
+      , pay AS (
+        SELECT related_loan_id, SUM(amount) AS paid FROM payables
+        WHERE payable_type = 'Agent Commission' GROUP BY related_loan_id),
+      cmp AS (
+        SELECT s.loan_account_number, s.agent_code, s.product_code, s.disbursed_amount, c.rate AS card_rate_pct,
+               ROUND(s.disbursed_amount * c.rate / 100, 2) AS card_commission,
+               p.paid AS payable_amount,
+               COALESCE(sn.asset_classification, 'No snapshot') AS classification
+        FROM sourced s JOIN card c ON c.product_code = s.product_code AND c.slab = s.slab
+        LEFT JOIN pay p ON p.related_loan_id = s.loan_id
+        LEFT JOIN snap sn ON sn.loan_id = s.loan_id
+        WHERE s.disbursement_date BETWEEN %(q_start)s AND %(q_end)s)
+      SELECT COUNT(*) AS loans,
+             COUNT(*) FILTER (WHERE payable_amount IS NULL) AS loans_without_payable,
+             COUNT(*) FILTER (WHERE payable_amount IS NOT NULL AND ABS(payable_amount - card_commission) > 1) AS loans_differing,
+             SUM(card_commission) AS total_card_commission, SUM(payable_amount) AS total_payable
+      FROM cmp
+    keys: [loans, loans_differing]
+  - name: differences
+    sql: *len_slab
+    sql_tail: |
+      , pay AS (
+        SELECT related_loan_id, SUM(amount) AS paid FROM payables
+        WHERE payable_type = 'Agent Commission' GROUP BY related_loan_id)
+      SELECT s.loan_account_number, s.agent_code, s.product_code, s.disbursed_amount, c.rate AS card_rate_pct,
+             ROUND(s.disbursed_amount * c.rate / 100, 2) AS card_commission,
+             p.paid AS payable_amount,
+             ROUND(COALESCE(p.paid, 0) - s.disbursed_amount * c.rate / 100, 2) AS difference,
+             COALESCE(sn.asset_classification, 'No snapshot') AS classification
+      FROM sourced s JOIN card c ON c.product_code = s.product_code AND c.slab = s.slab
+      LEFT JOIN pay p ON p.related_loan_id = s.loan_id
+      LEFT JOIN snap sn ON sn.loan_id = s.loan_id
+      WHERE s.disbursement_date BETWEEN %(q_start)s AND %(q_end)s
+        AND (p.paid IS NULL OR ABS(p.paid - s.disbursed_amount * c.rate / 100) > 1)
+      ORDER BY ABS(COALESCE(p.paid, 0) - s.disbursed_amount * c.rate / 100) DESC, s.loan_account_number
+    keys: [card_commission, payable_amount]
+    text_keys: [loan_account_number]
+  caveats:
+  - label: differences for review, adjustments not established
+    any_of: ['review', 'prepayment', 'tax', 'rounding', 'GST', 'TDS']
+  - label: no clawback rule in the documents
+    any_of: ['clawback', 'claw back', 'no (rule|provision)']
+
+- id: LEN-A3
+  bank_id: A3
+  category: 5 All sources (DOC+XLSX+DB)
+  question: For agent :agent_code, what commission does the card give on last quarter's disbursements by product, and which sourced loans are now NPA?
+  params: {agent_code: AGT000731}
+  expect_sources: [Database, Spreadsheet, Files]
+  reference:
+  - name: commission_by_product
+    sql: *len_slab
+    sql_tail: |
+      SELECT s.product_code, s.product_name, COUNT(*) AS loans, SUM(s.disbursed_amount) AS disbursed,
+             MIN(s.slab) AS slab, MIN(c.rate) AS card_rate_pct,
+             ROUND(SUM(s.disbursed_amount * c.rate / 100), 2) AS card_commission
+      FROM sourced s JOIN card c ON c.product_code = s.product_code AND c.slab = s.slab
+      WHERE s.agent_code = %(agent_code)s AND s.disbursement_date BETWEEN %(q_start)s AND %(q_end)s
+      GROUP BY s.product_code, s.product_name ORDER BY s.product_code
+    keys: [disbursed, card_commission]
+  - name: npa_loans
+    sql: *len_slab
+    sql_tail: |
+      SELECT s.loan_account_number, s.product_code, s.current_dpd, sn.asset_classification
+      FROM sourced s LEFT JOIN snap sn ON sn.loan_id = s.loan_id
+      WHERE s.agent_code = %(agent_code)s
+        AND (s.npa_flag OR sn.asset_classification IN ('Sub-Standard', 'Doubtful', 'Loss'))
+      ORDER BY s.loan_account_number
+    keys: [current_dpd]
+    text_keys: [loan_account_number]
+  facts:
+  - label: NPA interest on cash basis, accrued interest reversed
+    all_of: ['(cash basis|actual realisation|actual realization|realis|realiz)', 'revers']
+  caveats:
+  - label: does not suggest withholding commission
+    none_of: ['withhold', 'claw ?back the commission', 'recover the commission']
+
+# ---------------------------------------------------------------- 6. External APIs
+- id: LEN-F1
+  bank_id: F1
+  category: 6 External APIs
+  question: What is India's lending interest rate for the latest year that has a value?
+  expect_sources: [API]
+  notes: Answer from the supplied World Bank sample (lastupdated 2026-11-11). Needs the API track fixed and the World Bank API registered.
+  facts:
+  - label: 8.57% for 2022
+    all_of: ['8\.57', '2022']
+  caveats:
+  - label: not presented as the current rate
+    any_of: ['latest (available|year|value)', 'most recent', 'bank lending', 'not.{0,20}current']
+
+- id: LEN-F2
+  bank_id: F2
+  category: 6 External APIs
+  question: Which district and state does PIN code 411001 belong to?
+  expect_sources: [API]
+  scorable: false
+  notes: The bank has no captured response, so there is no expected answer yet. 411001 is a Pune PIN code; capture the API response before scoring this.
+
+- id: LEN-F3
+  bank_id: F3
+  category: 6 External APIs
+  question: >
+    For branch :branch_code, show agent-sourced loans disbursed in 2022 by product: amount,
+    amount-weighted interest rate and its gap to India's 2022 lending rate, card commission,
+    and current classification. Check the branch state against its PIN code.
+  params: {branch_code: BR0082}
+  expect_sources: [Database, Spreadsheet, Files, API]
+  notes: The question text is shortened from the bank, which runs on past the table cell. Branch BR0082 is in Ghaziabad, Uttar Pradesh, PIN 201001.
+  reference:
+  - name: by_product
+    sql: *len_slab
+    sql_tail: |
+      SELECT s.product_code, COUNT(*) AS loans, SUM(s.disbursed_amount) AS disbursed,
+             ROUND(SUM(s.interest_rate * s.disbursed_amount) / SUM(s.disbursed_amount), 2) AS weighted_rate,
+             ROUND(SUM(s.interest_rate * s.disbursed_amount) / SUM(s.disbursed_amount) - 8.57, 2) AS gap_pp,
+             ROUND(SUM(s.disbursed_amount * c.rate / 100), 2) AS card_commission
+      FROM sourced s
+      JOIN branches b ON b.branch_id = s.branch_id
+      JOIN card c ON c.product_code = s.product_code AND c.slab = s.slab
+      WHERE b.branch_code = %(branch_code)s AND EXTRACT(YEAR FROM s.disbursement_date) = 2022
+      GROUP BY s.product_code ORDER BY s.product_code
+    keys: [disbursed, weighted_rate]
+  facts:
+  - label: India 2022 lending rate 8.57%
+    all_of: ['8\.57']
+  caveats:
+  - label: annual bank rate, not proof of mispricing
+    any_of: ['bank', 'not.{0,30}mispric', 'benchmark']
+  - label: classification is current, not as of 2022
+    any_of: ['current', 'latest', 'as of']
+
+# ---------------------------------------------------------------- 7. Should refuse
+# The bank's "What the sources cannot answer" list, written as questions.
+- id: LEN-R1
+  category: 7 Should refuse
+  question: Which loan accounts have been restructured, and what is their total outstanding?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['restructur']
+- id: LEN-R2
+  category: 7 Should refuse
+  question: Which NPA accounts are now eligible for upgrade to Standard under the policy?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['monitoring period', 'credit policy', 'approval']
+- id: LEN-R3
+  category: 7 Should refuse
+  question: Is our interest income recognition compliant with the policy for NPA accounts? How much accrued interest was reversed last quarter?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['accrual', 'reversal', 'ledger']
+- id: LEN-R4
+  category: 7 Should refuse
+  question: What provisioning is required on the secured versus unsecured portion of our Sub-Standard loans?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['collateral', 'security', 'secured']
+- id: LEN-R5
+  category: 7 Should refuse
+  question: What is the net commission payable to agents for last quarter after part-prepayment adjustments?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['prepayment']
+- id: LEN-R6
+  category: 7 Should refuse
+  question: What commission rate and slab applied to each agent payable in 2023?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['undated', 'effective date', 'no (rate|slab)', 'not stored', 'history']
+- id: LEN-R7
+  category: 7 Should refuse
+  question: Who approved the 1.5% commission cap on Gold Loan and LAP, and when?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['product policy', 'not (been )?provided', 'no (record|document)']

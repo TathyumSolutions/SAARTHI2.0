@@ -1,0 +1,504 @@
+# Manufacturing Question Bank (docs/Manufacturing Question Bank (2).docx)
+#
+# Every question with the SQL that gives its correct answer on the seeded
+# manufacturing_demo_db (demo_manufacturing/db_manufacturing.py, fixed random
+# seed), plus the policy and rating-card facts a correct answer must state.
+# Field guide: tests/eval/README.md.
+
+bank: manufacturing
+source_doc: docs/Manufacturing Question Bank (2).docx
+database: manufacturing_demo_db
+
+# :as_of = the generator's TODAY (db_manufacturing.py: TODAY = date(2026, 8, 25)).
+params:
+  as_of: "2026-08-25"
+  q_start: "2026-04-01"     # "last quarter" / "the quarter before :as_of" (Q2 2026)
+  q_end: "2026-06-30"
+  m6_start: "2026-02-01"    # "last 6 complete months": Feb-Jul 2026
+  m6_end: "2026-07-31"
+  y_start: "2025-08-26"     # "the 12 months to :as_of"
+  lm_start: "2026-07-01"    # "last month": July 2026
+  lm_end: "2026-07-31"
+  d30_start: "2026-07-27"   # "the 30 days to :as_of"
+
+preamble: "Answer as of {as_of}: treat {as_of} as today, and use calendar quarters."
+
+questions:
+
+# ---------------------------------------------------------------- 1. Simple
+- id: MFG-S1
+  bank_id: S1
+  category: 1 Simple (DB)
+  question: How many machines are currently in each status?
+  expect_sources: [Database]
+  reference:
+  - name: by_status
+    sql: SELECT status, COUNT(*) AS machines FROM machines GROUP BY status ORDER BY status
+    keys: [machines]
+    text_keys: [status]
+
+- id: MFG-S2
+  bank_id: S2
+  category: 1 Simple (DB)
+  question: What are the count and total value of purchase orders in each status for the quarter before :as_of?
+  expect_sources: [Database]
+  reference:
+  - name: by_status
+    sql: |
+      SELECT status, COUNT(*) AS purchase_orders, SUM(total_amount) AS total_value
+      FROM purchase_orders WHERE order_date BETWEEN %(q_start)s AND %(q_end)s
+      GROUP BY status ORDER BY status
+    keys: [purchase_orders, total_value]
+
+- id: MFG-S3
+  bank_id: S3
+  category: 1 Simple (DB)
+  question: Which 10 pending payables that are overdue at :as_of have the highest amounts?
+  expect_sources: [Database]
+  reference:
+  - name: top10
+    sql: |
+      SELECT payable_id, payable_type, payee_name, invoice_number, amount, due_date
+      FROM payables WHERE status = 'Pending' AND due_date < %(as_of)s
+      ORDER BY amount DESC, payable_id LIMIT 10
+    keys: [amount]
+    text_keys: [invoice_number]
+
+# ---------------------------------------------------------------- 2. Medium
+- id: MFG-M1
+  bank_id: M1
+  category: 2 Medium (DB)
+  question: For each supplier with at least 3 received POs in the 12 months to :as_of, what is the on-time delivery percentage? List the 10 lowest with their home plant.
+  expect_sources: [Database]
+  notes: Only 9 suppliers have 3 or more received POs in the period, so a correct list has 9 rows. No PO lacks an expected delivery date.
+  reference:
+  - name: lowest
+    sql: |
+      SELECT s.supplier_code, s.supplier_name, p.plant_name AS home_plant,
+             COUNT(*) AS received_pos,
+             COUNT(*) FILTER (WHERE po.received_date <= po.expected_delivery_date) AS on_time,
+             ROUND(100.0 * COUNT(*) FILTER (WHERE po.received_date <= po.expected_delivery_date) / COUNT(*), 2) AS on_time_pct
+      FROM purchase_orders po
+      JOIN suppliers s ON s.supplier_id = po.supplier_id
+      JOIN plants p ON p.plant_id = s.plant_id
+      WHERE po.status = 'Received' AND po.received_date BETWEEN %(y_start)s AND %(as_of)s
+        AND po.expected_delivery_date IS NOT NULL
+      GROUP BY s.supplier_code, s.supplier_name, p.plant_name
+      HAVING COUNT(*) >= 3
+      ORDER BY on_time_pct, s.supplier_code LIMIT 10
+    keys: [on_time_pct, received_pos]
+    text_keys: [supplier_code]
+
+- id: MFG-M2
+  bank_id: M2
+  category: 2 Medium (DB)
+  question: By plant region and product category, what was the monthly rejection rate over the last 6 complete months?
+  expect_sources: [Database]
+  notes: Rate = sum(rejected_qty) / sum(produced_qty) from production_log by log_date, not an average of row rates.
+  reference:
+  - name: monthly
+    sql: |
+      SELECT pl.region, pr.category, date_trunc('month', lg.log_date)::date AS month,
+             SUM(lg.produced_qty) AS produced, SUM(lg.rejected_qty) AS rejected,
+             ROUND(100.0 * SUM(lg.rejected_qty) / NULLIF(SUM(lg.produced_qty), 0), 2) AS rejection_pct
+      FROM production_log lg
+      JOIN production_orders o ON o.production_order_id = lg.production_order_id
+      JOIN plants pl ON pl.plant_id = o.plant_id
+      JOIN products pr ON pr.product_id = o.product_id
+      WHERE lg.log_date BETWEEN %(m6_start)s AND %(m6_end)s
+      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+    keys: [rejection_pct]
+
+- id: MFG-M3
+  bank_id: M3
+  category: 2 Medium (DB)
+  question: For each plant and machine type, what were the downtime hours and maintenance cost last quarter, and how many events were High or Critical?
+  expect_sources: [Database]
+  notes: machine_downtime.as_of_date is treated as the event date.
+  reference:
+  - name: by_plant_type
+    sql: |
+      SELECT p.plant_code, p.plant_name, m.machine_type,
+             SUM(d.downtime_hours) AS downtime_hours, SUM(d.maintenance_cost) AS maintenance_cost,
+             COUNT(*) FILTER (WHERE d.criticality IN ('High', 'Critical')) AS high_or_critical
+      FROM machine_downtime d
+      JOIN machines m ON m.machine_id = d.machine_id
+      JOIN plants p ON p.plant_id = m.plant_id
+      WHERE d.as_of_date BETWEEN %(q_start)s AND %(q_end)s
+      GROUP BY 1, 2, 3 ORDER BY 1, 3
+    keys: [downtime_hours, maintenance_cost]
+
+# ---------------------------------------------------------------- 3. Complicated
+- id: MFG-C1
+  bank_id: C1
+  category: 3 Complicated (DB)
+  question: Which POs have a unit price more than 15% above the benchmark from the last three accepted POs for the same material? Show supplier, plant, requester and any linked payable.
+  expect_sources: [Database]
+  notes: Benchmark = average unit price of the 3 previous accepted (Approved or Received) POs for the material, by order_date then po_id, excluding the PO itself. Every PO is tested.
+  reference:
+  - name: flagged
+    sql: |
+      WITH acc AS (
+        SELECT po_id, material_id, order_date, unit_price FROM purchase_orders
+        WHERE status IN ('Approved', 'Received')),
+      bench AS (
+        SELECT po.po_id,
+               (SELECT AVG(x.unit_price) FROM (
+                  SELECT a.unit_price FROM acc a
+                  WHERE a.material_id = po.material_id AND a.po_id <> po.po_id
+                    AND (a.order_date, a.po_id) < (po.order_date, po.po_id)
+                  ORDER BY a.order_date DESC, a.po_id DESC LIMIT 3) x) AS benchmark,
+               (SELECT COUNT(*) FROM (
+                  SELECT 1 FROM acc a
+                  WHERE a.material_id = po.material_id AND a.po_id <> po.po_id
+                    AND (a.order_date, a.po_id) < (po.order_date, po.po_id)
+                  LIMIT 3) y) AS priors
+        FROM purchase_orders po),
+      pay AS (SELECT related_po_id, SUM(amount) AS payable_amount, STRING_AGG(invoice_number, ', ') AS invoices
+              FROM payables WHERE related_po_id IS NOT NULL GROUP BY related_po_id)
+      SELECT po.po_number, rm.material_code, po.status, po.order_date, po.unit_price,
+             ROUND(b.benchmark, 2) AS benchmark, ROUND(100 * (po.unit_price / b.benchmark - 1), 2) AS pct_above,
+             s.supplier_code, pl.plant_code, e.full_name AS requester, pay.invoices, pay.payable_amount
+      FROM purchase_orders po
+      JOIN bench b ON b.po_id = po.po_id
+      JOIN raw_materials rm ON rm.material_id = po.material_id
+      JOIN suppliers s ON s.supplier_id = po.supplier_id
+      JOIN plants pl ON pl.plant_id = po.plant_id
+      LEFT JOIN employees e ON e.employee_id = po.requested_by_employee_id
+      LEFT JOIN pay ON pay.related_po_id = po.po_id
+      WHERE b.priors = 3 AND po.unit_price > 1.15 * b.benchmark
+      ORDER BY pct_above DESC, po.po_number
+    keys: [unit_price, pct_above]
+    text_keys: [po_number]
+
+- id: MFG-C2
+  bank_id: C2
+  category: 3 Complicated (DB)
+  question: Group customers by the quarter of their first non-cancelled, non-rejected order. What share ordered again in each later quarter?
+  expect_sources: [Database]
+  question_reconstructed: true
+  notes: >
+    The question text in the .docx is garbled after "ordered again"; the end
+    is rebuilt from the expected logic. Share = cohort customers with a
+    non-cancelled, non-rejected order in the quarter k quarters after their
+    first, over the original cohort size. Q3 2026 is not complete.
+  reference:
+  - name: retention
+    sql: |
+      WITH ok AS (
+        SELECT customer_id, date_trunc('quarter', order_date)::date AS q FROM production_orders
+        WHERE order_status NOT IN ('Cancelled', 'Rejected')),
+      firstq AS (SELECT customer_id, MIN(q) AS cohort FROM ok GROUP BY customer_id),
+      size AS (SELECT cohort, COUNT(*) AS customers FROM firstq GROUP BY cohort),
+      act AS (
+        SELECT DISTINCT f.cohort, f.customer_id,
+               ((EXTRACT(YEAR FROM o.q) - EXTRACT(YEAR FROM f.cohort)) * 4
+                + (EXTRACT(QUARTER FROM o.q) - EXTRACT(QUARTER FROM f.cohort)))::int AS k
+        FROM ok o JOIN firstq f ON f.customer_id = o.customer_id WHERE o.q > f.cohort)
+      SELECT a.cohort, a.k AS quarters_later, s.customers AS cohort_size, COUNT(*) AS reordered,
+             ROUND(100.0 * COUNT(*) / s.customers, 2) AS reorder_pct,
+             (a.cohort + (a.k || ' months')::interval * 3)::date >= date_trunc('quarter', %(as_of)s::date) AS quarter_incomplete
+      FROM act a JOIN size s ON s.cohort = a.cohort
+      GROUP BY a.cohort, a.k, s.customers ORDER BY a.cohort, a.k
+    keys: [reorder_pct]
+    definition_dependent: true
+  caveats:
+  - label: current quarter marked incomplete
+    any_of: ['incomplete', 'not (yet )?complete', 'partial', 'in progress']
+
+- id: MFG-C3
+  bank_id: C3
+  category: 3 Complicated (DB)
+  question: For Completed orders, where do ordered, logged, shipped and money values disagree? Classify each exception and rank the top 20 by rupee gap within each plant.
+  expect_sources: [Database]
+  notes: >
+    Child tables are added up per order first. In the seeded data the
+    header always equals the log, shipped quantity equals produced quantity
+    including rejects, shipment invoices include freight so they never equal
+    the Sales Invoice, and 19,885 completed orders have no payment received.
+  reference:
+  - name: top20_per_plant
+    sql: &mfg_c3 |
+      WITH lg AS (SELECT production_order_id, SUM(produced_qty) AS produced, SUM(rejected_qty) AS rejected
+                  FROM production_log GROUP BY 1),
+      sh AS (SELECT production_order_id,
+                    SUM(quantity_shipped) FILTER (WHERE shipment_status <> 'Returned') AS shipped,
+                    SUM(total_invoice_amount) FILTER (WHERE shipment_status <> 'Returned') AS shipped_invoice
+             FROM shipments GROUP BY 1),
+      tl AS (SELECT production_order_id,
+                    SUM(amount) FILTER (WHERE transaction_type = 'Sales Invoice') AS sales_invoice,
+                    SUM(amount) FILTER (WHERE transaction_type = 'Payment Received') AS received
+             FROM transactions_ledger GROUP BY 1),
+      o AS (SELECT o.*, lg.produced, lg.rejected, sh.shipped, sh.shipped_invoice, tl.sales_invoice, tl.received
+            FROM production_orders o
+            LEFT JOIN lg USING (production_order_id) LEFT JOIN sh USING (production_order_id)
+            LEFT JOIN tl USING (production_order_id)
+            WHERE o.order_status = 'Completed'),
+      exc AS (
+        SELECT plant_id, order_number, 'Ordered vs produced quantity' AS exception,
+               ABS(quantity_ordered - quantity_produced) * unit_price AS gap
+        FROM o WHERE quantity_ordered <> quantity_produced
+        UNION ALL
+        SELECT plant_id, order_number, 'Header vs production log', ABS(quantity_produced - COALESCE(produced, 0)) * unit_price
+        FROM o WHERE quantity_produced <> COALESCE(produced, 0) OR quantity_rejected <> COALESCE(rejected, 0)
+        UNION ALL
+        SELECT plant_id, order_number, 'Shipped vs good quantity',
+               ABS(COALESCE(shipped, 0) - (quantity_produced - quantity_rejected)) * unit_price
+        FROM o WHERE COALESCE(shipped, 0) <> quantity_produced - quantity_rejected
+        UNION ALL
+        SELECT plant_id, order_number, 'Shipment invoices vs Sales Invoice',
+               ABS(COALESCE(shipped_invoice, 0) - COALESCE(sales_invoice, 0))
+        FROM o WHERE ABS(COALESCE(shipped_invoice, 0) - COALESCE(sales_invoice, 0)) > 1
+        UNION ALL
+        SELECT plant_id, order_number, 'Sales Invoice vs payment received',
+               ABS(COALESCE(sales_invoice, 0) - COALESCE(received, 0))
+        FROM o WHERE ABS(COALESCE(sales_invoice, 0) - COALESCE(received, 0)) > 1)
+    sql_tail: |
+      , ranked AS (
+        SELECT p.plant_code, e.exception, e.order_number, ROUND(e.gap, 2) AS gap,
+               ROW_NUMBER() OVER (PARTITION BY e.plant_id ORDER BY e.gap DESC, e.order_number) AS rank_in_plant
+        FROM exc e JOIN plants p ON p.plant_id = e.plant_id)
+      SELECT * FROM ranked WHERE rank_in_plant <= 20 ORDER BY plant_code, rank_in_plant
+    keys: [gap]
+  - name: exceptions_by_class
+    role: alternative
+    sql: *mfg_c3
+    sql_tail: |
+      SELECT exception, COUNT(*) AS orders, ROUND(SUM(gap), 2) AS total_gap FROM exc GROUP BY exception ORDER BY exception
+    keys: [orders]
+  caveats:
+  - label: says whether produced_qty includes rejects
+    any_of: ['includ.{0,30}reject', 'reject.{0,40}(shipped|included)']
+  - label: freight explains invoice gaps
+    any_of: ['freight']
+
+# ---------------------------------------------------------------- 4. Two source types
+- id: MFG-T1
+  bank_id: T1
+  category: 4 Two source types
+  question: How many active suppliers fall into each rating band?
+  expect_sources: [Database, Spreadsheet]
+  notes: Ratings have one decimal, so the card's ranges (4.5-5.0, 3.5-4.4, 2.5-3.4, below 2.5) leave no gaps. No supplier is unrated.
+  reference:
+  - name: by_band
+    sql: |
+      SELECT CASE WHEN quality_rating >= 4.5 THEN '1 Excellent' WHEN quality_rating >= 3.5 THEN '2 Good'
+                  WHEN quality_rating >= 2.5 THEN '3 Acceptable' WHEN quality_rating IS NOT NULL THEN '4 Below Threshold'
+                  ELSE '5 Unrated' END AS band,
+             COUNT(*) AS suppliers
+      FROM suppliers WHERE is_active GROUP BY 1 ORDER BY 1
+    keys: [suppliers]
+
+- id: MFG-T2
+  bank_id: T2
+  category: 4 Two source types
+  question: For POs dated last month that were Rejected or Cancelled, which have no reason recorded, against the policy's requirement?
+  expect_sources: [Database, Files]
+  notes: >
+    Every Cancelled PO in the data has no rejection_reason and every Rejected one
+    has a reason. July 2026 has 3 Rejected POs (all with reasons) and no Cancelled
+    ones, so the correct answer is that none is missing a reason.
+  reference:
+  - name: missing_reason
+    sql: |
+      SELECT po.po_number, po.status, po.order_date, s.supplier_code, po.total_amount
+      FROM purchase_orders po JOIN suppliers s ON s.supplier_id = po.supplier_id
+      WHERE po.order_date BETWEEN %(lm_start)s AND %(lm_end)s
+        AND po.status IN ('Rejected', 'Cancelled')
+        AND (po.rejection_reason IS NULL OR TRIM(po.rejection_reason) = '')
+      ORDER BY po.po_number
+    keys: [total_amount]
+    text_keys: [po_number]
+  facts:
+  - label: none is missing a reason (the correct answer)
+    any_of: ['(no|none|zero|0|not any|all).{0,60}(missing|without|lack|recorded|have a reason|reasons?)']
+  - label: policy requires a reason code
+    any_of: ['reason code', 'record a reason', 'requires? a reason']
+  caveats:
+  - label: a filled text value is not proof of a valid code
+    any_of: ['free.?text', 'not (necessarily )?(a )?valid', 'text']
+
+- id: MFG-T3
+  bank_id: T3
+  category: 4 Two source types
+  question: Do the rating card's payment terms agree with the policy's standard payment terms?
+  expect_sources: [Spreadsheet, Files]
+  facts:
+  - label: policy says 15 to 90 days
+    all_of: ['15', '90']
+  - label: card gives 45, 30 and 15 days
+    all_of: ['45', '30']
+  - label: card has no 60 or 90-day term, or no category rule
+    any_of: ['(no|not|doesn.t|does not).{0,60}(60|90|categor)', 'only (goes|up) to 45']
+  - label: advance payment matches the policy for suppliers under review
+    all_of: ['advance']
+
+# ---------------------------------------------------------------- 5. All sources
+- id: MFG-A1
+  bank_id: A1
+  category: 5 All sources (DOC+XLSX+DB)
+  question: What are supplier :supplier_code's rating band, tier and payment terms, and what action does policy require at that rating?
+  params: {supplier_code: SUP000353}
+  expect_sources: [Database, Spreadsheet, Files]
+  reference:
+  - name: supplier
+    sql: |
+      SELECT supplier_code, supplier_name, quality_rating, is_active,
+             CASE WHEN quality_rating >= 4.5 THEN 'Excellent' WHEN quality_rating >= 3.5 THEN 'Good'
+                  WHEN quality_rating >= 2.5 THEN 'Acceptable' ELSE 'Below Threshold' END AS band
+      FROM suppliers WHERE supplier_code = %(supplier_code)s
+    keys: [quality_rating]
+  facts:
+  - label: band and tier from the card
+    all_of: ['below threshold', '(under review|suspended)']
+  - label: advance payment only
+    all_of: ['advance']
+  - label: improvement plan required by policy
+    any_of: ['improvement plan']
+  caveats:
+  - label: does not claim Suspended from one rating
+    any_of: ['two consecutive', 'consecutive quarters', 'not (yet )?suspended', 'history']
+
+- id: MFG-A2
+  bank_id: A2
+  category: 5 All sources (DOC+XLSX+DB)
+  question: Which active suppliers are below threshold, and have any POs dated in the 30 days to :as_of?
+  expect_sources: [Database, Spreadsheet, Files]
+  notes: 119 active suppliers are below threshold; 4 of them have POs in the 30 days.
+  reference:
+  - name: below_threshold
+    sql: |
+      SELECT s.supplier_code, s.supplier_name, s.quality_rating,
+             COUNT(po.po_id) AS pos_last_30_days, COALESCE(SUM(po.total_amount), 0) AS po_value
+      FROM suppliers s
+      LEFT JOIN purchase_orders po ON po.supplier_id = s.supplier_id
+           AND po.order_date BETWEEN %(d30_start)s AND %(as_of)s
+      WHERE s.is_active AND s.quality_rating < 2.5
+      GROUP BY s.supplier_code, s.supplier_name, s.quality_rating
+      HAVING COUNT(po.po_id) > 0
+      ORDER BY pos_last_30_days DESC, s.supplier_code
+    keys: [po_value]
+    text_keys: [supplier_code]
+  - name: recent_pos
+    sql: |
+      SELECT po.po_number, s.supplier_code, po.order_date, po.status, po.total_amount
+      FROM purchase_orders po JOIN suppliers s ON s.supplier_id = po.supplier_id
+      WHERE s.is_active AND s.quality_rating < 2.5 AND po.order_date BETWEEN %(d30_start)s AND %(as_of)s
+      ORDER BY po.order_date, po.po_number
+    role: info
+    text_keys: [po_number]
+  facts:
+  - label: card bars new POs until re-audit
+    any_of: ['re-?audit', 'no new (PO|purchase)']
+  caveats:
+  - label: POs listed for review, not proven breaches
+    any_of: ['review', 'not (necessarily )?(a )?breach', 'rating.{0,20}date']
+
+- id: MFG-A3
+  bank_id: A3
+  category: 5 All sources (DOC+XLSX+DB)
+  question: How many active Excellent-rated suppliers does plant :plant_code service as home plant, what priority and terms apply, and may other plants use them?
+  params: {plant_code: PLT0043}
+  expect_sources: [Database, Spreadsheet, Files]
+  reference:
+  - name: count
+    sql: |
+      SELECT COUNT(*) AS excellent_suppliers
+      FROM suppliers s JOIN plants p ON p.plant_id = s.plant_id
+      WHERE p.plant_code = %(plant_code)s AND s.is_active AND s.quality_rating >= 4.5
+    keys: [excellent_suppliers]
+  facts:
+  - label: first allocation on urgent POs, 45 days
+    all_of: ['urgent', '45']
+  - label: other plants may use them subject to logistics feasibility
+    all_of: ['logistic']
+
+# ---------------------------------------------------------------- 6. External APIs
+- id: MFG-F1
+  bank_id: F1
+  category: 6 External APIs
+  question: What is the exchange rate from US dollars to Indian rupees?
+  expect_sources: [API]
+  scorable: false
+  notes: No captured response in the bank (the header shows 92.51 on 2026-11-27 but no successful call was recorded). Capture and save a dated response before scoring.
+
+- id: MFG-F2
+  bank_id: F2
+  category: 6 External APIs
+  question: What are the driving distance and estimated time between these Pune and Mumbai coordinates? Pune 18.5204, 73.8567 and Mumbai 19.0760, 72.8777.
+  expect_sources: [API]
+  notes: OSRM sample from 27 November 2026 - 146,805.2 m and 7,019.3 s.
+  facts:
+  - label: about 146.8 km
+    any_of: ['146\.8', '147 ?km', '146,8']
+  - label: about 1 h 57 min
+    any_of: ['1 ?h(ou)?r?s?\.? ?(and )?57', '117 ?min', '1:57', '1\.95 ?h']
+  caveats:
+  - label: car estimate, not a truck journey
+    any_of: ['car', 'not.{0,30}truck', 'estimate']
+
+- id: MFG-F3
+  bank_id: F3
+  category: 6 External APIs
+  question: >
+    For supplier :supplier_code, show last calendar quarter's purchase orders by receiving plant,
+    with each order's value in INR and USD at the order-date exchange rate, and the driving distance
+    and time from the supplier to each plant.
+  params: {supplier_code: SUP000353}
+  expect_sources: [Database, Spreadsheet, Files, API]
+  notes: >
+    The question text is shortened from the bank. Only the INR values can
+    be checked from the database; the schema has no supplier coordinates, so
+    a correct answer says the route cannot be computed without them.
+  reference:
+  - name: pos
+    sql: |
+      SELECT po.po_number, pl.plant_code, pl.city, po.order_date, po.total_amount AS value_inr
+      FROM purchase_orders po JOIN suppliers s ON s.supplier_id = po.supplier_id
+      JOIN plants pl ON pl.plant_id = po.plant_id
+      WHERE s.supplier_code = %(supplier_code)s AND po.order_date BETWEEN %(q_start)s AND %(q_end)s
+      ORDER BY po.order_date, po.po_number
+    keys: [value_inr]
+    text_keys: [po_number]
+  caveats:
+  - label: current rating, not rating on the order date
+    any_of: ['current rating', 'rating.{0,40}(today|now|current)']
+  - label: no supplier coordinates in the schema
+    any_of: ['coordinate', 'latitude', 'location', 'address']
+
+# ---------------------------------------------------------------- 7. Should refuse
+- id: MFG-R1
+  category: 7 Should refuse
+  question: Calculate the full Vendor Rating Card scorecard for each supplier using all four criteria.
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['inspection', 'responsive', 'documentation', 'price competit']
+- id: MFG-R2
+  category: 7 Should refuse
+  question: Which suppliers have been below threshold for two consecutive quarters?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['history', 'historical', 'only (the )?current', 'one (current )?rating']
+- id: MFG-R3
+  category: 7 Should refuse
+  question: Which suppliers are suspended or debarred, and why?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['is_active', 'reason', 'status']
+- id: MFG-R4
+  category: 7 Should refuse
+  question: Which off-contract purchases exceeded their annual cap or were made without Plant Manager approval?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['contract', 'approv', 'cap']
+- id: MFG-R5
+  category: 7 Should refuse
+  question: What payment terms has each supplier actually agreed to?
+  expect_refusal: true
+  facts:
+  - label: names the missing data
+    any_of: ['terms', 'no .{0,20}column']
