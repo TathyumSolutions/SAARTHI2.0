@@ -261,7 +261,7 @@ CASES = [
 ("F46", "Invalid values rejected", "Save chunk size -1.", "HTTP 400.", "API", "P3", N, "-", TODO),
 
 # ---------------------------------------------------------------- F47 Warehouse builder
-("F47", "Page opens for a user with no data", "Open /build_warehouse as a new user.", "Page loads (today /api/warehouse/tables returns 500).", "Browser", "P2", Y, E2E + "test_pages_smoke.py (xfail)", BUG),
+("F47", "Page opens for a user with no data", "Open /build_warehouse as a new user.", "Page loads (today /api/warehouse/tables returns 500).", "Browser", "P2", Y, E2E + "test_pages_smoke.py::test_page_loads_without_errors[/build_warehouse] (xfail)", BUG),
 ("F47", "Script generation", "Pick tables; generate script.", "Valid SQL script shown.", "API", "P3", N, "-", TODO),
 ("F47", "Execution is safe", "Run a generated script.", "Runs only on the warehouse target; confirms first.", "Security", "P2", N, "-", TODO),
 ("F47", "Table groups, mapping, history", "Create a group, map, view history.", "Saved and listed.", "API", "P3", N, "-", TODO),

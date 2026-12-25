@@ -90,7 +90,10 @@ def cdn_libs():
     return out
 
 
-@pytest.fixture(scope="session")
+# Package scope, not session: Playwright's sync API keeps an asyncio loop
+# running while it is open, which breaks later tests that call asyncio.run()
+# (tests/test_gateway.py) when the whole suite runs in one go.
+@pytest.fixture(scope="package")
 def browser():
     with sync_playwright() as p:
         b = p.chromium.launch()
