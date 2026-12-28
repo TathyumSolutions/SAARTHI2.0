@@ -12,7 +12,7 @@ Edit the lists here, not the .xlsx, so the next build keeps your change.
 """
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from openpyxl.formatting.rule import CellIsRule
+from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
@@ -49,14 +49,14 @@ FEATURES = [
   "API", "P2"),
  ("Accounts & access", "Sign up + email verification",
   "Users register with name, email, password and optional company code. They get a verification email; until they click it they cannot log in. A solo user becomes admin; the company's named first admin becomes admin; everyone else waits for approval.",
-  "Working", "Partly", "tests/e2e/test_account_journeys.py (browser: sign up, verify from the email link, sign in). test_auth.py is empty TODO stubs; 2 of 4 error out", 38,
-  "Expired or wrong token, resend verification, duplicate email, weak password. test_auth.py stubs still broken.",
-  "Rewrite test_auth.py: patch send_email, register 3 kinds of user and assert role/status; verify with valid, wrong and expired token; resend-verification.",
+  "Working", "Yes", "tests/test_auth.py (sign-up, bad forms, duplicate email, verification link works once, wrong token); tests/e2e/test_account_journeys.py (browser: sign up, verify from the email link, sign in)", 38,
+  "Expired token, resend verification. No password strength rule exists, so a weak password is accepted.",
+  "Add expired-token and resend-verification tests to test_auth.py; decide on a password rule.",
   "API", "P1"),
  ("Accounts & access", "Log in / log out (JWT token)",
   "Email + password gives a 1-hour login token. Blocked when the email is not verified or the account is pending/rejected. Every login is written to the audit log.",
-  "Working", "Partly", "tests/e2e/test_account_journeys.py (browser: sign in, wrong password, unverified, pending, sign out); test_pages_smoke.py (signed-out user sent to login)", 38,
-  "Rejected account, last_login update, audit row, token expiry, rate limit on login.",
+  "Working", "Yes", "tests/test_auth.py (login, wrong password, unknown user, unverified, last_login, profile, logout, token needed); tests/e2e/test_account_journeys.py (browser: sign in, wrong password, unverified, pending, sign out); test_pages_smoke.py (signed-out user sent to login)", 38,
+  "Rejected account, audit row, token expiry, rate limit on login.",
   "Flask test client. Mark user verified in the fixture, then assert 200 / 401 / 403 and the audit_logs row.",
   "API", "P1"),
  ("Accounts & access", "Approve / reject employees",
@@ -82,7 +82,7 @@ FEATURES = [
  ("Connect data", "Database connections (PostgreSQL)",
   "Add a company database by host, port, user and password. Test the connection, edit, delete. Saarthi reads its tables and columns so it can answer questions on them.",
   "Working", "Partly", "test_chat_session_resources.py (attachment path only)", 29,
-  "Create, test, edit, delete; only creator or company admin may edit/delete; delete removes sharing rows; password is stored as typed (not encrypted).",
+  "Create, test, edit, delete; only creator or company admin may edit/delete; delete removes sharing rows; password is stored encrypted when ENCRYPTION_KEY is set.",
   "Postgres service in CI (docker or GitHub Actions 'services: postgres') loaded with demo_lending data. Flask client calls /api/databases/*, assert schema_metadata is filled.",
   "Integration", "P1"),
  ("Connect data", "'Process' a database (AI descriptions)",
@@ -155,9 +155,9 @@ FEATURES = [
   "Integration + Security", "P1"),
  ("Ask questions", "API answers (call a registered API)",
   "AI picks the right registered API, calls it and answers from the response.",
-  "Broken", "No", "-", 9,
-  "Every call fails: router_service._run_api_track passes feedback_context and hint_tool_name, which ask_dynamic_model_with_tools() does not accept (TypeError).",
-  "Fix the function signature, then add a test: fake LLM returns a tool call, 'responses' fakes the API, assert the answer contains the API data.",
+  "Working", "Partly", "-", 9,
+  "The TypeError is fixed (ask_dynamic_model_with_tools() now takes feedback_context and hint_tool_name). The MCP tool path is tested; a registered REST API answering a question is not.",
+  "Test: fake LLM returns a tool call, 'responses' fakes the API, assert the answer contains the API data.",
   "Unit + Integration", "P1"),
  ("Ask questions", "General questions",
   "Greetings, today's date, general knowledge - answered without company data.",
@@ -207,9 +207,9 @@ FEATURES = [
   "API + Security", "P2"),
  ("Ask questions", "Follow-up questions remember the conversation",
   "'And for last year?' should use the previous question.",
-  "Not built", "No", "-", None,
-  "Chat history is never passed to the router, so every question stands alone.",
-  "Decide if this is wanted; if built, add a router test with a 2-turn conversation.",
+  "Working", "Yes", "tests/test_conversation_context.py (13: follow-up rewritten from the chat's recent turns, fallbacks, history per chat and per user, capped, deleted with the chat, Gateway sessions)", None,
+  "How well a real model rewrites follow-ups; a follow-up in the browser.",
+  "Add 2-turn questions to tests/eval; a browser test that asks a follow-up.",
   "Unit", "P2"),
  ("Ask questions", "Suggested questions",
   "Saarthi suggests questions you can ask.",
@@ -231,18 +231,18 @@ FEATURES = [
   "Real Ollama model run.",
   "Include one local model in the nightly AI evaluation.",
   "AI evaluation", "P3"),
- ("Ask questions", "Programmatic chat API (/api/v1/chat) + API Mode page",
-  "Other systems can ask Saarthi questions over HTTP.",
-  "Working", "No", "-", None,
-  "Auth required, response shape, errors.",
-  "Flask client test with a patched RouterService.",
+ ("Ask questions", "Saarthi Gateway: REST API (/api/v1) + MCP server, API keys",
+  "Other systems and AI assistants can ask Saarthi questions over HTTP or MCP, with API keys made under Settings > Saarthi Gateway (old API Mode page now forwards there).",
+  "Working", "Yes", "tests/test_gateway.py (keys shown once and stored hashed; revoked / expired / wrong scope refused; REST chat; results private; MCP server tools act as the key's owner)", None,
+  "Rate limits; MCP with a real outside client.",
+  "Rate-limit test on /api/v1/chat; manual check with an MCP client.",
   "API", "P2"),
 
  # 4 Self-learning
  ("Self-learning", "Like / Dislike with remarks",
   "Thumbs up or down on an answer, with an optional comment.",
   "Working", "Partly", "test_feedback_match_threshold.py (matching logic); tests/e2e/test_chat_journeys.py (browser: like and dislike-with-remarks saved against the query and user)", 34,
-  "Known risk: with no readable login, feedback is saved as user 1.",
+  "Feedback and chat lists refuse a token whose user no longer exists (was: acted as user 1).",
   "API test: a request without a token must be refused, not saved as user 1.",
   "API + Security", "P2"),
  ("Self-learning", "Reuse a liked answer without AI",
@@ -323,15 +323,15 @@ FEATURES = [
   "API", "P3"),
  ("Settings & tools", "Data Warehouse Builder",
   "Generates and runs scripts that copy data from source tables into a warehouse model.",
-  "Working", "No", "-", 9,
-  "Script generation, execution (it runs SQL - needs care), table groups, mapping, history. Browser page check found HTTP 500 for a user with no data (marked as known issue).",
+  "Working", "Partly", "tests/e2e/test_pages_smoke.py (page opens for a user with no data sources)", 9,
+  "Script generation, execution (it runs SQL - needs care), table groups, mapping, history.",
   "Snapshot tests of generated SQL for demo schemas; execution test against the CI Postgres; check only admins can execute.",
   "Integration + Security", "P2"),
  ("Settings & tools", "Security basics",
   "Rate limiting, blocking requests to internal addresses, encrypting stored secrets.",
   "Partly built", "No", "-", 17,
-  "DB passwords stored in plain text; SSRF guard untested; rate limits untested; debug prints can log keys and answers.",
-  "Fix password encryption; unit-test network_guard and crypto; one test per rate-limited endpoint; run 'pip-audit' and 'bandit' in CI.",
+  "SSRF guard untested; rate limits untested; debug prints can log keys and answers.",
+  "Unit-test network_guard; one test per rate-limited endpoint; run 'pip-audit' and 'bandit' in CI.",
   "Security", "P1"),
 
  # 8 Placeholders
@@ -366,22 +366,85 @@ FEATURES = [
   "Runs with a fake AI on SQLite: does not exercise PostgreSQL, Qdrant or a real model. Not yet covered in the browser: database connections, document upload, API connectors, Settings, LLM Mapping.",
   "Add journeys for the screens listed; a nightly run against the full docker-compose stack with a cheap model.",
   "UI end-to-end", "P2"),
+
+ # 10 Added later (Governance, Gateway, files) - kept at the end so F01-F55 keep their numbers
+ ("Governance", "Guardrails (PII masking, fact check, policies)",
+  "Checks every question and answer: masks personal data before it reaches an outside AI, checks numbers in the answer against the data, applies the company's policy; cloud guardrail providers can be plugged in.",
+  "Working", "Yes", "tests/test_guardrails_detectors.py, tests/test_guardrails_pipeline.py, tests/test_guardrails_providers.py (69 tests, fake AI and mocked HTTP)", None,
+  "Real cloud provider calls; Governance pages in the browser.",
+  "Browser journey: turn a guardrail on, ask a question that trips it, see the event listed.",
+  "Unit + API", "P1"),
+ ("Governance", "Security Guardrails (secrets, banned words, hidden characters, token limits, bias)",
+  "Extra checks that stop secrets, banned words, hidden characters and over-long prompts, and count tokens used per stage.",
+  "Working", "Yes", "tests/test_security_guardrails.py (19)", None,
+  "The Security Guardrails page in the browser.",
+  "Browser journey for the guardrail cards.",
+  "Unit + API", "P1"),
+ ("Governance", "Evaluators (score answers, datasets, suites, CI runs)",
+  "Admins define rules that score Saarthi's answers, group test questions into datasets and suites, run them, compare runs, and run them from CI with a token.",
+  "Working", "Yes", "tests/test_evaluators.py (20)", None,
+  "A run with a real model; the Evaluators pages in the browser.",
+  "Run a suite with the demo data and a real model; browser journey.",
+  "Unit + API", "P2"),
+ ("Connect data", "MCP connectors (use tools of outside MCP servers)",
+  "Admins add outside MCP servers; Saarthi lists their tools, lets admins choose which to allow, and the router can call them.",
+  "Working", "Partly", "tests/test_gateway.py (connector save and sync, disabled tools refused, internal URLs blocked, router calls an MCP tool)", None,
+  "A real outside MCP server; the connectors page in the browser.",
+  "Test against a small local MCP server; browser journey.",
+  "API", "P2"),
+ ("Connect data", "ZIP and SharePoint import, type detection",
+  "On the Files page a ZIP or SharePoint folder can be imported; each file's real type is detected and sent to the document or spreadsheet engine.",
+  "Working", "Partly", "tests/test_files_import_and_processing.py (16), tests/test_ingestion.py (10), tests/test_unstructured_upload.py (3)", None,
+  "Real SharePoint sign-in (mocked in tests); large ZIPs.",
+  "Manual SharePoint check; size-limit test.",
+  "Unit + API", "P2"),
+ ("Ask questions", "Interactive visual pane (explore views, filtered export)",
+  "Answers open in a pane with several chart and table views, plain-words tab names, and export of the filtered rows.",
+  "Working", "Partly", "tests/test_visual_bundle.py (33); tests/e2e/test_chat_journeys.py (chart drawn)", None,
+  "Switching views and filtered export in the browser.",
+  "Browser journey: open the pane, switch view, export filtered rows.",
+  "Unit + Browser", "P2"),
+ ("Whole app", "Dark / Light theme",
+  "Users switch between a dark and a light look, including the sign-in page.",
+  "Working", "No", "-", None,
+  "The switch and that it is remembered.",
+  "Browser test: switch theme, reload, theme kept.",
+  "Browser", "P3"),
+ ("Whole app", "Safe first start (database set-up)",
+  "When the web app and the scheduler start together on an empty database server, they no longer clash while creating databases and tables.",
+  "Working", "Yes", "tests/test_db_bootstrap_concurrency.py (3)", None,
+  "A real two-container start.",
+  "Covered; optional docker compose check.",
+  "Integration", "P3"),
 ]
 
-# Line coverage after adding the browser tests (pytest-cov, unit + e2e, 22 Dec 2026).
+# Test files that also cover an existing feature (added to its 'tests' column)
+MORE_TESTS = {
+    "Document upload + 'Process' (PDF, Word, text)": "tests/test_files_import_and_processing.py, tests/test_ingestion.py, tests/test_unstructured_upload.py",
+    "Smart router (picks the right source)": "tests/test_general_heuristic.py, tests/test_router_schema_compact.py",
+    "Database answers (AI writes SQL)": "tests/test_infer_db_relations.py, tests/test_query_sense_table_relevance.py, tests/test_relative_date_anchor.py",
+    "Live 'Chain of Thought' steps": "tests/test_cot_details.py",
+    "Charts with answers": "tests/test_chart_period_and_rates.py, tests/test_visual_bundle.py",
+    "Works with small local models (Ollama)": "tests/test_ollama_fallback.py (falls back to a cloud model)",
+    "API answers (call a registered API)": "tests/test_gateway.py::test_router_api_track_calls_an_mcp_server_tool",
+}
+FEATURES = [f[:5] + ((f[5] if f[5] != "-" else "") + ("; " if f[5] != "-" else "") + MORE_TESTS[f[1]],) + f[6:]
+            if f[1] in MORE_TESTS else f for f in FEATURES]
+
+# Line coverage of each feature's main file (pytest-cov, unit + e2e, 28 Dec 2026).
 COV_NOW = {
-    "Sign up + email verification": 76, "Log in / log out (JWT token)": 76, "Approve / reject employees": 76,
+    "Sign up + email verification": 80, "Log in / log out (JWT token)": 80, "Approve / reject employees": 80,
     "Resource Mapping (sharing)": 54, "Data Sources page (Knowledge Base)": 44,
-    "Chat history (sidebar)": 63, "Like / Dislike with remarks": 63, "Suggested questions": 63,
-    "Query Logs page": 67, "LLM Calls page": 80, "Configure AI models": 44,
-    "Live 'Chain of Thought' steps": 94, "Data Warehouse Builder": 32,
+    "Chat history (sidebar)": 70, "Like / Dislike with remarks": 70, "Suggested questions": 70,
+    "Query Logs page": 67, "LLM Calls page": 80, "Configure AI models": 62,
+    "Live 'Chain of Thought' steps": 98, "Data Warehouse Builder": 32,
     "Query Instructions": 52, "RAG / document search settings": 52, "Showcase pages": 100,
 }
 FEATURES = [f[:6] + (COV_NOW.get(f[1], f[6]),) + f[7:] for f in FEATURES]
 
 # ---------------------------------------------------------------- tests
 TESTS_E2E = [
- ("e2e/test_pages_smoke.py", "All pages (browser)", 64, 0, 2, "Every page opens with no JavaScript errors or HTTP 500; login page; signed-out redirect. 2 known issues: Warehouse page HTTP 500, missing login logo."),
+ ("e2e/test_pages_smoke.py", "All pages (browser)", 66, 0, 0, "Every page opens with no JavaScript errors or HTTP 500; login page images and Saarthi mark; signed-out redirect; old API Mode URL forwards to Settings."),
  ("e2e/test_account_journeys.py", "Sign up / log in (browser)", 6, 0, 0, "Sign in, wrong password, sign out, sign up + email link, company approval, other company cannot see request."),
  ("e2e/test_chat_journeys.py", "Chat (browser)", 8, 0, 0, "Model picker, answer + chart + Excel download, KPI + SQL, like, dislike with remarks, Recents, Query Logs."),
  ("e2e/test_data_journeys.py", "Spreadsheets & sharing (browser)", 2, 0, 0, "Upload + preview; admin shares with one colleague, nobody else sees it."),
@@ -391,61 +454,84 @@ TESTS_E2E = [
 
 TESTS = [
  ("test_alerts_and_subscriptions.py", "Alerts & Subscriptions", 60, 0, "Rule suggestions and checks, schedules, recipients, email content, scheduled runner, API."),
- ("test_auth.py", "Sign up / log in", 2, 2, "Empty TODO stubs. 2 'pass' because they do nothing; 2 error because the fixture logs in an unverified user."),
+ ("test_auth.py", "Sign up / log in", 12, 0, "Sign-up roles and status, bad forms, duplicate email, verification link once only, login refusals, last_login, profile, logout."),
+ ("test_chart_period_and_rates.py", "Charts", 5, 0, "A month number is a time axis, not a measure; rates are averaged, never summed."),
  ("test_chart_readability_and_export.py", "Charts, Excel download", 24, 0, "Top-5 bars, one colour, titles, label truncation, no misleading pie; full-result Excel export and 7-day clean-up."),
  ("test_chat_no_subscribe.py", "Chat page layout", 3, 0, "No Subscribe button in chat."),
  ("test_chat_session_resources.py", "Chat attachments", 8, 0, "Files attached to one chat stay private to that chat; deleting the chat deletes them."),
+ ("test_conversation_context.py", "Follow-up questions", 15, 0, "Follow-ups rewritten from the chat's recent turns; fallbacks; history per chat and user, capped, deleted with the chat."),
+ ("test_cot_details.py", "Chain of Thought", 5, 0, "Chosen data sources described (type, name, facts, sub-question)."),
+ ("test_db_bootstrap_concurrency.py", "Safe first start", 2, 0, "Two processes creating databases and tables at once do not clash (1 more is skipped without PostgreSQL)."),
+ ("test_evaluators.py", "Evaluators", 20, 0, "Scoring rules, sandbox, calibration, compare, datasets, suites, runs, CI token, admin-only."),
+ ("test_db_password_encryption.py", "Database connections", 6, 0, "Passwords stored encrypted, never returned, kept on edit; every connect decrypts."),
  ("test_feedback_match_threshold.py", "Self-learning", 22, 0, "Likes/dislikes only count at 80%+ similarity (or user's threshold)."),
+ ("test_files_import_and_processing.py", "Files: ZIP / SharePoint import", 22, 0, "Type detection by content, ZIP import, SharePoint import (mocked), Process sends each file to the right engine."),
+ ("test_gateway.py", "Saarthi Gateway, MCP connectors", 18, 0, "API keys, REST API, MCP server acting as the key's owner, MCP connectors, internal-URL guard, router calling an MCP tool."),
+ ("test_general_heuristic.py", "Smart router", 18, 0, "Greeting / date-time shortcut only for messages that are just that."),
+ ("test_guardrails_detectors.py", "Guardrails", 28, 0, "Built-in detectors, numeric fact check, masking, policy validation."),
+ ("test_guardrails_pipeline.py", "Guardrails", 36, 0, "Blocking, masking, fact check, write-SQL withheld, outside-AI tokenisation, admin API, audit, events."),
+ ("test_guardrails_providers.py", "Guardrails", 14, 0, "Cloud provider adapters (mocked HTTP), engine registry, masking in alert emails."),
+ ("test_infer_db_relations.py", "Database answers", 8, 0, "Only real joins between tables are inferred (demo schemas)."),
+ ("test_ingestion.py", "Document upload", 10, 0, "Every accepted file type reaches a loader: images, scans, email, old text encodings."),
  ("test_llm_output_guards.py", "Local model output clean-up", 34, 0, "Strips chatty text and invented SQL from model replies."),
- ("test_model_pipeline_sync.py", "Model picker", 5, 0, "Chat bar and Settings > Model Selection stay in sync."),
- ("test_model_selection_priority.py", "Model picker", 6, 0, "The model chosen in chat is the one the SQL pipeline runs."),
+ ("test_model_pipeline_sync.py", "Model picker", 11, 0, "Chat bar and Settings > Model Selection stay in sync."),
+ ("test_model_key_privacy.py", "Configure AI models", 7, 0, "Saved API keys never in responses or the chat page; edit keeps the key; keys not shared across accounts or companies."),
+ ("test_model_selection_priority.py", "Model picker", 9, 0, "The model chosen in chat is the one the SQL pipeline runs."),
  ("test_multi_synthesis_chart.py", "Combine sources", 4, 0, "Chart is built for multi-source answers."),
+ ("test_no_user_fallback.py", "Security", 2, 0, "A token for a deleted user is refused, not treated as user 1."),
+ ("test_ollama_fallback.py", "Local models", 8, 0, "A failing local (Ollama) model falls back to a cloud model."),
  ("test_ollama_model_check.py", "Configure models", 6, 0, "Ollama model ids are valid."),
  ("test_query_placeholders.py", "Placeholders", 27, 0, "':as_of' and other placeholders in questions."),
  ("test_query_sense_hint.py", "Database answers", 9, 0, "Question understanding uses router's table hint, feedback, custom instructions."),
  ("test_query_sense_joins.py", "Database answers", 10, 0, "Plan keeps joins, totals, grouping."),
  ("test_query_sense_local_model.py", "Database answers", 10, 0, "Pipeline works on small local Ollama models."),
+ ("test_query_sense_table_relevance.py", "Database answers", 7, 0, "The tables a local model is shown include the ones the answer needs (bank questions)."),
  ("test_rag_config.py", "RAG settings", 2, 0, "Config file defaults load."),
+ ("test_relative_date_anchor.py", "Database answers", 4, 0, "'Last 6 months' counts back from the latest date in the data unless instructions say today."),
  ("test_result_combiner.py", "Combine sources", 10, 0, "Joins tables by shared values, computes figures in code."),
  ("test_reusable_query.py", "Self-learning", 7, 0, "Replays a liked SQL / spreadsheet plan with no AI call."),
  ("test_router_llm.py", "Smart router", 7, 0, "Router uses the selected model and the right key."),
  ("test_router_query_guards.py", "Smart router", 2, 0, "Placeholder filling; split DB calls merged."),
  ("test_router_result_combiner.py", "Combine sources", 2, 0, "Router DB + spreadsheet path end-to-end with fake AI."),
+ ("test_router_schema_compact.py", "Smart router", 11, 0, "Compact schema in the router prompt, size budget, balanced data hints."),
  ("test_router_strategy.py", "Smart router", 7, 0, "Router picks specific tables/tools, builds DB strategy."),
  ("test_router_tool_merge.py", "Smart router", 7, 0, "Merges router calls to the same source."),
- ("test_single_figure_and_counting.py", "Database answers", 21, 0, "Distinct counting, category words, single figures stated plainly."),
+ ("test_security_guardrails.py", "Security Guardrails", 19, 0, "Secrets, banned words, hidden characters, token limit, bias, guardrail cards, usage metering."),
+ ("test_single_figure_and_counting.py", "Database answers", 22, 0, "Distinct counting, category words, single figures stated plainly."),
  ("test_spreadsheet_header_detection.py", "Spreadsheet upload", 12, 0, "Finds the real header row."),
  ("test_spreadsheet_metadata.py", "Spreadsheet upload", 11, 0, "Keeps headers, units and numbers; fills table metadata."),
  ("test_step_model_credentials.py", "LLM Mapping", 8, 0, "Each pipeline step gets its own model's API key."),
+ ("test_unstructured_upload.py", "Document upload", 3, 0, "Each upload category accepts only its formats; page lists what the server accepts."),
+ ("test_visual_bundle.py", "Visual pane", 37, 0, "View choice and ranking, plain-words tabs, no cell values in the bundle, private rows, filtered export."),
 ]
 
 # ---------------------------------------------------------------- issues
 ISSUES = [
- ("API answers never work", "router_service.py:1492 passes feedback_context and hint_tool_name to ask_dynamic_model_with_tools() (api_services.py:91), which accepts neither -> TypeError on every API-track question.", "High", "Verified in code", "No", "Add both parameters to the function; add the API-track test in the Features sheet."),
- ("Database passwords stored in plain text", "database_routes.py create/update save the password as typed; encrypt() is never called.", "High", "Verified in code", "No", "Encrypt on save, decrypt on use; test that the stored value differs from the input."),
- ("Login/sign-up tests are broken stubs", "tests/test_auth.py has 4 TODO tests; 2 error because login now needs a verified email.", "Medium", "Verified by running", "-", "Rewrite as in Features row 'Sign up + email verification'."),
+ ("API answers never work", "Was: router passed feedback_context and hint_tool_name to ask_dynamic_model_with_tools(), which accepted neither (TypeError). FIXED on this branch: the function takes both.", "Fixed (28 Dec 2026)", "Verified in code", "Yes (tests/test_gateway.py, MCP tool path)", "Add a test for a registered REST API answering a question."),
+ ("Database passwords stored in plain text", "Was: database_routes.py saved the password as typed. FIXED: encrypted on save with ENCRYPTION_KEY (see .env.example), decrypted only where Saarthi connects; old plain rows still work.", "Fixed (28 Dec 2026)", "Verified by tests", "Yes (tests/test_db_password_encryption.py)", "Set ENCRYPTION_KEY in production, or passwords are still stored as typed."),
+ ("Login/sign-up tests are broken stubs", "Was: tests/test_auth.py had 4 TODO tests, 2 erroring. FIXED: rewritten as 12 real tests.", "Fixed (28 Dec 2026)", "Verified by running", "Yes", "-"),
  ("Tests fail on pandas 3", "With pandas 3.x, 5 tests fail (percent text like '0.65%' is no longer read as a number). requirements.txt pins pandas 2.3.2, so the pinned setup is fine.", "Medium", "Verified by running", "Yes", "Keep the pin, run CI on Python 3.11 (as the Dockerfile does), and fix before upgrading pandas."),
- ("No test run on each change", "No CI workflow runs the tests on pull requests.", "Medium", "Verified (no .github/workflows)", "-", "Add a GitHub Actions workflow: Python 3.11, pip install -r requirements.txt, pytest --cov."),
- ("Follow-up questions have no memory", "chat_routes.send_message never passes chat history to the router.", "Medium", "Verified in code", "No", "Product decision; then add a 2-turn router test."),
+ ("No test run on each change", "Was: no CI workflow. FIXED: .github/workflows/tests.yml runs unit and browser tests on pull requests.", "Fixed (28 Dec 2026)", "Verified (workflow file)", "-", "Add a coverage floor."),
+ ("Follow-up questions have no memory", "Was: chat history never reached the router. FIXED on this branch: app/services/conversation_context.py rewrites follow-ups from recent turns.", "Fixed (28 Dec 2026)", "Verified by tests", "Yes (tests/test_conversation_context.py)", "Add 2-turn questions to tests/eval."),
  ("Only PostgreSQL databases are queryable", "MySQL/Oracle/etc. can be saved but are never read or queried; the user is not told.", "Medium", "Verified in code", "No", "Show 'not supported yet' or add drivers."),
- ("Feedback can be saved as user 1", "_resolve_feedback_user() falls back to user id 1 when the login token can't be read.", "Medium", "Verified in code", "No", "Refuse instead; add API test."),
+ ("Feedback can be saved as user 1", "Was: _resolve_feedback_user() fell back to user id 1 (so a deleted user's token saw user 1's chats). FIXED: refused with HTTP 401.", "Fixed (28 Dec 2026)", "Verified by tests", "Yes (tests/test_no_user_fallback.py)", "-"),
  ("AI budgets never count spend", "No caller passes model_configuration_id to the LLM call logger.", "Medium", "Verified in code", "No", "Pass it from each tracked call; add budget test."),
- ("Unused code at 0% coverage", "router_services.py, updated_router_services.py, database_services.py are imported nowhere (~560 lines).", "Low", "Verified (no imports)", "-", "Delete them; lowers noise and raises the coverage figure."),
+ ("Unused code at 0% coverage", "Was: router_services.py, updated_router_services.py, database_services.py were imported nowhere (~560 lines; one printed part of the API key). FIXED: deleted.", "Fixed (28 Dec 2026)", "Verified (no imports)", "-", "-"),
  ("Live steps lost with several workers", "stream_manager keeps steps in one process's memory.", "Medium", "From design document", "No", "Move to Redis pub/sub; test with 2 workers."),
  ("Details popup is slow", "Opening Details re-reads every database live (COUNT(*) and profiling).", "Low", "From design document", "No", "Use cached metadata; add a test that no live connection is made."),
- ("Warehouse Builder page errors for new users", "GET /api/warehouse/tables returns HTTP 500 ('Metamind table metadata not found for this user') for a user with no data sources, instead of an empty list.", "Low", "Verified by browser test", "Yes (known issue in test_pages_smoke.py)", "Return an empty list; the browser test then reports XPASS - remove its mark."),
- ("Broken logo on the login page", "saarthi_login.html uses <img src=\"saarthi-logo.png\">; the app has no such file (404).", "Low", "Verified by browser test", "Yes (known issue in test_pages_smoke.py)", "Add the image under app/static and point the tag at it."),
- ("Saved model API keys are sent to the browser", "GET /api/model-config/configurations returns each model's full settings, including custom_key, and the chat page keeps them in window.modelConfigMap.", "Medium", "Verified in code", "No", "Never return custom_key (send a 'key saved' flag instead); the server already looks the key up when a message is sent. Add an API test that the response has no key."),
+ ("Warehouse Builder page errors for new users", "Was: GET /api/warehouse/tables returned HTTP 500 for a user with no data sources. FIXED: returns an empty list; the page says to add data sources first.", "Fixed (28 Dec 2026)", "Verified by browser test", "Yes (test_pages_smoke.py)", "-"),
+ ("Broken logo on the login page", "Was: saarthi_login.html asked for saarthi-logo.png, which the app does not have (404). FIXED: the page shows its built-in Saarthi mark; no missing file is requested.", "Fixed (28 Dec 2026)", "Verified by browser test", "Yes (test_pages_smoke.py)", "To use a real logo image, add it under app/static/images."),
+ ("Saved model API keys are sent to the browser", "Was: model configuration responses included custom_key and the chat page kept it. FIXED: responses send has_custom_key only; the server looks the key up (own or same-company configuration only).", "Fixed (28 Dec 2026)", "Verified by tests", "Yes (tests/test_model_key_privacy.py)", "-"),
  ("Debug prints may log secrets", "get_smart_response and chat_routes print inputs and full answers to stdout.", "Medium", "Partly verified (chat_routes.py prints full answer)", "No", "Replace print() with logging and redaction."),
 ]
 
 # ---------------------------------------------------------------- plan
 PLAN = [
  ("0. Foundation", "1-2 days", "Make tests trustworthy and automatic",
-  "Rewrite test_auth.py (its 2 errors make CI red); GitHub Actions workflow added in .github/workflows/tests.yml - add a coverage floor; delete the 3 unused files; add a tests/fixtures folder.",
+  "DONE: test_auth.py rewritten (12 tests); GitHub Actions workflow in .github/workflows/tests.yml; whole suite passes on Linux and Windows. the 3 unused files deleted. NEXT: add a coverage floor.",
   "Every pull request shows pass/fail and coverage."),
  ("1. Security & access", "3-4 days", "Nobody sees another person's or company's data",
-  "Tests for sign-up, login, approvals, Resource Mapping visibility, chat-history privacy, export download privacy, feedback user, SSRF guard, encryption. Fix plain-text DB passwords.",
+  "Tests for sign-up, login, approvals, Resource Mapping visibility, chat-history privacy, export download privacy, SSRF guard. (Done: sign-up/login, feedback user, DB password encryption, model keys kept off the browser.)",
   "All P1 security rows show 'Yes'."),
  ("2. Answer engines", "4-6 days", "Each way of answering is tested on its own",
   "Spreadsheet plan executor (pure unit), fix + test API track, document search with in-memory Qdrant, full SQL pipeline with recorded AI replies against a CI Postgres loaded with demo_lending.",
@@ -529,7 +615,7 @@ for n, t in enumerate(ALL_TESTS, 2):
 tl = len(ALL_TESTS) + 1
 r = tl + 1
 body(wt, r, ["TOTAL", "", f"=SUM(C2:C{tl})", f"=SUM(D2:D{tl})", f"=SUM(E2:E{tl})", f"=SUM(F2:F{tl})",
-             "Run on 22 Dec 2026, Python 3.13 with the pinned requirements (pandas 2.3.2). With pandas 3.x, 5 more unit tests fail. Browser tests: Playwright 1.63 + Chromium."])
+             "Run on 28 Dec 2026, Python 3.13 with the pinned requirements (pandas 2.3.2). With pandas 3.x, 5 more unit tests fail. Browser tests: Playwright 1.63 + Chromium."])
 for c in range(1, 8):
     wt.cell(row=r, column=c).font = BOLD
 wt.conditional_formatting.add(f"D2:D{tl}", CellIsRule(operator="greaterThan", formula=["0"], fill=RED))
@@ -544,6 +630,7 @@ for n, i in enumerate(ISSUES, 2):
 il = len(ISSUES) + 1
 wi.conditional_formatting.add(f"D2:D{il}", CellIsRule(operator="equal", formula=['"High"'], fill=RED))
 wi.conditional_formatting.add(f"D2:D{il}", CellIsRule(operator="equal", formula=['"Medium"'], fill=AMBER))
+wi.conditional_formatting.add(f"D2:D{il}", FormulaRule(formula=['LEFT(D2,5)="Fixed"'], fill=GREEN))
 wi.freeze_panes = "C2"
 
 # ---------------- Question bank ----------------
@@ -612,7 +699,7 @@ tools = [
  ("qdrant_client ':memory:' + fake embeddings", "Document search tests with no Qdrant server or model download."),
  ("'responses' library", "Fakes outside REST APIs for API-connector tests."),
  ("Playwright (pre-installed)", "Browser end-to-end journeys and screenshot checks."),
- ("pytest-cov", "Line coverage report on each run; current total 47%."),
+ ("pytest-cov", "Line coverage report on each run; current total 65.5%."),
  ("bandit, pip-audit", "Security scan of code and dependencies."),
  ("Question-bank evaluation (tests/eval)", "Built. Asks Saarthi the 63 bank questions and scores each against reference answers; needs a real model."),
 ]
@@ -628,7 +715,7 @@ ws0.column_dimensions["A"].width = 44
 for col in "BCDE":
     ws0.column_dimensions[col].width = 14
 ws0["A1"] = "Saarthi 2.0 - Features & Test Coverage"; ws0["A1"].font = Font(name=F, size=14, bold=True)
-ws0["A2"] = "Snapshot of main at commit 4d4c0bb plus the browser tests in tests/e2e, 22 Dec 2026. Counts below are formulas over the other sheets."
+ws0["A2"] = "Snapshot of branch claude/intelligent-babbage-dzo8rx, 28 Dec 2026. Counts below are formulas over the other sheets."
 ws0["A2"].font = Font(name=F, size=9, italic=True)
 FS = "'Features & Testing'"
 rows = [
@@ -655,7 +742,7 @@ rows = [
  ("Tests passing", f"='Existing Tests'!C{tl+1}"),
  ("Tests erroring / failing", f"='Existing Tests'!D{tl+1}"),
  ("Known issues found by tests (xfail)", f"='Existing Tests'!E{tl+1}"),
- ("Line coverage of app/ code, unit + browser tests (pytest-cov)", 0.53),
+ ("Line coverage of app/ code, unit + browser tests (pytest-cov)", 0.655),
  ("High-severity bugs found", "=COUNTIF('Bugs & Risks Found'!D2:D%d,\"High\")" % il),
  ("", None),
  ("TEST CASES (Test Cases sheet)", None),
@@ -674,7 +761,7 @@ rows = [
  ("Reference answer ready in tests/eval", f"=COUNTIF('Question Bank'!K2:K{ql},\"Ready*\")"),
  ("Answer checked against a real model", f"=COUNTIF('Question Bank'!H2:H{ql},\"Yes\")"),
  ("Not checked", f"=COUNTIF('Question Bank'!H2:H{ql},\"No\")"),
- ("API questions blocked by the API-track bug", f"=COUNTIF('Question Bank'!C2:C{ql},\"6 External APIs\")"),
+ ("API questions (need the API registered in Saarthi)", f"=COUNTIF('Question Bank'!C2:C{ql},\"6 External APIs\")"),
  ("Refusal checks (should say data is missing)", f"=COUNTIF('Question Bank'!C2:C{ql},\"7 Should refuse\")"),
 ]
 for i, (label, val) in enumerate(rows, 4):
@@ -692,7 +779,7 @@ r = len(rows) + 6
 ws0.cell(row=r, column=1, value="How to read this workbook").font = BOLD
 notes = [
  "Features & Testing - every feature in simple words, whether it is tested, what is missing and how to cover it. Filter by Tested? or Priority.",
- "Existing Tests - the 27 unit test files, 5 browser test files and the question-bank harness checks, and what each one checks.",
+ "Existing Tests - the 50 unit test files, 5 browser test files and the question-bank harness checks, and what each one checks.",
  "Bugs & Risks Found - problems seen while reviewing; 'Verified' means checked in the code or by running it.",
  "Question Bank - every question in the Lending and Manufacturing banks and LoanQestions.txt: what it needs, whether its answer is tested, blockers, and how to test it.",
  "Test Cases - every test case for every feature and every bank question: steps, expected result, whether it is automated and its status. Filter by Status or Priority.",

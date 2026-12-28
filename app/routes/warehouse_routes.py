@@ -27,6 +27,7 @@ from app.services.warehouse_generator import (
     suggest_transformations,
 )
 from app.utils.auth_helpers import get_current_user
+from app.utils.crypto import decrypt
 
 bp = Blueprint("warehouse", __name__)
 
@@ -59,6 +60,10 @@ def warehouse_tables():
         return jsonify({"error": "Authentication required", "tables": []}), 401
     try:
         return jsonify({"tables": get_discovered_tables(current_user.id)}), 200
+    except WarehouseGenerationError as exc:
+        # No data sources (or none introspected yet) is a normal state for a
+        # new user, not a server error: answer with an empty list and say why.
+        return jsonify({"tables": [], "message": str(exc)}), 200
     except Exception as exc:
         return jsonify({"error": str(exc), "tables": []}), 500
 
@@ -111,7 +116,7 @@ def warehouse_history():
             port=target_connection.port or 5432,
             dbname=target_connection.database,
             user=target_connection.username,
-            password=target_connection.password,
+            password=decrypt(target_connection.password),
             connect_timeout=8,
         )
 

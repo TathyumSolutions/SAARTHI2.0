@@ -38,6 +38,16 @@ python demo_lending/db_lending.py --db-url postgresql://USER:PASS@HOST:5432/post
 python demo_manufacturing/db_manufacturing.py --db-url postgresql://USER:PASS@HOST:5432/postgres
 ```
 
+Replace `USER`, `PASS` and `HOST` with your PostgreSQL login. For a local
+install that is usually:
+
+```bash
+python demo_lending/db_lending.py --db-url postgresql://postgres:YOUR_PASSWORD@localhost:5432/postgres
+```
+
+Keep the default size (`--scale full`): the expected answers were built at
+that size, so a smaller load makes the checks fail.
+
 Each takes about 3 minutes and writes about 1.8 GB and 1.2 GB.
 
 ### 2. Give one Saarthi account all three source types (in the UI)

@@ -10,6 +10,7 @@ import copy
 import json
 from flask import Blueprint, request, jsonify, send_file
 from app import db
+from app.utils.crypto import decrypt, encrypt
 from app.models.database_connection import DatabaseConnection
 from app.models.resource_mapping import ResourceMapping
 import os
@@ -184,7 +185,7 @@ def create_database_connection():
             port=data.get('port'),
             database=data.get('database'),
             username=data.get('username'),
-            password=data.get('password'),
+            password=encrypt(data.get('password')),  # stored encrypted (ENCRYPTION_KEY)
             connection_string=data.get('connection_string'),
             config=data.get('config', {}),
             description=_clean_text(data.get('description')),
@@ -453,6 +454,11 @@ def update_database_connection(db_id):
                     value = _clean_text(value)
                     if key == 'name' and not value:
                         continue
+                if key == 'password':
+                    # Blank or the '********' shown in the list keeps the saved password.
+                    if not value or value == '********':
+                        continue
+                    value = encrypt(value)
                 setattr(connection, key, value)
 
         db.session.commit()
@@ -754,7 +760,7 @@ def test_database_connection(db_id):
                         port=connection.port or 5432,
                         database=connection.database,
                         user=connection.username,
-                        password=connection.password,
+                        password=decrypt(connection.password),
                         connect_timeout=5
                     )
                     conn.close()
@@ -768,7 +774,7 @@ def test_database_connection(db_id):
                         port=connection.port or 3306,
                         database=connection.database,
                         user=connection.username,
-                        password=connection.password,
+                        password=decrypt(connection.password),
                         connection_timeout=5
                     )
                     conn.close()

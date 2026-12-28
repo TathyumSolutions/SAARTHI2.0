@@ -32,11 +32,7 @@ PAGES = [
 
 # Pages with a known problem. They still run: once the page is fixed the
 # test reports XPASS, and the entry should be removed.
-KNOWN_ISSUES = {
-    "/build_warehouse": "GET /api/warehouse/tables returns HTTP 500 ('Metamind table metadata "
-                        "not found for this user') for a user with no data sources, instead of "
-                        "an empty list.",
-}
+KNOWN_ISSUES = {}
 
 
 # Pages that now forward to another page on purpose.
@@ -78,14 +74,13 @@ def test_login_page_loads(page):
     assert not page.js_errors
 
 
-@pytest.mark.xfail(reason="saarthi_login.html shows <img src=\"saarthi-logo.png\">, a file the app "
-                          "does not have (404), so the logo is a broken image.", strict=False)
 def test_login_page_images_load(page, live_server):
     missing = []
     page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
     page.goto("/")
     page.wait_for_load_state("networkidle")
     assert not missing, f"Not found: {missing}"
+    assert page.locator(".brand-mark svg").is_visible()  # the Saarthi mark is shown
 
 
 def test_signed_out_user_is_sent_to_login(page, live_server):

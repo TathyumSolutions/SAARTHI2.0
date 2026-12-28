@@ -21,13 +21,24 @@ class ModelConfiguration(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    # Settings that hold a secret: never sent back to the browser. The server
+    # reads them from the saved row when it calls the model.
+    SECRET_SETTINGS = ("custom_key",)
+
+    def public_settings(self):
+        settings = dict(self.settings) if isinstance(self.settings, dict) else {}
+        for key in self.SECRET_SETTINGS:
+            if key in settings:
+                settings[f"has_{key}"] = bool(settings.pop(key))
+        return settings
+
     def to_dict(self):
         return {
             "id": self.id,
             "name": self.name,
             "model": self.model,
             "provider": self.provider,
-            "settings": self.settings,
+            "settings": self.public_settings(),
             "company_code": self.company_code,
             "user_id": self.user_id,
             "created_at": self.created_at.isoformat() if self.created_at else None,

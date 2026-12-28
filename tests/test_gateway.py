@@ -70,7 +70,7 @@ def fake_router(monkeypatch):
     import app.services.visual_bundle as visual_bundle
     monkeypatch.setattr(pipeline, "run_guarded", run_guarded)
     monkeypatch.setattr(model_selection, "get_user_main_model", lambda user_id: "api://gpt-test")
-    monkeypatch.setattr(chat_routes, "resolve_model_credentials", lambda model, company: ("", ""))
+    monkeypatch.setattr(chat_routes, "resolve_model_credentials", lambda model, company, *a, **k: ("", ""))
     monkeypatch.setattr(visual_bundle, "attach_visual_bundle", lambda *a, **k: None)
     monkeypatch.setattr(gateway_service, "_router", lambda: object())
     return calls

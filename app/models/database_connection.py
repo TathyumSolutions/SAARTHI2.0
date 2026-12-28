@@ -4,6 +4,7 @@ systems like SAP, or the demo SAP database once it's registered like any
 other external connection).
 """
 from app import db
+from app.utils.crypto import decrypt
 from app.models.resource_scope import ResourceScopeMixin
 from datetime import datetime
 
@@ -82,5 +83,5 @@ class DatabaseConnection(ResourceScopeMixin, db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'last_tested': self.last_tested.isoformat() if self.last_tested else None,
         }
-        data['password'] = self.password if include_password else '********'
+        data['password'] = decrypt(self.password) if include_password else '********'
         return data

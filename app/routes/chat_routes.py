@@ -34,19 +34,18 @@ bp = Blueprint('chat', __name__, url_prefix='/api/chat')
 
 
 def _resolve_feedback_user():
-    """Resolve the current user from JWT if available; fallback to user 1."""
+    """The user the login token belongs to, or None.
+
+    There is no fallback: a token whose user no longer exists (or cannot be
+    read) must not act as somebody else - callers answer 401 on None."""
     try:
         verify_jwt_in_request(optional=True)
         jwt_identity = get_jwt_identity()
         if jwt_identity:
-            user = User.query.get(int(jwt_identity))
-            if user:
-                return user
+            return db.session.get(User, int(jwt_identity))
     except Exception:
         pass
-
-    fallback_user = User.query.get(1)
-    return fallback_user
+    return None
 
 
 def _resolve_router_snapshot(router_decision: str, user_id: int):
@@ -470,33 +469,50 @@ def stream_message():
     pass
 
 
-def resolve_model_credentials(model_name, company_code, custom_key='', model_base_url=''):
+def resolve_model_credentials(model_name, company_code, custom_key='', model_base_url='', user_id=None):
     """
-    For a configured api:// or ollama:// model, the saved custom key and
-    base URL from its ModelConfiguration (preferring the one saved for this
-    company) - unless the request already supplied them. Returns
-    (custom_key, model_base_url).
-    """
-    if model_name.startswith('api://') or model_name.startswith('ollama://'):
-        # Querying the record to fetch credentials securely on the server
-        config_rows = ModelConfiguration.query.filter_by(model=model_name).all()
-        selected_config = None
-        for row in config_rows:
-            row_settings = row.settings if isinstance(row.settings, dict) else {}
-            if str(row_settings.get('company_code') or '').strip() == company_code:
-                selected_config = row
-                break
-        if not selected_config and config_rows:
-            selected_config = config_rows[0]
+    The saved API key and base URL for a model, from its ModelConfiguration,
+    unless the request already supplied them. Returns (custom_key,
+    model_base_url).
 
-        if selected_config:
-            db_settings = selected_config.settings or {}
-            # If a custom key was saved, use it to override the default credentials pipeline
-            if not custom_key and db_settings.get('custom_key'):
-                custom_key = db_settings.get('custom_key')
-                print(f"DEBUG: Successfully intercepted database router '{model_name}'. Injecting secure custom credentials token.")
-            if not model_base_url and db_settings.get('base_url'):
-                model_base_url = db_settings.get('base_url')
+    The browser never holds a model's key (ModelConfiguration.to_dict()
+    leaves it out), so the key is always looked up here, for any model id.
+    A key is only taken from a configuration saved by this user or by their
+    company - never from another company's row. The base URL (not a secret)
+    may still come from any row with that model id, as before.
+    """
+    if not model_name:
+        return custom_key, model_base_url
+    config_rows = ModelConfiguration.query.filter_by(model=model_name).all()
+    if not config_rows:
+        return custom_key, model_base_url
+
+    def settings_of(row):
+        return row.settings if isinstance(row.settings, dict) else {}
+
+    # Individual accounts all get the stand-in code 'default_company': that
+    # is not a real company, so it never makes two people's keys shared.
+    company = str(company_code or '').strip()
+    real_company = company and company != 'default_company'
+
+    def same_company(row):
+        saved = str(row.company_code or settings_of(row).get('company_code') or '').strip()
+        return bool(real_company) and saved == company
+
+    own = [r for r in config_rows if user_id is not None and r.user_id == user_id]
+    shared = [r for r in config_rows if same_company(r)]
+    trusted = own + [r for r in shared if r not in own]
+
+    if not custom_key:
+        for row in trusted:
+            if settings_of(row).get('custom_key'):
+                custom_key = settings_of(row)['custom_key']
+                break
+    if not model_base_url:
+        for row in trusted + [r for r in config_rows if r not in trusted]:
+            if settings_of(row).get('base_url'):
+                model_base_url = settings_of(row)['base_url']
+                break
 
     return custom_key, model_base_url
 
@@ -532,7 +548,8 @@ def send_message():
     company_ctx = _resolve_company_context()
 
     custom_key, model_base_url = resolve_model_credentials(
-        model_name, company_ctx['company_code'], custom_key, model_base_url
+        model_name, company_ctx['company_code'], custom_key, model_base_url,
+        user_id=company_ctx.get('user_id'),
     )
 
     # Why this question is being asked: Q a regular chat question (default),

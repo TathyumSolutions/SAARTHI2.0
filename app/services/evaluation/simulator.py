@@ -82,7 +82,7 @@ def run_pipeline(scope, *, question: str, params: Dict[str, Any], config: Dict[s
 
     user = pipeline_user(scope)
     session_id = f"eval-{uuid.uuid4().hex[:12]}"
-    custom_key, _ = resolve_model_credentials(config["model_name"], user.company_code)
+    custom_key, _ = resolve_model_credentials(config["model_name"], user.company_code, user_id=user.id)
     rec = recorder.Recorder(stop_after=stop_after, budget_usd=budget_usd, step_models=config.get("step_models"),
                             sources=config.get("sources"), gate=gate)
     response, error = None, None

@@ -96,7 +96,7 @@ def ask_question(principal: GatewayPrincipal, query: str, *, channel: str,
     if not model_name:
         raise GatewayError("No model given and none is selected in Settings > Model Selection.")
     company_code = user.company_code or "default_company"
-    custom_key, _ = resolve_model_credentials(model_name, company_code)
+    custom_key, _ = resolve_model_credentials(model_name, company_code, user_id=user.id)
     # Each call gets its own session unless the caller continues one, so
     # concurrent outside callers never share live-step streams.
     from app.services.conversation_context import load_recent_turns, record_exchange

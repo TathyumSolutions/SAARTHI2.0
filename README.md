@@ -47,7 +47,7 @@ saarthi_enterprise_api/
 │   │   ├──api_db_init_.py
 |   |   ├── stream_manager.py #chain  of thoughts
 │   │   ├──api_services.py #api code
-│   │   ├──router_services.py #routing to the specific datasource code
+│   │   ├──router_service.py #routing to the specific datasource code
 |   |   └── databridge_services.py#sql agents
 |   |        ├──__init__.py
 |   |        ├──agent_nodes.py

@@ -1308,10 +1308,9 @@
                 try {
                     let body = JSON.parse(config.body);
                     body.model_name = window.activeBackendModelName;
+                    // The model's API key is never in the page: the server
+                    // takes it from the saved model configuration.
                     const runtimeModelCfg = (window.modelConfigMap || {})[window.activeBackendModelName] || {};
-                    if (runtimeModelCfg.custom_key) {
-                        body.custom_key = runtimeModelCfg.custom_key;
-                    }
                     if (runtimeModelCfg.base_url) {
                         body.model_base_url = runtimeModelCfg.base_url;
                     }
@@ -1445,7 +1444,6 @@
                     const settings = config.settings || {};
                     window.configuredModelsById[String(config.id)] = config;
                     window.modelConfigMap[config.model] = {
-                        custom_key: settings.custom_key || '',
                         base_url: settings.base_url || '',
                     };
                 });

@@ -70,18 +70,18 @@ def bank_rows(docs_dir):
                      harness(("LEN-" if bank == "Lending" else "MFG-") + qid)])
     return rows
 
-API_BLOCK = "Blocked today: the API track errors on every call (router passes 2 arguments ask_dynamic_model_with_tools() does not accept)."
+API_BLOCK = "Needs the API registered in Saarthi (the API-track TypeError is fixed on this branch)."
 API = [
- ["Lending bank (.docx)", "F1", "6 External APIs", "What is India's lending interest rate for the latest year that has a value?", "API: World Bank FR.INR.LEND", "Answer 8.57% for 2022; do not treat null as zero or call 2022 current.", "API", "No", "-", API_BLOCK, "Fix the API track; register the API; replay a saved response; check '8.57' and '2022' in the answer."],
+ ["Lending bank (.docx)", "F1", "6 External APIs", "What is India's lending interest rate for the latest year that has a value?", "API: World Bank FR.INR.LEND", "Answer 8.57% for 2022; do not treat null as zero or call 2022 current.", "API", "No", "-", API_BLOCK, "Register the API; replay a saved response; check '8.57' and '2022' in the answer."],
  ["Lending bank (.docx)", "F2", "6 External APIs", "Which district and state does PIN code 411001 belong to?", "API: postalpincode.in", "Response never captured in the bank - no expected answer yet.", "API", "No", "-", API_BLOCK + " Expected answer missing.", "Capture and save the API response first, then as F1."],
  ["Lending bank (.docx)", "F3", "6 External APIs", "For branch :branch_code, agent-sourced loans disbursed in 2022 by product with weighted rate vs India's 2022 lending rate, card commission and PIN check.", "DB + XLSX + DOC + 2 APIs", "Weighted rate, gap in points, card commission; 8 stated conditions.", "DB + SPREADSHEET + FILES + API", "No", "-", API_BLOCK + " Placeholder :branch_code.", HOW_MULTI],
  ["Manufacturing bank (.docx)", "F1", "6 External APIs", "What is the exchange rate from US dollars to Indian rupees?", "API: Frankfurter", "Response not yet captured in the bank.", "API", "No", "-", API_BLOCK + " Expected answer missing.", "Capture and save a dated response, then compare."],
- ["Manufacturing bank (.docx)", "F2", "6 External APIs", "What are the driving distance and estimated time between these Pune and Mumbai coordinates?", "API: OSRM demo server", "146.81 km, about 1 h 57 min.", "API", "No", "-", API_BLOCK, "Fix the API track; replay the saved response; check 146.8 km and ~117 min."],
+ ["Manufacturing bank (.docx)", "F2", "6 External APIs", "What are the driving distance and estimated time between these Pune and Mumbai coordinates?", "API: OSRM demo server", "146.81 km, about 1 h 57 min.", "API", "No", "-", API_BLOCK, "Register the API; replay the saved response; check 146.8 km and ~117 min."],
  ["Manufacturing bank (.docx)", "F3", "6 External APIs", "For supplier :supplier_code, last quarter's POs by receiving plant in INR and USD at order-date rate, with route distance and time.", "DB + XLSX + DOC + 2 APIs", "USD value, km, minutes; 6 stated conditions.", "DB + SPREADSHEET + FILES + API", "No", "-", API_BLOCK + " Placeholder :supplier_code.", HOW_MULTI],
 ]
 
 for _row, _hid in zip(API, ["LEN-F1", "LEN-F2", "LEN-F3", "MFG-F1", "MFG-F2", "MFG-F3"]):
-    _row[10] = harness(_hid, " Needs the API track fixed first.") if _hid not in HARNESS_SKIP else harness(_hid)
+    _row[10] = harness(_hid, " Needs the API registered in Saarthi.") if _hid not in HARNESS_SKIP else harness(_hid)
 
 REFUSE_HOW = "Ask it; pass only if the answer says the data is missing (names the gap) and gives no estimated figure."
 REFUSALS = [

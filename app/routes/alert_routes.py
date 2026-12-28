@@ -318,7 +318,7 @@ def ask_question():
     # Settings > Model Selection rather than a hard-coded one.
     from app.services.model_selection_service import get_user_main_model
     model_name = str(data.get('model_name') or get_user_main_model(user.id) or 'gpt-4o-mini')
-    custom_key, _ = resolve_model_credentials(model_name, user.company_code or 'default_company')
+    custom_key, _ = resolve_model_credentials(model_name, user.company_code or 'default_company', user_id=user.id)
 
     from app.services.guardrails.pipeline import run_guarded
     response = run_guarded(

@@ -1,4 +1,4 @@
-"""Test cases for every Saarthi feature (F01-F55), for the 'Test Cases' sheet.
+"""Test cases for every Saarthi feature (F01-F63), for the 'Test Cases' sheet.
 
 Each row: (feature id, scenario, steps, expected result, type, priority,
 automated, existing test, status).
@@ -20,12 +20,15 @@ CASES = [
 # ---------------------------------------------------------------- F02 Sign up + verification
 ("F02", "Individual sign-up needs email verification", "Sign up; open the emailed link.", "Account verified; can log in.", "Browser", "P1", Y, E2E + "test_account_journeys.py::test_individual_sign_up_needs_email_verification", OK),
 ("F02", "Log in before verifying is refused", "Sign up; log in without opening the link.", "Login refused with 'verify your email' message.", "API", "P1", P, E2E + "test_account_journeys.py (unverified user)", OK),
-("F02", "Expired or wrong verification token", "Open verify link with a tampered and with an expired token.", "Error page; account stays unverified.", "API", "P1", N, "-", TODO),
+("F02", "Wrong or reused verification token", "Open the verify link twice, and with a made-up token.", "Error; the link works only once.", "API", "P1", Y, "tests/test_auth.py::test_verification_link_works_once_only", OK),
+("F02", "Expired verification token", "Open the verify link after it has expired.", "Error; account stays unverified.", "API", "P1", N, "-", TODO),
 ("F02", "Resend verification email", "Request resend for an unverified account.", "New email sent; old link no longer needed.", "API", "P2", N, "-", TODO),
-("F02", "Duplicate email refused", "Sign up twice with the same email.", "Second attempt refused with a clear message.", "API", "P1", N, "-", TODO),
-("F02", "Weak password refused", "Sign up with 'abc'.", "Refused with password rules shown.", "API", "P2", N, "-", TODO),
+("F02", "Duplicate email refused", "Sign up twice with the same email (different case).", "Second attempt refused with a clear message.", "API", "P1", Y, "tests/test_auth.py::test_register_rejects_a_second_account_for_the_same_email", OK),
+("F02", "Bad sign-up forms refused", "Sign up with mismatched passwords, terms not accepted, no name, unknown company code.", "HTTP 400 with the reason; no account created.", "API", "P1", Y, "tests/test_auth.py::test_register_rejects_bad_forms", OK),
+("F02", "Individual sign-up creates an active admin", "Sign up with no company code.", "Role admin, status active, not verified; password stored hashed; one email sent.", "API", "P1", Y, "tests/test_auth.py::test_register_user", OK),
+("F02", "Weak password refused", "Sign up with 'abc'.", "Refused with password rules shown (today no rule exists, so it is accepted).", "API", "P2", N, "-", TODO),
 ("F02", "Terms must be accepted", "Try to sign up without ticking terms.", "Sign-up button stays disabled until terms read and ticked.", "Browser", "P3", Y, E2E + "test_account_journeys.py::test_individual_sign_up_needs_email_verification", OK),
-("F02", "Replace broken test_auth.py stubs", "Rewrite tests/test_auth.py to log in a verified user.", "No erroring tests in CI.", "Unit", "P1", N, "tests/test_auth.py (2 erroring stubs)", BUG),
+("F02", "Replace broken test_auth.py stubs", "Rewrite tests/test_auth.py to log in a verified user.", "No erroring tests in CI.", "Unit", "P1", Y, "tests/test_auth.py", OK),
 
 # ---------------------------------------------------------------- F03 Log in / out
 ("F03", "Correct password opens the chat", "Log in with valid credentials.", "Chat page with the user's name.", "Browser", "P1", Y, E2E + "test_account_journeys.py::test_sign_in_opens_the_chat_and_shows_the_user", OK),
@@ -33,7 +36,10 @@ CASES = [
 ("F03", "Sign out locks the app", "Sign out; open /chat directly.", "Redirected to login.", "Browser", "P1", Y, E2E + "test_account_journeys.py::test_sign_out_returns_to_login_and_locks_the_app", OK),
 ("F03", "Signed-out user sent to login from any page", "Open protected pages with no token.", "Redirect to login.", "Browser", "P1", Y, E2E + "test_pages_smoke.py::test_signed_out_user_is_sent_to_login", OK),
 ("F03", "Rejected or pending account cannot log in", "Log in as a rejected user and as a pending user.", "Refused with the right message each.", "API", "P1", P, E2E + "test_account_journeys.py (pending case)", OK),
-("F03", "Login updates last_login and writes audit row", "Log in; read users.last_login and audit log.", "last_login set to now; one login_success audit row.", "API", "P2", N, "-", TODO),
+("F03", "Login updates last_login and writes audit row", "Log in; read users.last_login and audit log.", "last_login set to now; one login_success audit row.", "API", "P2", P, "tests/test_auth.py::test_login_user", OK),
+("F03", "Wrong password and unknown user refused", "Log in with a wrong password, an unknown email, an empty password.", "HTTP 401 / 401 / 400; no token.", "API", "P1", Y, "tests/test_auth.py::test_login_rejects_wrong_password_and_unknown_user", OK),
+("F03", "Profile needs a valid token", "Get /api/auth/profile with a token, with none, with a made-up one.", "Profile without password; 401 without a valid token.", "Security", "P1", Y, "tests/test_auth.py::test_get_profile, tests/test_auth.py::test_profile_needs_a_valid_token", OK),
+("F03", "Log out", "Post /api/auth/logout with and without a token.", "200 with a token, 401 without.", "API", "P2", Y, "tests/test_auth.py::test_logout_user", OK),
 ("F03", "Token stops working after server restart / expiry", "Log in; restart server (or wait past expiry); call an API.", "HTTP 401; user sent to login.", "API", "P2", N, "-", TODO),
 ("F03", "Login rate limit", "Make 11 failed logins in one minute.", "11th returns HTTP 429.", "Security", "P2", N, "-", TODO),
 
@@ -62,7 +68,7 @@ CASES = [
 ("F07", "Wrong password gives a clear test failure", "Test with a wrong password.", "Readable error; not saved as working.", "API", "P2", N, "-", TODO),
 ("F07", "Edit and delete a connection", "Edit host; delete.", "Changes saved; delete removes it and its sharing rows.", "API", "P1", N, "-", TODO),
 ("F07", "Only creator or company admin may edit/delete", "Bob edits Alice's connection.", "HTTP 403.", "Security", "P1", N, "-", TODO),
-("F07", "Password stored encrypted", "Save a connection; read the stored row.", "Password is not plain text.", "Security", "P1", N, "-", BUG),
+("F07", "Password stored encrypted", "Save a connection; read the stored row.", "Password is not plain text.", "Security", "P1", Y, "tests/test_db_password_encryption.py", OK),
 ("F07", "Password not returned to the browser", "List connections via API.", "No password field in the response.", "Security", "P1", N, "-", TODO),
 
 # ---------------------------------------------------------------- F08 Process a database
@@ -85,6 +91,8 @@ CASES = [
 ("F10", "Very large file", "Upload a 200,000-row file.", "Finishes or shows a size limit message; no crash.", "Manual", "P3", N, "-", TODO),
 
 # ---------------------------------------------------------------- F11 Document upload
+("F11", "Every file type reaches a loader", "Upload each accepted type (PDF, Word, images, scans, email, text in old encodings).", "Each is read; unsupported types give a readable error.", "Unit", "P1", Y, "tests/test_ingestion.py", OK),
+("F11", "Upload page accepts only each category's formats", "Upload a file under the wrong category.", "Refused, listing the accepted formats; page shows the same list the server enforces.", "API", "P2", Y, "tests/test_unstructured_upload.py", OK),
 ("F11", "Upload and process a PDF / Word file", "Unstructured Data; upload .docx; Process.", "Status processed; pieces written to Qdrant.", "API", "P1", N, "-", TODO),
 ("F11", "Delete removes the indexed pieces", "Delete the document.", "No search hits from it afterwards.", "API", "P1", N, "-", TODO),
 ("F11", "Re-process replaces old pieces", "Process twice.", "No duplicate hits.", "API", "P2", N, "-", TODO),
@@ -136,8 +144,8 @@ CASES = [
 ("F18", "Not found in documents", "Ask something no document covers.", "Says it is not in the documents.", "API", "P2", N, "-", TODO),
 
 # ---------------------------------------------------------------- F19 API answers
-("F19", "API question answered from a registered API", "Register World Bank API; ask LEN-F1.", "8.57% for 2022.", "AI eval", "P1", N, "tests/eval LEN-F1, MFG-F2", BLOCK),
-("F19", "API track does not crash", "Call _run_api_track with a fake tool call.", "No TypeError (today fails on 2 unknown arguments).", "Unit", "P1", N, "-", BLOCK),
+("F19", "API question answered from a registered API", "Register World Bank API; ask LEN-F1.", "8.57% for 2022.", "AI eval", "P1", P, "tests/eval LEN-F1, MFG-F2", "Ready - not yet run"),
+("F19", "API track does not crash", "Ask a question the router sends to an API tool (fake model).", "The tool is called and its data is in the answer; no TypeError.", "Unit", "P1", P, "tests/test_gateway.py::test_router_api_track_calls_an_mcp_server_tool", OK),
 
 # ---------------------------------------------------------------- F20 General questions
 ("F20", "General knowledge question", "Ask 'What is EMI?'.", "Router GENERAL; plain answer; no data source.", "Unit", "P2", P, "tests/e2e (fake router)", TODO),
@@ -177,7 +185,11 @@ CASES = [
 ("F27", "User A cannot read user B's chats", "Bob requests Alice's session messages.", "HTTP 403/404.", "Security", "P1", N, "-", TODO),
 
 # ---------------------------------------------------------------- F28 Follow-ups
-("F28", "Follow-up uses previous question", "Ask 'loans by region'; then 'only North'.", "Second answer filters North loans (today: treated as new question).", "API", "P2", N, "-", NB),
+("F28", "Follow-up is rewritten from the conversation", "Ask a question, then a follow-up (fake model).", "The follow-up is rewritten into a stand-alone question using the chat's recent turns; the router answers that.", "Unit", "P2", Y, "tests/test_conversation_context.py::test_follow_up_is_rewritten_with_the_conversation_in_the_prompt, tests/test_conversation_context.py::test_router_answers_the_rewritten_question", OK),
+("F28", "Bad rewrite falls back to the question as asked", "Model returns nothing usable, or fails.", "The original question is used.", "Unit", "P2", Y, "tests/test_conversation_context.py::test_unusable_rewrite_falls_back_to_the_question, tests/test_conversation_context.py::test_failed_rewrite_falls_back_to_the_question", OK),
+("F28", "History is per chat and per user", "Two users and two chats ask follow-ups.", "Each follow-up sees only its own chat's turns.", "Security", "P1", Y, "tests/test_conversation_context.py::test_history_is_per_chat_and_per_user", OK),
+("F28", "Deleting a chat deletes its turns; blocked questions not kept", "Delete a chat; ask a question a guardrail blocks.", "No turns left; blocked question not used as context.", "API", "P2", Y, "tests/test_conversation_context.py::test_deleting_the_chat_deletes_its_turns, tests/test_conversation_context.py::test_blocked_question_is_not_kept_as_context", OK),
+("F28", "Follow-up with a real model", "Ask a 2-turn question in the demo data with a real model.", "Second answer uses the first question's filters.", "AI eval", "P2", N, "-", TODO),
 
 # ---------------------------------------------------------------- F29 Suggested questions
 ("F29", "Suggestions endpoint returns questions", "GET /api/chat/suggestions.", "A list of questions for the user's sources (today returns nothing).", "API", "P3", N, "-", BUG),
@@ -197,15 +209,19 @@ CASES = [
 ("F32", "Real Ollama run", "Run the question-bank evaluation with an Ollama model.", "Pass rate recorded.", "AI eval", "P2", P, "tests/eval (run with an Ollama model)", TODO),
 
 # ---------------------------------------------------------------- F33 /api/v1/chat
-("F33", "Requires a token", "POST /api/v1/chat with no token.", "HTTP 401.", "Security", "P1", N, "-", TODO),
-("F33", "Response shape", "POST a question with a token.", "answer, sql, table, chart, insights, steps present.", "API", "P1", N, "-", TODO),
+("F33", "Bad, revoked or wrongly scoped keys refused", "Call /api/v1 with no key, a made-up, revoked, expired or read-only key.", "HTTP 401/403 each time.", "Security", "P1", Y, "tests/test_gateway.py::test_rest_rejects_bad_keys_and_missing_scopes, tests/test_gateway.py::test_verify_key_accepts_only_live_keys_of_enabled_users", OK),
+("F33", "API key shown once, stored hashed", "Create a key under Settings > Saarthi Gateway.", "Full key shown once; only a hash stored; users manage only their own keys.", "Security", "P1", Y, "tests/test_gateway.py::test_key_is_shown_once_and_stored_hashed, tests/test_gateway.py::test_settings_routes_manage_only_own_keys", OK),
+("F33", "Response shape", "POST a question with a key.", "Answer returned and the query logged as from the Gateway.", "API", "P1", Y, "tests/test_gateway.py::test_rest_chat_with_key_answers_and_tags_query_log", OK),
+("F33", "Results private to their owner", "User B reads user A's result id.", "Refused.", "Security", "P1", Y, "tests/test_gateway.py::test_results_are_private_to_their_owner", OK),
+("F33", "MCP server tools act as the key's owner", "Connect an MCP client with a key; list and call tools.", "Tools listed; calls see only the owner's data; bad or disabled keys refused.", "Security", "P1", Y, "tests/test_gateway.py::test_mcp_server_lists_tools_to_saarthis_own_client, tests/test_gateway.py::test_mcp_tools_act_as_the_keys_owner, tests/test_gateway.py::test_mcp_server_refuses_bad_or_disabled_keys", OK),
+("F33", "Old API Mode page forwards to Settings", "Open /api_mode.", "Lands on Settings > Saarthi Gateway.", "Browser", "P3", Y, "tests/test_gateway.py::test_old_api_mode_url_redirects_to_settings", OK),
 ("F33", "Errors and missing query", "POST with no query; with a failing model.", "HTTP 400 / clear error JSON.", "API", "P2", N, "-", TODO),
 ("F33", "Rate limit 20 per minute", "Send 21 requests in a minute.", "21st gets HTTP 429.", "API", "P3", N, "-", TODO),
 
 # ---------------------------------------------------------------- F34 Like / dislike
 ("F34", "Like saved against the query", "Click like.", "Feedback row with query code.", "Browser", "P1", Y, E2E + "test_chat_journeys.py::test_like_is_saved_against_the_query", OK),
 ("F34", "Dislike asks for remarks", "Click dislike; enter remark.", "Remark saved.", "Browser", "P1", Y, E2E + "test_chat_journeys.py::test_dislike_asks_for_remarks_and_saves_them", OK),
-("F34", "Feedback without a readable login is refused", "POST feedback with a bad token.", "HTTP 401 (today saved as user 1).", "Security", "P1", N, "-", BUG),
+("F34", "Feedback without a readable login is refused", "POST feedback with a bad token.", "HTTP 401 (was: saved as user 1).", "Security", "P1", Y, "tests/test_no_user_fallback.py", OK),
 
 # ---------------------------------------------------------------- F35 Reuse liked answer
 ("F35", "Liked SQL replayed without AI", "Like an answer; ask the same question.", "No AI call; same result.", "Unit", "P1", Y, "tests/test_reusable_query.py", OK),
@@ -217,7 +233,7 @@ CASES = [
 
 # ---------------------------------------------------------------- F37 Configure models
 ("F37", "Create, edit, delete a model", "Settings > Models; add; edit; delete.", "Saved; changes kept; removed.", "API", "P1", N, "-", TODO),
-("F37", "API key never returned to the browser", "GET /api/model-config/configurations.", "No custom_key in the response (today returned).", "Security", "P1", N, "-", BUG),
+("F37", "API key never returned to the browser", "GET /api/model-config/configurations.", "No custom_key in the response (has_custom_key only).", "Security", "P1", Y, "tests/test_model_key_privacy.py", OK),
 ("F37", "Ollama model ids valid", "Validate Ollama ids.", "Bad ids rejected.", "Unit", "P3", Y, "tests/test_ollama_model_check.py", OK),
 ("F37", "Global default, validate, benchmark", "Set default; run validate and benchmark.", "Default used for new users; results stored.", "API", "P3", N, "-", TODO),
 
@@ -261,7 +277,7 @@ CASES = [
 ("F46", "Invalid values rejected", "Save chunk size -1.", "HTTP 400.", "API", "P3", N, "-", TODO),
 
 # ---------------------------------------------------------------- F47 Warehouse builder
-("F47", "Page opens for a user with no data", "Open /build_warehouse as a new user.", "Page loads (today /api/warehouse/tables returns 500).", "Browser", "P2", Y, E2E + "test_pages_smoke.py::test_page_loads_without_errors[/build_warehouse] (xfail)", BUG),
+("F47", "Page opens for a user with no data", "Open /build_warehouse as a new user.", "Page loads; the table list is empty with a hint to add data sources.", "Browser", "P2", Y, E2E + "test_pages_smoke.py::test_page_loads_without_errors[/build_warehouse]", OK),
 ("F47", "Script generation", "Pick tables; generate script.", "Valid SQL script shown.", "API", "P3", N, "-", TODO),
 ("F47", "Execution is safe", "Run a generated script.", "Runs only on the warehouse target; confirms first.", "Security", "P2", N, "-", TODO),
 ("F47", "Table groups, mapping, history", "Create a group, map, view history.", "Saved and listed.", "API", "P3", N, "-", TODO),
@@ -281,10 +297,57 @@ CASES = [
 
 # ---------------------------------------------------------------- F54 Showcase
 ("F54", "Showcase pages open", "Open each connection showcase page.", "Page loads without errors.", "Browser", "P3", Y, E2E + "test_pages_smoke.py", OK),
-("F54", "Login page logo loads", "Open login page.", "Logo image loads (today missing saarthi-logo.png).", "Browser", "P3", Y, E2E + "test_pages_smoke.py::test_login_page_images_load (xfail)", BUG),
+("F54", "Login page logo loads", "Open login page.", "Saarthi mark shown; no missing images.", "Browser", "P3", Y, E2E + "test_pages_smoke.py::test_login_page_images_load", OK),
 
 # ---------------------------------------------------------------- F55 Whole journey
-("F55", "Every page opens without errors", "Open all 63 pages as a user with no data.", "No JS error, no HTTP 500 (Warehouse known issue).", "Browser", "P1", Y, E2E + "test_pages_smoke.py::test_page_loads_without_errors", OK),
+("F55", "Every page opens without errors", "Open all 63 pages as a user with no data.", "No JS error, no HTTP 500.", "Browser", "P1", Y, E2E + "test_pages_smoke.py::test_page_loads_without_errors", OK),
 ("F55", "Real stack end to end", "PostgreSQL + Qdrant + real model: connect demo data, ask bank questions.", "Question-bank pass rate recorded.", "AI eval", "P1", P, "tests/eval", TODO),
 ("F55", "Browser: database connection, document upload, API connector, Settings, LLM Mapping", "Drive each screen in Playwright.", "Each saves and shows the result.", "Browser", "P2", N, "-", TODO),
+# ---------------------------------------------------------------- F56 Guardrails
+("F56", "Blocked questions never reach the AI", "Turn on a blocking check; ask a question that trips it.", "Refused before the pipeline runs; the stream still closes.", "Unit", "P1", Y, "tests/test_guardrails_pipeline.py::test_blocked_questions_never_reach_the_pipeline, tests/test_guardrails_pipeline.py::test_blocked_question_still_closes_the_stream", OK),
+("F56", "Personal data masked in answers and logs", "Answer contains names, phones, PAN numbers.", "Masked in answer, table, insights and logs; unmasked only for allowed roles.", "Security", "P1", Y, "tests/test_guardrails_pipeline.py::test_pii_is_masked_in_answer_table_insights_and_logs, tests/test_guardrails_pipeline.py::test_roles_allowed_to_see_unmasked_values", OK),
+("F56", "Outside AI never sees personal data", "Ask with personal data, using an outside model.", "The model gets tokens, the user gets the real values back.", "Security", "P1", Y, "tests/test_guardrails_pipeline.py::test_external_llm_never_sees_pii_but_the_reply_works", OK),
+("F56", "Numbers in the answer checked against the data", "Answer states figures not in the result.", "Warned or blocked as the policy says; verified answers get a badge.", "Unit", "P1", Y, "tests/test_guardrails_pipeline.py::test_verified_answer_gets_badge_and_sources, tests/test_guardrails_pipeline.py::test_unverified_figures_warn_by_default, tests/test_guardrails_pipeline.py::test_block_on_failed_fact_check", OK),
+("F56", "SQL that changes data is withheld", "Model writes an UPDATE or DELETE.", "Not run; user told.", "Security", "P1", Y, "tests/test_guardrails_pipeline.py::test_write_sql_is_withheld", OK),
+("F56", "Guardrail settings are admin-only, versioned and audited", "Non-admin calls the API; admin saves a policy.", "Non-admin refused; each save versioned and audited; provider secrets never returned.", "Security", "P1", Y, "tests/test_guardrails_pipeline.py::test_api_is_admin_only, tests/test_guardrails_pipeline.py::test_policy_save_validation_versioning_and_audit, tests/test_guardrails_pipeline.py::test_provider_secrets_are_encrypted_and_never_returned", OK),
+("F56", "Cloud provider down", "Provider times out.", "Falls back or blocks, as 'fail closed' is set.", "Unit", "P2", Y, "tests/test_guardrails_pipeline.py::test_unconnected_provider_falls_back_to_builtin, tests/test_guardrails_pipeline.py::test_fail_closed_blocks_when_provider_is_down", OK),
+("F56", "Governance pages in the browser", "Open Guardrails; change a setting; ask a question; see the event.", "Setting saved; event listed.", "Browser", "P2", N, "-", TODO),
+
+# ---------------------------------------------------------------- F57 Security Guardrails
+("F57", "Secrets in a question are blocked and not logged", "Ask with an API key in the text.", "Blocked (or redacted if set); key not in logs.", "Security", "P1", Y, "tests/test_security_guardrails.py::test_secret_in_question_is_blocked_and_not_logged, tests/test_security_guardrails.py::test_secret_can_be_redacted_and_the_question_continues", OK),
+("F57", "Hidden characters stripped; long questions stopped", "Ask with zero-width characters; ask a very long question.", "Characters removed; long question refused.", "Security", "P2", Y, "tests/test_security_guardrails.py::test_hidden_characters_are_stripped_before_the_pipeline, tests/test_security_guardrails.py::test_token_limit_blocks_long_questions", OK),
+("F57", "Banned words in question and answer", "Set banned words; ask and answer with them.", "Handled as the mode says.", "Unit", "P2", Y, "tests/test_security_guardrails.py::test_banned_substrings_in_question_and_answer", OK),
+("F57", "Usage counted per check", "Run checks.", "Token use recorded per check and stage.", "Unit", "P3", Y, "tests/test_security_guardrails.py::test_usage_is_metered_per_check", OK),
+
+# ---------------------------------------------------------------- F58 Evaluators
+("F58", "Dataset, suite and run end to end", "Create a dataset and suite; run it.", "Run finishes with a pass rate; errors not counted as passes.", "API", "P2", Y, "tests/test_evaluators.py::test_dataset_suite_and_run_end_to_end, tests/test_evaluators.py::test_summarise_run_pass_rate_excludes_errors", OK),
+("F58", "Only admins; no switching company", "Non-admin calls the API; admin passes another company.", "Refused both times.", "Security", "P1", Y, "tests/test_evaluators.py::test_non_admin_is_refused, tests/test_evaluators.py::test_admin_cannot_switch_company", OK),
+("F58", "Custom rules cannot run unsafe code", "Save a rule with __import__ or similar.", "Refused.", "Security", "P1", Y, "tests/test_evaluators.py::test_expression_sandbox_rejects_unsafe_code", OK),
+("F58", "Compare runs and CI token", "Compare two runs; trigger a run with a CI token.", "Regressions marked; CI run accepted only with a valid token.", "API", "P2", Y, "tests/test_evaluators.py::test_compare_marks_regressions_and_improvements, tests/test_evaluators.py::test_ci_token_flow", OK),
+("F58", "Run a suite with a real model", "Run a suite on the demo data with a real model.", "Pass rate recorded.", "AI eval", "P2", N, "-", TODO),
+
+# ---------------------------------------------------------------- F59 MCP connectors
+("F59", "Save a connector and keep tool choices", "Add an MCP server; untick a tool; sync again.", "Choice kept after sync.", "API", "P2", Y, "tests/test_gateway.py::test_connector_save_and_sync_keep_tool_choices", OK),
+("F59", "Disabled tools cannot be called", "Call a tool the admin turned off.", "Refused.", "Security", "P1", Y, "tests/test_gateway.py::test_call_tool_refuses_disabled_tools", OK),
+("F59", "Internal addresses blocked", "Add an MCP server at 127.0.0.1 or 169.254.169.254.", "Refused.", "Security", "P1", Y, "tests/test_gateway.py::test_ssrf_guard_blocks_internal_mcp_urls", OK),
+("F59", "Router answers with an MCP tool", "Ask a question an MCP tool answers (fake model).", "Tool called; data in the answer.", "Unit", "P2", Y, "tests/test_gateway.py::test_router_api_track_calls_an_mcp_server_tool", OK),
+("F59", "A real outside MCP server", "Connect a real MCP server and ask.", "Answer uses its tool.", "Manual", "P2", N, "-", TODO),
+
+# ---------------------------------------------------------------- F60 ZIP / SharePoint import
+("F60", "ZIP import", "Upload a ZIP with supported and unsupported files; a ZIP with none; a non-ZIP.", "Supported files extracted and the rest reported; empty or non-ZIP refused.", "API", "P2", Y, "tests/test_files_import_and_processing.py::test_zip_extracts_supported_files_and_reports_the_rest, tests/test_files_import_and_processing.py::test_zip_with_nothing_supported_is_rejected, tests/test_files_import_and_processing.py::test_non_zip_upload_is_rejected", OK),
+("F60", "File type found from content", "Upload mislabeled files (a spreadsheet named .pdf).", "Sent to the right engine.", "Unit", "P2", Y, "tests/test_files_import_and_processing.py::test_detection_by_content, tests/test_files_import_and_processing.py::test_mislabeled_spreadsheet_goes_to_excel_engine, tests/test_files_import_and_processing.py::test_mislabeled_pdf_is_renamed_before_rag_loading", OK),
+("F60", "SharePoint import (mocked)", "Pick SharePoint files; send a bad id or state.", "Selected files saved; bad input refused.", "API", "P2", Y, "tests/test_files_import_and_processing.py::test_sharepoint_import_saves_selected_files, tests/test_files_import_and_processing.py::test_sharepoint_rejects_malformed_ids, tests/test_files_import_and_processing.py::test_callback_rejects_unknown_state", OK),
+("F60", "Real SharePoint sign-in", "Sign in to a real SharePoint site and import.", "Files arrive.", "Manual", "P3", N, "-", TODO),
+
+# ---------------------------------------------------------------- F61 Visual pane
+("F61", "Right view first for the question", "Ask share, ranking, relationship and trend questions.", "Donut, ranking, scatter and trend views first.", "Unit", "P2", Y, "tests/test_visual_bundle.py::test_share_question_puts_donut_first, tests/test_visual_bundle.py::test_rank_question_puts_ranking_first, tests/test_visual_bundle.py::test_relationship_question_gets_scatter_with_fixed_measures", OK),
+("F61", "Rows are private; filtered export", "Read another user's rows; export a filtered selection.", "Refused; export has only the selected rows and the filters.", "Security", "P1", Y, "tests/test_visual_bundle.py::test_rows_endpoint_is_private, tests/test_visual_bundle.py::test_filtered_export_contains_only_selected_rows_and_filters", OK),
+("F61", "No personal data in the chart bundle", "Build the bundle for a table with personal data.", "Bundle holds no cell values.", "Security", "P1", Y, "tests/test_visual_bundle.py::test_bundle_holds_no_cell_values", OK),
+("F61", "Visual pane in the browser", "Open the pane; switch view; export filtered rows.", "Views switch; file downloads.", "Browser", "P2", N, "-", TODO),
+
+# ---------------------------------------------------------------- F62 Theme
+("F62", "Switch theme and keep it", "Switch to Light; reload; sign out and in.", "Light kept everywhere, including the sign-in page.", "Browser", "P3", N, "-", TODO),
+
+# ---------------------------------------------------------------- F63 Safe first start
+("F63", "Two processes start together on an empty server", "Start web and scheduler at once on an empty Postgres.", "Both start; databases and tables created once.", "Integration", "P3", Y, "tests/test_db_bootstrap_concurrency.py", OK),
 ]

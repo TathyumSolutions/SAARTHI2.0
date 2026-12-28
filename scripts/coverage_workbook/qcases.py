@@ -50,8 +50,6 @@ def question_cases():
         c = str(q.get("category", ""))
         if q.get("scorable") is False:
             status, auto = "Skipped - no expected answer", "No"
-        elif c.startswith("6"):
-            status, auto = "Blocked by bug", "Partly"
         else:
             status, auto = "Ready - not yet run", "Partly"
         rows.append((q["id"], FEATURE.get(c[:1], "F16"), SRC_NAME[name] + " - " + c, render_question(cat, q, with_preamble=False),
