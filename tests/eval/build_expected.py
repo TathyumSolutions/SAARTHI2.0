@@ -90,7 +90,7 @@ def main(argv=None) -> int:
         conn = psycopg2.connect(_db_url(args.db_url, cat["database"]))
         conn.set_session(readonly=True, autocommit=True)
         out_path = EXPECTED_DIR / f"{name}.json"
-        existing = json.loads(out_path.read_text()) if out_path.exists() and only else {}
+        existing = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() and only else {}
         result = {
             "catalogue": f"tests/eval/catalogue/{name}.yaml",
             "database": cat["database"],
@@ -117,7 +117,7 @@ def main(argv=None) -> int:
             if refs:
                 result["questions"][q["id"]] = refs
         conn.close()
-        out_path.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n")
+        out_path.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"wrote {out_path.relative_to(CATALOGUE_DIR.parent.parent.parent)}")
     return 1 if failures else 0
 

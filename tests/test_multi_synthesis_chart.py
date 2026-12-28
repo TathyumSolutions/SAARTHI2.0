@@ -71,7 +71,7 @@ def _run_real_gating_block(primary_result, user_query, combination=None):
     of it that could silently drift from the real code."""
     import re
     import textwrap
-    src = open(os.path.join(ROOT_DIR, "app", "services", "router_service.py")).read()
+    src = open(os.path.join(ROOT_DIR, "app", "services", "router_service.py"), encoding="utf-8").read()
     m = re.search(
         r'^ *output_format = _decide_output_format\(primary_result\.get\("table"\)\)\n'
         r'.*?preferred_measure=derived\[-1\]\["as"\] if derived else None,\n *\)\n',

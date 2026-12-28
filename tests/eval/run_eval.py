@@ -127,7 +127,7 @@ def write_report(out_dir: Path, scored: list[tuple[dict, Score]], meta: dict) ->
         "pass_rate": round(groups["All questions"]["PASS"] / len(scorable), 3) if scorable else None,
         "mean_score": round(sum(s.score or 0 for s in scorable) / len(scorable), 3) if scorable else None,
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
 
     lines = [f"# Question-bank evaluation: {meta.get('model', '')}", ""]
     lines += [f"- Run: {meta.get('started', '')}  ", f"- Saarthi: {meta.get('base_url', '')}  ",

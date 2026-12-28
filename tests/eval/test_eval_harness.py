@@ -168,10 +168,10 @@ def test_runner_end_to_end(tmp_path, monkeypatch):
     assert len(asked) == 2, "the unscorable question is not sent"
     assert asked[0].startswith("Answer as of 2026-08-22")
     assert "2026-08-22" in asked[1] and ":as_of" not in asked[1]
-    summary = json.loads((tmp_path / "summary.json").read_text())
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     assert summary["verdicts"] == {"PASS": 2, "PARTIAL": 0, "FAIL": 0, "ERROR": 0, "SKIPPED": 1}
-    assert "| LEN-S1 | PASS |" in (tmp_path / "report.md").read_text()
+    assert "| LEN-S1 | PASS |" in (tmp_path / "report.md").read_text(encoding="utf-8")
 
     # Scoring the saved answers again gives the same result.
     assert run_eval.main(["--rescore", str(tmp_path / "responses.jsonl")]) == 0
-    assert json.loads((tmp_path / "summary.json").read_text())["verdicts"]["PASS"] == 2
+    assert json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))["verdicts"]["PASS"] == 2

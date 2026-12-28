@@ -169,7 +169,7 @@ def test_only_newest_feedback_per_query_counts():
 # ---------------- wiring in get_smart_response ----------------
 
 def test_get_smart_response_passes_threshold_to_both_lookups():
-    src = open(os.path.join(ROOT_DIR, "app", "services", "router_service.py")).read()
+    src = open(os.path.join(ROOT_DIR, "app", "services", "router_service.py"), encoding="utf-8").read()
     assert "match_threshold = match_threshold_from_instructions(system_instructions)" in src
     assert "min_score=max(REUSE_MATCH_THRESHOLD, match_threshold)" in src
     assert "_build_feedback_context(\n                    company_code, user_id, user_query, min_score=match_threshold," in src
