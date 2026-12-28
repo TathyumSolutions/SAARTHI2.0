@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]                      # repository root
 sys.path[:0] = [str(HERE), str(ROOT)]
+import cycle  # noqa: E402  ('Run in this cycle' column)
 DOCS = ROOT / "docs"
 OUT = DOCS / "Saarthi_Feature_Test_Coverage.xlsx"
 F = "Arial"
@@ -297,15 +298,15 @@ FEATURES = [
   "API", "P2"),
  ("Reports & monitoring", "Alerts & Subscriptions",
   "Re-run a saved question on a schedule. Alerts email when a rule is met ('sales below budget'); subscriptions email the result every time.",
-  "Working", "Yes", "test_alerts_and_subscriptions.py, test_chat_no_subscribe.py; tests/e2e/test_alert_journey.py (browser: create alert from a new question)", 78,
-  "Real email delivery, the docker scheduler service, daylight-saving changes.",
-  "One integration test with a local SMTP catcher (e.g. MailHog) and 'flask run-due-jobs'.",
+  "Working", "Yes", "test_alerts_and_subscriptions.py, test_chat_no_subscribe.py, test_email_delivery_and_schedules.py (real SMTP delivery to a local test server, clock changes); tests/e2e/test_alert_journey.py, tests/e2e/test_subscription_and_theme.py (browser: create an alert and a weekly subscription)", 78,
+  "The docker scheduler service running jobs at the right time.",
+  "Start docker compose with the scheduler; check one job runs once.",
   "Integration", "P3"),
  ("Reports & monitoring", "Email sending",
   "Sends verification emails and alert/subscription emails.",
-  "Working", "Partly", "Mocked inside test_alerts_and_subscriptions.py", 17,
-  "SMTP settings, failure handling.",
-  "Patch smtplib.SMTP and assert message headers and body.",
+  "Working", "Yes", "test_email_delivery_and_schedules.py (real SMTP to a local test server; mail server down); mocked inside test_alerts_and_subscriptions.py", 17,
+  "TLS / SSL login against a real provider.",
+  "Manual check with the company's SMTP settings.",
   "Unit", "P3"),
 
  # 7 Settings & tools
@@ -406,9 +407,9 @@ FEATURES = [
   "Unit + Browser", "P2"),
  ("Whole app", "Dark / Light theme",
   "Users switch between a dark and a light look, including the sign-in page.",
-  "Working", "No", "-", None,
-  "The switch and that it is remembered.",
-  "Browser test: switch theme, reload, theme kept.",
+  "Working", "Yes", "tests/e2e/test_subscription_and_theme.py (Light kept on every page and the sign-in page)", None,
+  "Charts and every page's colours in Light (visual check).",
+  "Screenshot comparison of key pages in both themes.",
   "Browser", "P3"),
  ("Whole app", "Safe first start (database set-up)",
   "When the web app and the scheduler start together on an empty database server, they no longer clash while creating databases and tables.",
@@ -449,6 +450,8 @@ TESTS_E2E = [
  ("e2e/test_chat_journeys.py", "Chat (browser)", 8, 0, 0, "Model picker, answer + chart + Excel download, KPI + SQL, like, dislike with remarks, Recents, Query Logs."),
  ("e2e/test_data_journeys.py", "Spreadsheets & sharing (browser)", 2, 0, 0, "Upload + preview; admin shares with one colleague, nobody else sees it."),
  ("e2e/test_alert_journey.py", "Alerts (browser)", 1, 0, 0, "Create an alert from a new question with a rule."),
+ ("e2e/test_subscription_and_theme.py", "Subscriptions, theme (browser)", 2, 0, 0, "Create a weekly subscription (no rule, skip if empty); Light theme kept on every page and the sign-in page."),
+ ("llm/test_real_model.py", "AI with a real model", 0, 0, 0, "Router picks DB / spreadsheet / document / general with the model in .env; follow-up rewrite. 5 tests, skipped (C) when no model or key is set."),
  ("eval/test_eval_harness.py", "Question-bank evaluation", 107, 0, 0, "Harness checks (no AI): all 63 bank questions present and complete, committed expected answers match the catalogue, scorer passes correct answers and fails wrong ones, runner writes the report."),
 ]
 
@@ -462,6 +465,7 @@ TESTS = [
  ("test_conversation_context.py", "Follow-up questions", 15, 0, "Follow-ups rewritten from the chat's recent turns; fallbacks; history per chat and user, capped, deleted with the chat."),
  ("test_cot_details.py", "Chain of Thought", 5, 0, "Chosen data sources described (type, name, facts, sub-question)."),
  ("test_db_bootstrap_concurrency.py", "Safe first start", 2, 0, "Two processes creating databases and tables at once do not clash (1 more is skipped without PostgreSQL)."),
+ ("test_email_delivery_and_schedules.py", "Email, Alerts & Subscriptions", 8, 0, "Subscription email delivered over real SMTP (local test server) with the Excel; mail server down handled; schedules across clock changes."),
  ("test_evaluators.py", "Evaluators", 20, 0, "Scoring rules, sandbox, calibration, compare, datasets, suites, runs, CI token, admin-only."),
  ("test_db_password_encryption.py", "Database connections", 6, 0, "Passwords stored encrypted, never returned, kept on edit; every connect decrypts."),
  ("test_feedback_match_threshold.py", "Self-learning", 22, 0, "Likes/dislikes only count at 80%+ similarity (or user's threshold)."),
@@ -496,6 +500,7 @@ TESTS = [
  ("test_router_schema_compact.py", "Smart router", 11, 0, "Compact schema in the router prompt, size budget, balanced data hints."),
  ("test_router_strategy.py", "Smart router", 7, 0, "Router picks specific tables/tools, builds DB strategy."),
  ("test_router_tool_merge.py", "Smart router", 7, 0, "Merges router calls to the same source."),
+ ("test_run_cycle.py", "Test-cycle runner", 10, 0, "Only Y rows run; each becomes P / F / C; --select, --also; eval selectors; a part that cannot run makes the case C."),
  ("test_security_guardrails.py", "Security Guardrails", 19, 0, "Secrets, banned words, hidden characters, token limit, bias, guardrail cards, usage metering."),
  ("test_single_figure_and_counting.py", "Database answers", 22, 0, "Distinct counting, category words, single figures stated plainly."),
  ("test_spreadsheet_header_detection.py", "Spreadsheet upload", 12, 0, "Finds the real header row."),
@@ -663,17 +668,42 @@ for fid, scen, steps, exp, typ, pri, auto, existing, status in testcases.CASES:
     TC_ROWS.append([f"TC-{fid}-{_seq[fid]:02d}", fid, FEAT_NAME[fid], scen, steps, exp, typ, pri, auto, existing, status])
 for qid, fid, src, q, steps, exp, typ, pri, auto, existing, status in qcases.question_cases():
     TC_ROWS.append([f"TC-{qid}", fid, FEAT_NAME[fid] + " - " + src, q, steps, exp, typ, pri, auto, existing, status])
+# 'Run in this cycle' and the last results are the user's: a rebuild keeps
+# them (matched by feature + scenario, since case ids renumber).
+def _previous_cycle_values():
+    if not OUT.exists():
+        return {}
+    from openpyxl import load_workbook
+    try:
+        old = load_workbook(OUT)["Test Cases"]
+    except (KeyError, OSError):
+        return {}
+    hdr = {c.value: c.column for c in old[1]}
+    keep = [h for h in (cycle.COLUMN,) + cycle.RESULT_COLUMNS if h in hdr]
+    out = {}
+    for r in range(2, old.max_row + 1):
+        key = cycle.case_key(old.cell(r, 2).value, old.cell(r, 4).value)
+        out[key] = {h: old.cell(r, hdr[h]).value for h in keep}
+    return out
+
+
+_previous = _previous_cycle_values()
 wt = wb.create_sheet("Test Cases")
 header(wt, 1, ["Test case", "Feature", "Feature name / source", "Scenario / question", "Steps", "Expected result",
-               "Type", "Priority", "Automated?", "Existing test / where", "Status"],
-       [17, 8, 30, 50, 45, 60, 10, 8, 10, 42, 22])
+               "Type", "Priority", "Automated?", "Existing test / where", "Status",
+               cycle.COLUMN, *cycle.RESULT_COLUMNS],
+       [17, 8, 30, 50, 45, 60, 10, 8, 10, 42, 22, 11, 14, 11, 60])
 for n, row in enumerate(TC_ROWS, 2):
-    body(wt, n, row)
+    before = _previous.get(cycle.case_key(row[1], row[3]), {})
+    flag = str(before.get(cycle.COLUMN) or "N").strip().upper()
+    extra = [flag if flag in cycle.VALUES else "N"] + [before.get(h) for h in cycle.RESULT_COLUMNS]
+    body(wt, n, row + extra)
     wt.cell(row=n, column=1).font = BOLD
-    for col in (2, 7, 8, 9):
+    for col in (2, 7, 8, 9, 12, 13, 14):
         wt.cell(row=n, column=col).alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
 tcl = len(TC_ROWS) + 1
-wt.auto_filter.ref = f"A1:K{tcl}"
+wt.auto_filter.ref = f"A1:O{tcl}"
+cycle.add_rules(wt, "L", tcl)
 wt.freeze_panes = "B2"
 for word, fill in (("Yes", GREEN), ("Partly", AMBER), ("No", RED)):
     wt.conditional_formatting.add(f"I2:I{tcl}", CellIsRule(operator="equal", formula=[f'"{word}"'], fill=fill))
@@ -756,6 +786,13 @@ rows = [
  ("Written, not automated yet", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Not automated\")"),
  ("Feature not built yet / no expected answer", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Not built\")+COUNTIF('Test Cases'!K2:K{tcl},\"Skipped*\")"),
  ("", None),
+ ("THIS TEST CYCLE (Test Cases > Run in this cycle)", None),
+ ("Y - selected, not run yet", f"=COUNTIF('Test Cases'!L2:L{tcl},\"Y\")"),
+ ("P - passed", f"=COUNTIF('Test Cases'!L2:L{tcl},\"P\")"),
+ ("F - failed", f"=COUNTIF('Test Cases'!L2:L{tcl},\"F\")"),
+ ("C - cannot test (reason in Details)", f"=COUNTIF('Test Cases'!L2:L{tcl},\"C\")"),
+ ("N - not in this cycle", f"=COUNTIF('Test Cases'!L2:L{tcl},\"N\")"),
+ ("", None),
  ("QUESTION BANKS (docs/)", None),
  ("Questions listed", f"=COUNTA('Question Bank'!B2:B{ql})"),
  ("Reference answer ready in tests/eval", f"=COUNTIF('Question Bank'!K2:K{ql},\"Ready*\")"),
@@ -774,15 +811,17 @@ for i, (label, val) in enumerate(rows, 4):
     b.alignment = Alignment(horizontal="right")
     if label.startswith("Share") or label.startswith("Line coverage"):
         b.number_format = "0%"
-ws0.cell(row=27, column=3, value="Measured value, not a formula (pytest-cov run, 22 Dec 2026; 47% with unit tests only)").font = Font(name=F, size=9, italic=True)
+_cov_row = 4 + next(i for i, (label, _) in enumerate(rows) if label.startswith("Line coverage"))
+ws0.cell(row=_cov_row, column=3, value="Measured value, not a formula (pytest-cov run, 28 Dec 2026)").font = Font(name=F, size=9, italic=True)
 r = len(rows) + 6
 ws0.cell(row=r, column=1, value="How to read this workbook").font = BOLD
 notes = [
  "Features & Testing - every feature in simple words, whether it is tested, what is missing and how to cover it. Filter by Tested? or Priority.",
- "Existing Tests - the 50 unit test files, 5 browser test files and the question-bank harness checks, and what each one checks.",
+ "Existing Tests - the 52 unit test files, 6 browser test files, the AI test file and the question-bank harness checks, and what each one checks.",
  "Bugs & Risks Found - problems seen while reviewing; 'Verified' means checked in the code or by running it.",
  "Question Bank - every question in the Lending and Manufacturing banks and LoanQestions.txt: what it needs, whether its answer is tested, blockers, and how to test it.",
  "Test Cases - every test case for every feature and every bank question: steps, expected result, whether it is automated and its status. Filter by Status or Priority.",
+ "Run in this cycle (Test Cases, column L) - set Y on the cases to run, then: python scripts/coverage_workbook/run_cycle.py. Each Y becomes P (passed), F (failed) or C (cannot test, reason in Details). Everything else stays N.",
  "Coverage Plan - phased plan and tools to close the gaps.",
  "Tested? = Yes: main behaviour has automated tests. Partly: some paths tested. No: no automated test.",
  "Line coverage = % of lines in that feature's main file(s) run by the unit and browser tests together. 'n/a' = not measured separately.",

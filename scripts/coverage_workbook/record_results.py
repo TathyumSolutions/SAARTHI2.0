@@ -25,7 +25,8 @@ Results come from:
     evaluation run (--eval latest takes the newest tests/eval/reports run).
 
 Only these three columns and the Summary block change. A rebuild with
-build.py starts the sheet afresh, so run this again after a rebuild.
+build.py keeps them (and "Run in this cycle"). To run only the cases you
+pick and mark them P / F / C, use run_cycle.py instead.
 """
 from __future__ import annotations
 
@@ -237,7 +238,11 @@ def main(argv=None) -> int:
 
 
 def _reapply_sheet_formatting(ws, hdr, last):
-    """Colour rules of the original sheet (Automated? and Status columns)."""
+    """Colour rules of the original sheet (Automated?, Status and Run in
+    this cycle columns)."""
+    import cycle
+    if cycle.COLUMN in hdr:
+        cycle.add_rules(ws, ws.cell(1, hdr[cycle.COLUMN]).column_letter, last)
     auto = ws.cell(1, hdr["Automated?"]).column_letter
     status = ws.cell(1, hdr["Status"]).column_letter
     for word, fill in (("Yes", GREEN), ("Partly", AMBER), ("No", RED)):

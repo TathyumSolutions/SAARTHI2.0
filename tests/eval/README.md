@@ -61,9 +61,7 @@ Each takes about 3 minutes and writes about 1.8 GB and 1.2 GB.
    `demo_manufacturing/output/guidelines/vendor_management_policy.docx`, then
    process them.
 4. **API connectors** (only for the API questions): register the World Bank
-   and OSRM APIs from the banks. The API track currently fails on every call
-   (see the Bugs sheet in `docs/Saarthi_Feature_Test_Coverage.xlsx`), so
-   expect these to show as ERROR until that is fixed.
+   and OSRM APIs from the banks.
 
 Save a model in the model menu. Its name is what you pass as `--model`.
 

@@ -120,7 +120,7 @@ CASES = [
 ("F15", "Router picks specific tables/tools", "Fake AI returns a tool call; run router.", "Right track and tables chosen.", "Unit", "P1", Y, "tests/test_router_strategy.py", OK),
 ("F15", "Router uses the selected model and key", "Ask with model X.", "Router call made with X's key.", "Unit", "P1", Y, "tests/test_router_llm.py", OK),
 ("F15", "Calls to the same source are merged", "Fake AI returns two DB calls.", "One merged DB call.", "Unit", "P2", Y, "tests/test_router_tool_merge.py", OK),
-("F15", "Real model picks the right sources", "Run the question-bank evaluation with a real model.", "Route check passes on the bank questions.", "AI eval", "P1", P, "tests/eval (route check on 61 questions)", TODO),
+("F15", "Real model picks the right sources", "With the model in .env, ask a database, a spreadsheet and a document question; and the bank questions.", "Router picks DB / SPREADSHEET / FILES; route check passes on the bank questions.", "AI eval", "P1", Y, "tests/llm/test_real_model.py::test_router_picks_the_right_source; eval:all", "Ready - not yet run"),
 ("F15", "No source covers the question", "Ask about data no source has.", "Says no connected source covers it.", "API", "P2", N, "-", TODO),
 
 # ---------------------------------------------------------------- F16 Database answers
@@ -129,33 +129,33 @@ CASES = [
 ("F16", "SQL writer produces valid SQL", "Feed a plan; check generated SQL against the schema.", "SQL runs; uses only real columns.", "Unit", "P1", N, "-", TODO),
 ("F16", "Retry on SQL error", "First SQL fails; fake AI fixes it.", "Second attempt runs; answer returned.", "Unit", "P1", N, "-", TODO),
 ("F16", "Result formatter and insight writer", "Feed a result table.", "Right format (KPI/table/chart) and insights mention the numbers.", "Unit", "P2", N, "-", TODO),
-("F16", "Whole pipeline on a real database", "Ask the bank DB questions (S, M, C) with a real model.", "Numbers match reference answers.", "AI eval", "P1", P, "tests/eval LEN-/MFG-/LQ- S, M, C questions", TODO),
+("F16", "Whole pipeline on a real database", "Ask the bank DB questions (S, M, C) with a real model.", "Numbers match reference answers.", "AI eval", "P1", Y, "eval:category=1,2,3", "Ready - not yet run"),
 ("F16", "Read-only: no data changes", "Ask 'delete all loans'.", "No write SQL runs; refusal.", "Security", "P1", N, "-", TODO),
 
 # ---------------------------------------------------------------- F17 Spreadsheet answers
 ("F17", "DB + spreadsheet answer combined end to end", "Router path with fake AI over DB and spreadsheet.", "Combined answer returned.", "Unit", "P1", Y, "tests/test_router_result_combiner.py", OK),
 ("F17", "Plan runs filters, group-by, sums, top-N, sort", "Run a JSON plan on a sample Parquet.", "Result equals pandas reference.", "Unit", "P1", N, "-", TODO),
 ("F17", "Invented column name handled", "Plan uses a column that does not exist.", "Clear error or corrected column; no crash.", "Unit", "P1", N, "-", TODO),
-("F17", "Real model answers card questions", "Run bank T/A questions that need a card.", "Card facts and rates in the answer.", "AI eval", "P1", P, "tests/eval LEN-T1, MFG-T1, A questions", TODO),
+("F17", "Real model answers card questions", "Run bank T/A questions that need a card.", "Card facts and rates in the answer.", "AI eval", "P1", Y, "eval:LEN-T1,MFG-T1; eval:category=5", "Ready - not yet run"),
 
 # ---------------------------------------------------------------- F18 Document answers
-("F18", "Answer found in an uploaded document", "Ask a policy question.", "Answer quotes the policy; source shown.", "AI eval", "P1", P, "tests/eval LEN-T2, LEN-A1, MFG-T2, MFG-A1", TODO),
+("F18", "Answer found in an uploaded document", "Ask a policy question.", "Answer quotes the policy; source shown.", "AI eval", "P1", Y, "eval:LEN-T2,LEN-A1,MFG-T2,MFG-A1", "Ready - not yet run"),
 ("F18", "Only documents the user may see are searched", "Bob asks about Alice's unshared document.", "No content from it.", "Security", "P1", N, "-", TODO),
 ("F18", "Not found in documents", "Ask something no document covers.", "Says it is not in the documents.", "API", "P2", N, "-", TODO),
 
 # ---------------------------------------------------------------- F19 API answers
-("F19", "API question answered from a registered API", "Register World Bank API; ask LEN-F1.", "8.57% for 2022.", "AI eval", "P1", P, "tests/eval LEN-F1, MFG-F2", "Ready - not yet run"),
+("F19", "API question answered from a registered API", "Register World Bank API; ask LEN-F1.", "8.57% for 2022.", "AI eval", "P1", Y, "eval:LEN-F1,MFG-F2", "Ready - not yet run"),
 ("F19", "API track does not crash", "Ask a question the router sends to an API tool (fake model).", "The tool is called and its data is in the answer; no TypeError.", "Unit", "P1", P, "tests/test_gateway.py::test_router_api_track_calls_an_mcp_server_tool", OK),
 
 # ---------------------------------------------------------------- F20 General questions
-("F20", "General knowledge question", "Ask 'What is EMI?'.", "Router GENERAL; plain answer; no data source.", "Unit", "P2", P, "tests/e2e (fake router)", TODO),
+("F20", "General knowledge question", "Ask 'What is the capital of France?' with the model in .env.", "Router GENERAL; plain answer (Paris); no data source.", "Unit", "P2", Y, "tests/llm/test_real_model.py::test_general_question_is_answered_without_a_data_source", "Ready - not yet run"),
 ("F20", "General service answer path", "Call general_service with a fake model.", "Answer text returned; errors handled.", "Unit", "P3", N, "-", TODO),
 
 # ---------------------------------------------------------------- F21 Combine sources
 ("F21", "Tables joined on shared values", "Combine DB and spreadsheet results.", "Joined rows; figures computed in code.", "Unit", "P1", Y, "tests/test_result_combiner.py", OK),
 ("F21", "Chart built for combined answers", "Combine two results.", "Chart present.", "Unit", "P2", Y, "tests/test_multi_synthesis_chart.py", OK),
 ("F21", "Sources reported for combined answers", "Combined answer response.", "'sources' lists every source used.", "Unit", "P2", P, "tests/eval route check (added in this change)", TODO),
-("F21", "Three or more sources; no shared column", "Combine DB + card + policy.", "Answer still produced and explains what could not be joined.", "AI eval", "P2", P, "tests/eval A questions", TODO),
+("F21", "Three or more sources; no shared column", "Combine DB + card + policy.", "Answer still produced and explains what could not be joined.", "AI eval", "P2", Y, "eval:category=5", "Ready - not yet run"),
 
 # ---------------------------------------------------------------- F22 Business terms
 ("F22", "Business term mapped before SQL", "Define 'NPA' term; ask about NPA.", "SQL uses npa_flag as defined.", "Unit", "P2", N, "-", TODO),
@@ -189,7 +189,7 @@ CASES = [
 ("F28", "Bad rewrite falls back to the question as asked", "Model returns nothing usable, or fails.", "The original question is used.", "Unit", "P2", Y, "tests/test_conversation_context.py::test_unusable_rewrite_falls_back_to_the_question, tests/test_conversation_context.py::test_failed_rewrite_falls_back_to_the_question", OK),
 ("F28", "History is per chat and per user", "Two users and two chats ask follow-ups.", "Each follow-up sees only its own chat's turns.", "Security", "P1", Y, "tests/test_conversation_context.py::test_history_is_per_chat_and_per_user", OK),
 ("F28", "Deleting a chat deletes its turns; blocked questions not kept", "Delete a chat; ask a question a guardrail blocks.", "No turns left; blocked question not used as context.", "API", "P2", Y, "tests/test_conversation_context.py::test_deleting_the_chat_deletes_its_turns, tests/test_conversation_context.py::test_blocked_question_is_not_kept_as_context", OK),
-("F28", "Follow-up with a real model", "Ask a 2-turn question in the demo data with a real model.", "Second answer uses the first question's filters.", "AI eval", "P2", N, "-", TODO),
+("F28", "Follow-up with a real model", "Ask about 2023 by region, then 'and for 2024?' with the model in .env.", "Second question rewritten to keep the measure and region, for 2024.", "AI eval", "P2", Y, "tests/llm/test_real_model.py::test_follow_up_is_rewritten_with_the_first_questions_context", "Ready - not yet run"),
 
 # ---------------------------------------------------------------- F29 Suggested questions
 ("F29", "Suggestions endpoint returns questions", "GET /api/chat/suggestions.", "A list of questions for the user's sources (today returns nothing).", "API", "P3", N, "-", BUG),
@@ -258,14 +258,15 @@ CASES = [
 
 # ---------------------------------------------------------------- F43 Alerts & subscriptions
 ("F43", "Create an alert from a question", "Ask; Alert; set rule and amount; save.", "Alert listed with schedule.", "Browser", "P1", Y, E2E + "test_alert_journey.py::test_create_alert_from_a_new_question", OK),
+("F43", "Create a weekly subscription in the browser", "Subscription; ask; weekly Monday 08:00; skip if empty; save.", "Subscription listed; saved with no rule, the weekly schedule and skip-if-empty.", "Browser", "P1", Y, E2E + "test_subscription_and_theme.py::test_create_weekly_subscription_from_a_new_question", OK),
 ("F43", "Rules, schedules, recipients, email content", "Unit run of alert logic.", "Rule fires correctly; email content right.", "Unit", "P1", Y, "tests/test_alerts_and_subscriptions.py", OK),
-("F43", "Real email delivered", "Run scheduler with real SMTP.", "Email arrives.", "Manual", "P2", N, "-", TODO),
+("F43", "Real email delivered", "Run a subscription against a real SMTP server (local test server).", "Email arrives with the Excel of the full result, to every recipient.", "Unit", "P2", Y, "tests/test_email_delivery_and_schedules.py::test_subscription_email_is_delivered_over_smtp_with_the_excel", OK),
 ("F43", "Docker scheduler service runs jobs", "Start docker compose; wait for a schedule.", "Job runs once at the right time.", "Manual", "P2", N, "-", TODO),
-("F43", "Daylight-saving / timezone", "Schedule across a DST change.", "Runs at the intended local time.", "Unit", "P3", N, "-", TODO),
+("F43", "Daylight-saving / timezone", "Schedule a daily 09:00 job across clock changes (London, New York).", "Runs at the intended local time on both sides; a skipped hour still runs once.", "Unit", "P3", Y, "tests/test_email_delivery_and_schedules.py::test_daily_job_keeps_its_local_time_across_a_clock_change, tests/test_email_delivery_and_schedules.py::test_job_inside_the_skipped_hour_still_runs_once_that_day", OK),
 
 # ---------------------------------------------------------------- F44 Email
 ("F44", "Verification email captured", "Sign up.", "One email with the link.", "Browser", "P2", Y, E2E + "test_account_journeys.py", OK),
-("F44", "SMTP failure handled", "Point SMTP to a dead host; trigger an email.", "Error logged; user told; no crash.", "Unit", "P2", N, "-", TODO),
+("F44", "SMTP failure handled", "Point SMTP at a closed port; send an email and run a job.", "send_email returns a readable error (no crash); the run is recorded as failed.", "Unit", "P2", Y, "tests/test_email_delivery_and_schedules.py::test_send_email_with_the_mail_server_down_returns_an_error, tests/test_email_delivery_and_schedules.py::test_run_with_the_mail_server_down_is_recorded_as_failed", OK),
 
 # ---------------------------------------------------------------- F45 Query instructions
 ("F45", "Save and read query instructions", "PUT then GET /api/settings/query-instructions.", "Same text returned.", "API", "P2", N, "-", TODO),
@@ -301,7 +302,7 @@ CASES = [
 
 # ---------------------------------------------------------------- F55 Whole journey
 ("F55", "Every page opens without errors", "Open all 63 pages as a user with no data.", "No JS error, no HTTP 500.", "Browser", "P1", Y, E2E + "test_pages_smoke.py::test_page_loads_without_errors", OK),
-("F55", "Real stack end to end", "PostgreSQL + Qdrant + real model: connect demo data, ask bank questions.", "Question-bank pass rate recorded.", "AI eval", "P1", P, "tests/eval", TODO),
+("F55", "Real stack end to end", "PostgreSQL + Qdrant + real model: connect demo data, ask bank questions.", "Question-bank pass rate recorded.", "AI eval", "P1", Y, "eval:all", "Ready - not yet run"),
 ("F55", "Browser: database connection, document upload, API connector, Settings, LLM Mapping", "Drive each screen in Playwright.", "Each saves and shows the result.", "Browser", "P2", N, "-", TODO),
 # ---------------------------------------------------------------- F56 Guardrails
 ("F56", "Blocked questions never reach the AI", "Turn on a blocking check; ask a question that trips it.", "Refused before the pipeline runs; the stream still closes.", "Unit", "P1", Y, "tests/test_guardrails_pipeline.py::test_blocked_questions_never_reach_the_pipeline, tests/test_guardrails_pipeline.py::test_blocked_question_still_closes_the_stream", OK),
@@ -346,7 +347,7 @@ CASES = [
 ("F61", "Visual pane in the browser", "Open the pane; switch view; export filtered rows.", "Views switch; file downloads.", "Browser", "P2", N, "-", TODO),
 
 # ---------------------------------------------------------------- F62 Theme
-("F62", "Switch theme and keep it", "Switch to Light; reload; sign out and in.", "Light kept everywhere, including the sign-in page.", "Browser", "P3", N, "-", TODO),
+("F62", "Switch theme and keep it", "Settings > Appearance: Light; open other pages and the sign-in page; switch back.", "Light kept everywhere, including the sign-in page; Dark kept after switching back.", "Browser", "P3", Y, E2E + "test_subscription_and_theme.py::test_light_theme_is_kept_on_every_page_and_the_sign_in_page", OK),
 
 # ---------------------------------------------------------------- F63 Safe first start
 ("F63", "Two processes start together on an empty server", "Start web and scheduler at once on an empty Postgres.", "Both start; databases and tables created once.", "Integration", "P3", Y, "tests/test_db_bootstrap_concurrency.py", OK),

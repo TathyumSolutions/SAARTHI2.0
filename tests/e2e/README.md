@@ -72,6 +72,7 @@ Password for all: `Passw0rd!`. Each user has a "Test Model" configuration.
 | `test_chat_journeys.py` | Chat bar model (saved, and picked by a new user); answer + insight + chart (top 5, Chart.js or ECharts) + Excel download of all rows; single-figure card + SQL; Like saved against the query; Dislike asks for and saves remarks; conversation in Recents reopens; question shows in Query Logs |
 | `test_data_journeys.py` | Upload a CSV on Spreadsheets and preview it; admin shares it with one colleague in Resource Mapping, who then sees it on Data Sources while a user from another company does not |
 | `test_alert_journey.py` | Create an alert from a new question, with a suggested rule and amount; it appears on the Alerts list |
+| `test_subscription_and_theme.py` | Create a weekly subscription from a new question (no rule, skip if empty); Light theme kept on every page and the sign-in page |
 
 ## Known problems the tests found
 
