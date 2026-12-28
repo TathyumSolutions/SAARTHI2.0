@@ -3,6 +3,8 @@
 `docs/Saarthi_Feature_Test_Coverage.xlsx`: features, tests, bugs, question bank,
 and the **Test Cases** sheet with a **Result** for every case.
 
+To run everything inside Docker instead of on your PC, see `tests/README_DOCKER.md`.
+
 ## Pick the cases to run this cycle (Y → P / F / C)
 
 The **Test Cases** sheet has a column **Run in this cycle** (column L).

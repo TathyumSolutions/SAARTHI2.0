@@ -1,6 +1,8 @@
 services:
   web:
-    build: .
+    build:
+      context: .
+      target: app
     ports:
       - "5001:5000"
     env_file:
@@ -57,7 +59,9 @@ services:
   # https://saarthi.example.com/mcp) by setting GATEWAY_MCP_URL in .env so
   # the Settings page shows the right address.
   gateway-mcp:
-    build: .
+    build:
+      context: .
+      target: app
     ports:
       - "5002:5002"
     env_file:
@@ -83,7 +87,9 @@ services:
   # of every minute and runs the jobs that are due (app/commands.py).
   # Keep exactly one of these; the web workers never run jobs themselves.
   scheduler:
-    build: .
+    build:
+      context: .
+      target: app
     env_file:
       - path: .env
         required: false
@@ -108,6 +114,36 @@ services:
       - uploads_data:/app/uploads
       - nltk_data:/root/nltk_data
       - hf_cache:/root/.cache/huggingface
+
+  # Tests. Not started by `docker compose up`; run them with
+  #   docker compose run --rm tests
+  # The repository is mounted at /app, so tests use your current code and
+  # results (test-results.xml, the coverage workbook, screenshots, reports)
+  # are written to your folder. See tests/README_DOCKER.md.
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      # The one PostgreSQL test uses the db service (same login as below).
+      - TEST_POSTGRES_URL=postgresql://saarthi:password@db:5432/postgres
+      # Question-bank cases ask the running web service.
+      - EVAL_BASE_URL=http://web:5000
+    working_dir: /app
+    volumes:
+      - .:/app
+      - nltk_data:/root/nltk_data
+      - hf_cache:/root/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   db:
     image: postgres:15

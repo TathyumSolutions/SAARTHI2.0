@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS app
 
 WORKDIR /app
 
@@ -51,3 +51,13 @@ ENV PYTHONUNBUFFERED=1
 # including the parallel SSE /stream_steps connection - until the blocking
 # call returns. gthread doesn't have that failure mode.
 CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "4", "--threads", "4", "--worker-class", "gthread", "--timeout", "120", "run:app"]
+
+# ---------------------------------------------------------------- tests
+# Not used by the app. `docker compose run --rm tests` builds this stage:
+# the same image as the app, plus the browser-test tools and Chromium
+# (with the system libraries it needs). See tests/README_DOCKER.md.
+FROM app AS test
+COPY tests/e2e/requirements.txt /tmp/e2e-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/e2e-requirements.txt pytest-cov \
+    && python -m playwright install --with-deps chromium
+CMD ["python", "-m", "pytest", "tests", "--junitxml=test-results.xml"]
