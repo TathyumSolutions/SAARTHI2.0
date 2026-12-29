@@ -27,10 +27,30 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 try:
-    from dotenv import load_dotenv
+    from dotenv import dotenv_values, load_dotenv
     load_dotenv(ROOT / ".env", override=False)
+    _DOTENV = dotenv_values(ROOT / ".env")
 except ImportError:  # python-dotenv is in requirements.txt; never fatal here
-    pass
+    _DOTENV = {}
+
+FAKE_KEYS = {"", "sk-test"}   # the placeholder the other test files set (tests/world.py)
+
+
+def real_openai_key() -> str:
+    """The OpenAI key from the environment (Docker passes .env in) or from
+    .env itself, never the placeholder the offline tests set."""
+    for value in (os.getenv("OPENAI_API_KEY"), _DOTENV.get("OPENAI_API_KEY")):
+        value = (value or "").strip()
+        if value not in FAKE_KEYS:
+            return value
+    return ""
+
+
+@pytest.fixture(autouse=True)
+def _use_the_real_key(monkeypatch):
+    key = real_openai_key()
+    if key:
+        monkeypatch.setenv("OPENAI_API_KEY", key)
 
 PROVIDER_KEYS = (("claude", "ANTHROPIC_API_KEY"), ("gemini", "GOOGLE_API_KEY"),
                  ("deepseek", "DEEPSEEK_API_KEY"))
@@ -41,8 +61,7 @@ def test_model() -> str:
     chosen = (os.getenv("SAARTHI_TEST_MODEL") or "").strip()
     if chosen:
         return chosen
-    key = (os.getenv("OPENAI_API_KEY") or "").strip()
-    return "gpt-4o-mini" if key.startswith("sk-") and key != "sk-test" else ""
+    return "gpt-4o-mini" if real_openai_key() else ""
 
 
 test_model.__test__ = False  # a helper, not a test
@@ -68,7 +87,7 @@ def why_not_runnable(model: str) -> str | None:
     for word, key in PROVIDER_KEYS:
         if word in bare:
             return None if os.getenv(key) else f"CANNOT TEST: {model} needs {key} in .env"
-    return None if os.getenv("OPENAI_API_KEY") else f"CANNOT TEST: {model} needs OPENAI_API_KEY in .env"
+    return None if real_openai_key() else f"CANNOT TEST: {model} needs OPENAI_API_KEY in .env"
 
 
 def pytest_collection_modifyitems(config, items):
