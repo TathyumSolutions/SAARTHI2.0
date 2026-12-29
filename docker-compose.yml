@@ -134,6 +134,8 @@ services:
       - TEST_POSTGRES_URL=postgresql://saarthi:password@db:5432/postgres
       # Question-bank cases ask the running web service.
       - EVAL_BASE_URL=http://web:5000
+      # Document tests store and search pieces in the qdrant service.
+      - QDRANT_URL=http://qdrant:6333
     working_dir: /app
     volumes:
       - .:/app
@@ -143,6 +145,8 @@ services:
       db:
         condition: service_healthy
       redis:
+        condition: service_started
+      qdrant:
         condition: service_started
 
   db:

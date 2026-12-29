@@ -242,16 +242,82 @@ AZURE_OPENAI_KEY=...
 
 ## 🧪 Testing
 
+All test cases and their results are in **`docs/Saarthi_Feature_Test_Coverage.xlsx`**
+(sheets **README** and **Test Cases**). Each row names one test, the code it
+checks, and a **Status**: `P` passed, `F` failed, `C` cannot test (Details says why).
+
+### Final steps
+
+**1. Get the latest code**
+
 ```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=app tests/
-
-# Run specific test file
-pytest tests/test_auth.py
+git pull origin claude/intelligent-babbage-dzo8rx
 ```
+
+**2. (Optional) AI tests:** add your key to `.env`. Without it, AI rows stay `C`.
+
+```bash
+OPENAI_API_KEY=sk-...
+```
+
+**3. Run every test.** Either in Docker (nothing else to install; PostgreSQL, Redis, Qdrant and the browser are included):
+
+```bash
+docker compose build tests
+```
+```bash
+docker compose run --rm tests
+```
+
+Or on your PC (needs Python 3.13, PostgreSQL, and Qdrant for the document tests):
+
+```bash
+pip install -r requirements.txt -r tests/e2e/requirements.txt
+```
+```bash
+python -m playwright install chromium
+```
+```bash
+python -m pytest tests --junitxml=test-results.xml
+```
+
+**4. Write the results into the Excel** (close the workbook first). In Docker, start the command with `docker compose run --rm tests`.
+
+```bash
+python scripts/coverage_workbook/record_results.py --junit test-results.xml --keep-screenshots docs/test_screenshots
+```
+
+**5. Read the results:** open the Excel. The README sheet has the counts. On Test Cases, filter **Status = F**:
+- **Details** gives the error; browser rows link their screenshot.
+- **Test** is the test to open (`file::test_name`).
+- **Code tested** lists the app functions involved.
+
+**6. Next cycles: run only some cases.** On Test Cases, set **Run in this cycle** to `Y` on the rows you want, save, close, then run:
+
+```bash
+python scripts/coverage_workbook/run_cycle.py
+```
+
+Or pick by feature without opening Excel:
+
+```bash
+python scripts/coverage_workbook/run_cycle.py --select F07,F12
+```
+
+**7. One test file or one test**
+
+```bash
+python -m pytest tests/test_warehouse.py
+```
+```bash
+python -m pytest "tests/test_warehouse.py::test_execution_is_safe"
+```
+
+More detail:
+- `scripts/coverage_workbook/README.md`: the workbook columns and options.
+- `tests/README_DOCKER.md`: running in Docker.
+- `tests/eval/README.md`: the question-bank (AI answer) runs.
+- `docs/TESTING_NOTES.md`: the features list and the bugs found.
 
 ## 📊 Database Schema
 

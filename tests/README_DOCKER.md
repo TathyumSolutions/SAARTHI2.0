@@ -1,7 +1,7 @@
 # Run the tests in Docker
 
-Everything runs inside Docker: Python, the browser (Chromium), PostgreSQL and
-Redis. Nothing to install on your PC except Docker Desktop. Your repository
+Everything runs inside Docker: Python, the browser (Chromium), PostgreSQL, Redis and
+Qdrant. Nothing to install on your PC except Docker Desktop. Your repository
 folder is mounted into the container, so the tests use your current code and
 the results land in your folder.
 
