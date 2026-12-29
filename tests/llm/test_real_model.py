@@ -104,3 +104,20 @@ def test_follow_up_is_rewritten_with_the_first_questions_context(app, user, mode
     text = rewritten.lower()
     assert rewritten != "and for 2024?", "the follow-up was not rewritten"
     assert "2024" in text and "disburs" in text and "region" in text, rewritten
+
+
+def test_no_source_covers_the_question(routed):
+    """F15: a question none of the connected sources can answer is not sent
+    to a data source as if it could - the answer says it is not covered."""
+    chosen, result = routed("How many employees joined our Singapore office in March, by department?")
+    answer = str(result.get("answer") or "").lower()
+    covered_words = ("no ", "not ", "don't", "cannot", "can't", "unable", "isn't", "doesn't")
+    assert not chosen or any(w in answer for w in covered_words), \
+        f"router chose {chosen} and answered: {answer[:200]}"
+
+
+def test_unknown_business_term_is_asked_about_or_assumed(routed):
+    """F22: an unknown term is not silently mapped to a column."""
+    chosen, result = routed("What is our total zorbex exposure by branch?")
+    answer = str(result.get("answer") or "").lower()
+    assert "zorbex" in answer or "clarif" in answer or "assum" in answer or "not" in answer, answer[:200]

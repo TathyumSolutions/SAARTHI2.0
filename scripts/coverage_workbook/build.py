@@ -1,13 +1,16 @@
-"""Build docs/Saarthi_Feature_Test_Coverage.xlsx.
+"""Build docs/Saarthi_Feature_Test_Coverage.xlsx (README + Test Cases) and
+docs/TESTING_NOTES.md (features, bugs, plan, question bank).
 
     python scripts/coverage_workbook/build.py
 
 Inputs, all in the repository:
-  docs/NBFC Lending Question Bank.docx, docs/Manufacturing Question Bank (2).docx,
-  docs/LoanQestions.txt          -> Question Bank sheet
-  tests/eval/catalogue, expected -> question test cases
   testcases.py (this folder)     -> feature test cases
-  features, tests, bugs, plan    -> written in this file
+  test_links.py (this folder)    -> the one test behind each row
+  code_map.json (this folder)    -> "Code tested" (made by code_map.py)
+  tests/eval/catalogue, expected -> question test cases
+  docs/NBFC Lending Question Bank.docx, docs/Manufacturing Question Bank (2).docx,
+  docs/LoanQestions.txt          -> question bank in TESTING_NOTES.md
+  features, bugs, plan           -> written in this file
 Edit the lists here, not the .xlsx, so the next build keeps your change.
 """
 from openpyxl import Workbook
@@ -556,121 +559,97 @@ PLAN = [
   "Known limits written down."),
 ]
 
-wb = Workbook()
+# ======================================================================
+# Output: the workbook has two sheets (README, Test Cases). Features, bugs,
+# the plan and the question bank go to docs/TESTING_NOTES.md.
+# ======================================================================
+import ast  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
 
-def header(ws, row, cols, widths):
-    for i, (c, w) in enumerate(zip(cols, widths), 1):
-        cell = ws.cell(row=row, column=i, value=c)
-        cell.font = HDR_FONT; cell.fill = HDR_FILL; cell.alignment = Alignment(wrap_text=True, vertical="center"); cell.border = BORDER
-        ws.column_dimensions[get_column_letter(i)].width = w
-    ws.freeze_panes = ws.cell(row=row + 1, column=3)
+import qbank  # noqa: E402
+import qcases  # noqa: E402
+import record_results as rr  # noqa: E402
+import test_links  # noqa: E402
+import testcases  # noqa: E402
 
-def body(ws, r, values, wrap=True):
-    for i, v in enumerate(values, 1):
-        c = ws.cell(row=r, column=i, value=v)
-        c.font = BODY; c.alignment = WRAP; c.border = BORDER
-
-# ---------------- Summary (filled later) ----------------
-ws0 = wb.active; ws0.title = "Summary"
-
-# ---------------- Features ----------------
-ws = wb.create_sheet("Features & Testing")
-cols = ["ID", "Area", "Feature", "What it does (simple words)", "Build status", "Tested?", "Existing tests",
-        "Line coverage of main code", "What is NOT tested / gaps", "How to cover it", "Test type", "Priority"]
-header(ws, 1, cols, [7, 18, 28, 55, 13, 10, 34, 12, 50, 60, 15, 9])
-for n, f in enumerate(FEATURES, 1):
-    r = n + 1
-    area, feat, simple, status, tested, tests, cov, gap, how, ttype, pri = f
-    body(ws, r, [f"F{n:02d}", area, feat, simple, status, tested, tests,
-                 (cov / 100) if cov is not None else "n/a", gap, how, ttype, pri])
-    ws.cell(row=r, column=3).font = BOLD
-    c = ws.cell(row=r, column=8)
-    if cov is not None:
-        c.number_format = "0%"
-    c.alignment = Alignment(horizontal="center", vertical="top")
-    for col in (5, 6, 11, 12):
-        ws.cell(row=r, column=col).alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
-last = len(FEATURES) + 1
-ws.auto_filter.ref = f"A1:L{last}"
-rng = f"F2:F{last}"
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Yes"'], fill=GREEN))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Partly"'], fill=AMBER))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"No"'], fill=RED))
-rng = f"E2:E{last}"
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Broken"'], fill=RED))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Partly built"'], fill=AMBER))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Not built"'], fill=AMBER))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Placeholder"'], fill=GREY))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"UI only"'], fill=GREY))
-rng = f"L2:L{last}"
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"P1"'], fill=RED))
-ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"P2"'], fill=AMBER))
-dv = DataValidation(type="list", formula1='"Yes,Partly,No"', allow_blank=False)
-ws.add_data_validation(dv); dv.add(f"F2:F{last}")
-dv2 = DataValidation(type="list", formula1='"Working,Partly built,Not built,Broken,Placeholder,UI only"')
-ws.add_data_validation(dv2); dv2.add(f"E2:E{last}")
-
-# ---------------- Test inventory ----------------
-wt = wb.create_sheet("Existing Tests")
-header(wt, 1, ["Test file", "Feature area", "Passed", "Errors / failed", "Known issue (xfail)", "Total", "What it checks"], [40, 30, 10, 14, 12, 10, 80])
-ALL_TESTS = [(f, a, p, e, 0, w) for f, a, p, e, w in TESTS] + TESTS_E2E
-for n, t in enumerate(ALL_TESTS, 2):
-    f_, area, p, e, x, what = t
-    body(wt, n, [f_, area, p, e, x, f"=C{n}+D{n}+E{n}", what])
-tl = len(ALL_TESTS) + 1
-r = tl + 1
-body(wt, r, ["TOTAL", "", f"=SUM(C2:C{tl})", f"=SUM(D2:D{tl})", f"=SUM(E2:E{tl})", f"=SUM(F2:F{tl})",
-             "Run on 28 Dec 2026, Python 3.13 with the pinned requirements (pandas 2.3.2). With pandas 3.x, 5 more unit tests fail. Browser tests: Playwright 1.63 + Chromium."])
-for c in range(1, 8):
-    wt.cell(row=r, column=c).font = BOLD
-wt.conditional_formatting.add(f"D2:D{tl}", CellIsRule(operator="greaterThan", formula=["0"], fill=RED))
-wt.freeze_panes = "B2"
-
-# ---------------- Issues ----------------
-wi = wb.create_sheet("Bugs & Risks Found")
-header(wi, 1, ["#", "Problem (simple words)", "Detail", "Severity", "How we know", "Caught by a test today?", "Fix + test"], [5, 32, 60, 10, 22, 14, 55])
-for n, i in enumerate(ISSUES, 2):
-    body(wi, n, [n - 1, *i])
-    wi.cell(row=n, column=2).font = BOLD
-il = len(ISSUES) + 1
-wi.conditional_formatting.add(f"D2:D{il}", CellIsRule(operator="equal", formula=['"High"'], fill=RED))
-wi.conditional_formatting.add(f"D2:D{il}", CellIsRule(operator="equal", formula=['"Medium"'], fill=AMBER))
-wi.conditional_formatting.add(f"D2:D{il}", FormulaRule(formula=['LEFT(D2,5)="Fixed"'], fill=GREEN))
-wi.freeze_panes = "C2"
-
-# ---------------- Question bank ----------------
-import qbank
-QROWS = (qbank.bank_rows(DOCS) + qbank.API
-         + qbank.refusal_rows() + qbank.loanq_rows(DOCS / "LoanQestions.txt"))
-wq = wb.create_sheet("Question Bank")
-header(wq, 1, ["Source", "ID", "Category", "Question", "Data sources needed", "Expected logic / answer",
-               "Saarthi track(s)", "Answer tested?", "Related existing test", "Notes and blockers", "How to test it"],
-       [20, 6, 20, 55, 28, 55, 20, 10, 34, 50, 50])
-for n, row in enumerate(QROWS, 2):
-    body(wq, n, row)
-    wq.cell(row=n, column=4).font = BOLD
-    for col in (2, 8):
-        wq.cell(row=n, column=col).alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
-ql = len(QROWS) + 1
-wq.auto_filter.ref = f"A1:K{ql}"
-wq.conditional_formatting.add(f"H2:H{ql}", CellIsRule(operator="equal", formula=['"Yes"'], fill=GREEN))
-wq.conditional_formatting.add(f"H2:H{ql}", CellIsRule(operator="equal", formula=['"Partly"'], fill=AMBER))
-wq.conditional_formatting.add(f"H2:H{ql}", CellIsRule(operator="equal", formula=['"No"'], fill=RED))
-dvq = DataValidation(type="list", formula1='"Yes,Partly,No"')
-wq.add_data_validation(dvq); dvq.add(f"H2:H{ql}")
-
-# ---------------- Test cases ----------------
-import testcases, qcases
+NOTES = DOCS / "TESTING_NOTES.md"
+CODE_MAP = json.loads((HERE / "code_map.json").read_text(encoding="utf-8")) if (HERE / "code_map.json").exists() else {}
 FEAT_NAME = {f"F{i:02d}": f[1] for i, f in enumerate(FEATURES, 1)}
-TC_ROWS, _seq = [], {}
-for fid, scen, steps, exp, typ, pri, auto, existing, status in testcases.CASES:
-    _seq[fid] = _seq.get(fid, 0) + 1
-    TC_ROWS.append([f"TC-{fid}-{_seq[fid]:02d}", fid, FEAT_NAME[fid], scen, steps, exp, typ, pri, auto, existing, status])
-for qid, fid, src, q, steps, exp, typ, pri, auto, existing, status in qcases.question_cases():
-    TC_ROWS.append([f"TC-{qid}", fid, FEAT_NAME[fid] + " - " + src, q, steps, exp, typ, pri, auto, existing, status])
-# 'Run in this cycle' and the last results are the user's: a rebuild keeps
-# them (matched by feature + scenario, since case ids renumber).
-def _previous_cycle_values():
+EVAL_REF = re.compile(r"\beval:[\w,=\- ]+?(?=;|$)")
+
+
+def tests_in(file: str) -> list:
+    """Every test function in a test file, as junit names them (file::name)."""
+    path = ROOT / file
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return [file]
+    names = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            names.append(node.name)
+        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            names += [m.name for m in node.body
+                      if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and m.name.startswith("test")]
+    return [f"{file}::{n}" for n in names] or [file]
+
+
+def tests_for(fid: str, scenario: str, existing: str) -> list:
+    linked = test_links.LINKS.get((fid, scenario))
+    if linked is None:
+        linked = [e.strip() for e in EVAL_REF.findall(existing or "")]
+        linked += [r for r in rr.TEST_REF.findall(existing or "")
+                   if (ROOT / r.split("::")[0]).is_file() and not r.startswith("tests/eval/catalogue")]
+    out = []
+    for t in linked:
+        out += tests_in(t) if t.endswith(".py") else [t]
+    return out or ["-"]
+
+
+def humanize(test: str) -> str:
+    name = test.split("::")[-1]
+    return name[5:].replace("_", " ") if name.startswith("test_") else name
+
+
+def automated(test: str) -> str:
+    if test == "-" or test.startswith("manual:"):
+        return "No - by hand"
+    if test.startswith(("eval:", "tests/llm/")):
+        return "Yes - needs AI model"
+    return "Yes"
+
+
+def code_tested(test: str) -> str:
+    if test.startswith("eval:"):
+        return "Whole answer pipeline: app/services/router_service.py and the track it picks"
+    return "\n".join(CODE_MAP.get(test.split("[", 1)[0], []))
+
+
+ROWS = []   # [case id, feature, feature name, scenario, steps, expected, type, priority, automated, test, code]
+_seq = {}
+for fid, scen, steps, exp, typ, pri, _auto, existing, _status in testcases.CASES:
+    tests = tests_for(fid, scen, existing)
+    for test in tests:
+        _seq[fid] = _seq.get(fid, 0) + 1
+        scenario = scen if len(tests) == 1 else f"{scen} - {humanize(test)}"
+        kind = "Browser" if test.startswith("tests/e2e/") else "Manual" if test.startswith("manual:") else \
+            "AI" if test.startswith("tests/llm/") else ("Unit" if typ in ("Manual", "-") else typ)
+        ROWS.append([f"TC-{fid}-{_seq[fid]:02d}", fid, FEAT_NAME[fid], scenario, steps, exp, kind, pri,
+                     automated(test), test, code_tested(test)])
+for qid, fid, src, q, steps, exp, typ, pri, _auto, _existing, _status in qcases.question_cases():
+    test = f"eval:{qid}"
+    ROWS.append([f"TC-{qid}", fid, f"{FEAT_NAME[fid]} - {src}", q, steps, exp, typ, pri,
+                 automated(test), test, code_tested(test)])
+
+COLS = ["Test case", "Feature", "Feature name", "Scenario", "Steps", "Expected result", "Type", "Priority",
+        "Automated?", "Test", "Code tested", cycle.COLUMN, "Status", "Run date", "Details"]
+WIDTHS = [14, 8, 26, 46, 40, 48, 10, 8, 12, 52, 52, 10, 8, 11, 60]
+
+
+def previous_values():
+    """Run in this cycle and the last results are kept across a rebuild."""
     if not OUT.exists():
         return {}
     from openpyxl import load_workbook
@@ -679,160 +658,172 @@ def _previous_cycle_values():
     except (KeyError, OSError):
         return {}
     hdr = {c.value: c.column for c in old[1]}
-    keep = [h for h in (cycle.COLUMN,) + cycle.RESULT_COLUMNS if h in hdr]
+    if "Test" not in hdr or "Status" not in hdr:
+        return {}
+    keep = [h for h in (cycle.COLUMN, "Status", "Run date", "Details") if h in hdr]
     out = {}
     for r in range(2, old.max_row + 1):
-        key = cycle.case_key(old.cell(r, 2).value, old.cell(r, 4).value)
-        out[key] = {h: old.cell(r, hdr[h]).value for h in keep}
+        key = cycle.case_key(old.cell(r, hdr["Feature"]).value, old.cell(r, hdr["Test"]).value,
+                             old.cell(r, hdr["Scenario"]).value)
+        out[key] = {h: old.cell(r, hdr[h]) for h in keep}
     return out
 
 
-_previous = _previous_cycle_values()
+def header(ws, cols, widths):
+    for i, (c, w) in enumerate(zip(cols, widths), 1):
+        cell = ws.cell(row=1, column=i, value=c)
+        cell.font, cell.fill, cell.border = HDR_FONT, HDR_FILL, BORDER
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+
+_previous = previous_values()
+wb = Workbook()
+readme = wb.active
+readme.title = "README"
 wt = wb.create_sheet("Test Cases")
-header(wt, 1, ["Test case", "Feature", "Feature name / source", "Scenario / question", "Steps", "Expected result",
-               "Type", "Priority", "Automated?", "Existing test / where", "Status",
-               cycle.COLUMN, *cycle.RESULT_COLUMNS],
-       [17, 8, 30, 50, 45, 60, 10, 8, 10, 42, 22, 11, 14, 11, 60])
-for n, row in enumerate(TC_ROWS, 2):
-    before = _previous.get(cycle.case_key(row[1], row[3]), {})
-    flag = str(before.get(cycle.COLUMN) or "N").strip().upper()
-    extra = [flag if flag in cycle.VALUES else "N"] + [before.get(h) for h in cycle.RESULT_COLUMNS]
-    body(wt, n, row + extra)
+header(wt, COLS, WIDTHS)
+col = {h: i for i, h in enumerate(COLS, 1)}
+for n, row in enumerate(ROWS, 2):
+    before = _previous.get(cycle.case_key(row[1], row[9], row[3]), {})
+    flag = str(before[cycle.COLUMN].value if cycle.COLUMN in before else "N").strip().upper()
+    values = row + [flag if flag in cycle.RUN_VALUES else "N"] + [
+        before[h].value if h in before else None for h in ("Status", "Run date", "Details")]
+    for i, v in enumerate(values, 1):
+        c = wt.cell(row=n, column=i, value=v)
+        c.font, c.alignment, c.border = BODY, WRAP, BORDER
+    if "Details" in before and before["Details"].hyperlink is not None:
+        wt.cell(row=n, column=col["Details"]).hyperlink = before["Details"].hyperlink.target
+        wt.cell(row=n, column=col["Details"]).font = Font(name=F, size=10, color="0563C1", underline="single")
     wt.cell(row=n, column=1).font = BOLD
-    for col in (2, 7, 8, 9, 12, 13, 14):
-        wt.cell(row=n, column=col).alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
-tcl = len(TC_ROWS) + 1
-wt.auto_filter.ref = f"A1:O{tcl}"
-cycle.add_rules(wt, "L", tcl)
+    for h in ("Feature", "Type", "Priority", "Automated?", cycle.COLUMN, "Status", "Run date"):
+        wt.cell(row=n, column=col[h]).alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
+last = len(ROWS) + 1
+L = {h: get_column_letter(i) for h, i in col.items()}
+wt.auto_filter.ref = f"A1:{L['Details']}{last}"
 wt.freeze_panes = "B2"
-for word, fill in (("Yes", GREEN), ("Partly", AMBER), ("No", RED)):
-    wt.conditional_formatting.add(f"I2:I{tcl}", CellIsRule(operator="equal", formula=[f'"{word}"'], fill=fill))
-for word, fill in (("Passing", GREEN), ("Known bug", RED), ("Blocked by bug", RED), ("Not automated", AMBER), ("Ready - not yet run", AMBER)):
-    wt.conditional_formatting.add(f"K2:K{tcl}", CellIsRule(operator="equal", formula=[f'"{word}"'], fill=fill))
-dvt = DataValidation(type="list", formula1='"Yes,Partly,No"')
-wt.add_data_validation(dvt); dvt.add(f"I2:I{tcl}")
-dvs = DataValidation(type="list", formula1='"Passing,Known bug,Not automated,Blocked by bug,Not built,Ready - not yet run,Skipped - no expected answer"')
-wt.add_data_validation(dvs); dvs.add(f"K2:K{tcl}")
+cycle.add_rules(wt, L[cycle.COLUMN], L["Status"], last)
+for word, fill in (("Yes", GREEN), ("No - by hand", GREY), ("Yes - needs AI model", AMBER)):
+    wt.conditional_formatting.add(f"{L['Automated?']}2:{L['Automated?']}{last}",
+                                  CellIsRule(operator="equal", formula=[f'"{word}"'], fill=fill))
 
-# ---------------- Plan ----------------
-wp = wb.create_sheet("Coverage Plan")
-header(wp, 1, ["Phase", "Effort (1 engineer)", "Goal", "What to do", "Done when"], [24, 16, 32, 85, 45])
-for n, p in enumerate(PLAN, 2):
-    body(wp, n, list(p))
-    wp.cell(row=n, column=1).font = BOLD
-r = len(PLAN) + 3
-wp.cell(row=r, column=1, value="Tools to use").font = BOLD
-tools = [
- ("pytest + Flask test client + in-memory SQLite", "API tests without any server (pattern already used in test_alerts_and_subscriptions.py)."),
- ("Fake LLM (unittest.mock)", "Returns fixed replies so AI steps are tested quickly, free and repeatably."),
- ("GitHub Actions 'services: postgres' / docker-compose", "Real PostgreSQL loaded with demo_lending and demo_manufacturing data for SQL tests."),
- ("qdrant_client ':memory:' + fake embeddings", "Document search tests with no Qdrant server or model download."),
- ("'responses' library", "Fakes outside REST APIs for API-connector tests."),
- ("Playwright (pre-installed)", "Browser end-to-end journeys and screenshot checks."),
- ("pytest-cov", "Line coverage report on each run; current total 65.5%."),
- ("bandit, pip-audit", "Security scan of code and dependencies."),
- ("Question-bank evaluation (tests/eval)", "Built. Asks Saarthi the 63 bank questions and scores each against reference answers; needs a real model."),
+# ---------------- README ----------------
+TC = "'Test Cases'"
+rng = lambda h: f"{TC}!{L[h]}2:{L[h]}{last}"  # noqa: E731
+readme.column_dimensions["A"].width = 34
+readme.column_dimensions["B"].width = 100
+readme["A1"] = "Saarthi 2.0 - Test Cases"
+readme["A1"].font = Font(name=F, size=14, bold=True)
+readme["A2"] = ("Every test case for every feature and every question-bank question, the one test that checks it, "
+                "the code it runs, and the result of the last run. Counts are formulas over the Test Cases sheet.")
+readme["A2"].font = Font(name=F, size=9, italic=True)
+lines = [
+    ("RESULTS", None),
+    ("Test cases", f"=COUNTA({rng('Test case')})"),
+    ("P - passed", f'=COUNTIF({rng("Status")},"P")'),
+    ("F - failed", f'=COUNTIF({rng("Status")},"F")'),
+    ("C - cannot test", f'=COUNTIF({rng("Status")},"C")'),
+    ("Not run yet", f'=B5-B6-B7-B8'),
+    ("Marked Y for the next cycle", f'=COUNTIF({rng(cycle.COLUMN)},"Y")'),
+    ("Automated (no AI needed)", f'=COUNTIF({rng("Automated?")},"Yes")'),
+    ("Automated, needs a real AI model", f'=COUNTIF({rng("Automated?")},"Yes - needs AI model")'),
+    ("Checked by hand", f'=COUNTIF({rng("Automated?")},"No - by hand")'),
+    ("", None),
+    ("COLUMNS", None),
+    ("Test case / Feature", "Case id (TC-<feature>-<n>, or TC-<question id> for a bank question) and feature id (F01-F63)."),
+    ("Scenario / Steps / Expected result", "What is checked, how, and what should happen."),
+    ("Type / Priority", "Unit, API, Security, Integration, Browser, AI (calls a real model), AI eval (question bank), Manual. P1 = must work, P3 = nice to have."),
+    ("Automated?", "Yes = runs with pytest, no AI key needed. Yes - needs AI model = calls a real model. No - by hand = check it yourself."),
+    ("Test", "Exactly one test per row: file::function (open the file, search the function name). "
+             "eval:<id> = a question-bank question. manual:<why> = checked by hand."),
+    ("Code tested", "The app files and functions this test runs that most other tests do not (from a coverage run). "
+                    "Start here to find the code behind a failure."),
+    (cycle.COLUMN, "You set it: Y = run this case in the next cycle, N = skip it (default)."),
+    ("Status", "Written by the run: P passed, F failed, C cannot test. You do not type it."),
+    ("Run date / Details", "When it ran; why it failed or could not run. Browser tests link their screenshot here."),
+    ("", None),
+    ("HOW TO RUN", None),
+    ("Only the cases marked Y", "python scripts/coverage_workbook/run_cycle.py   (or --select F07,F12 to mark features Y first)"),
+    ("Everything, then record it", "python -m pytest tests --junitxml=test-results.xml\n"
+                                   "python scripts/coverage_workbook/record_results.py --junit test-results.xml"),
+    ("In Docker", "docker compose --profile test run --rm tests   (see tests/README_DOCKER.md)"),
+    ("Refresh 'Code tested'", "python -m pytest tests --cov=app --cov-context=test --cov-report=\n"
+                              "python scripts/coverage_workbook/code_map.py && python scripts/coverage_workbook/build.py"),
+    ("", None),
+    ("WHAT EACH KIND NEEDS", None),
+    ("Unit, API, Security", "Nothing extra (SQLite in memory). Database cases use PostgreSQL from TEST_POSTGRES_URL "
+                            "or DATABASE_URL; document cases use Qdrant at QDRANT_URL (default localhost:6333)."),
+    ("Browser", "Playwright and Chromium (pip install -r tests/e2e/requirements.txt; playwright install chromium). "
+                "A fake AI answers, so screens and flows are checked, not answer quality. Each browser test saves a "
+                "screenshot in tests/e2e/artifacts/; the recorded run's screenshots are in docs/test_screenshots/."),
+    ("Needs AI model", "OPENAI_API_KEY in .env (gpt-4o-mini is used), or SAARTHI_TEST_MODEL plus that model's key. "
+                       "Without it these rows are C."),
+    ("Question bank (eval:)", "A running Saarthi with the demo data and a real model: EVAL_BASE_URL, EVAL_EMAIL, "
+                              "EVAL_PASSWORD (tests/eval/README.md)."),
+    ("", None),
+    ("MORE", None),
+    ("Features, bugs found, plan", "docs/TESTING_NOTES.md (generated with this workbook by build.py)."),
+    ("Edit cases", "scripts/coverage_workbook/testcases.py and test_links.py, then run build.py: "
+                   "Run in this cycle, Status, Run date and Details are kept."),
 ]
-for k, (t, why) in enumerate(tools, r + 1):
-    wp.cell(row=k, column=1, value=t).font = BODY
-    wp.cell(row=k, column=3, value=why).font = BODY
-    wp.merge_cells(start_row=k, start_column=3, end_row=k, end_column=4)
-    wp.cell(row=k, column=1).alignment = WRAP
-    wp.cell(row=k, column=3).alignment = WRAP
-
-# ---------------- Summary ----------------
-ws0.column_dimensions["A"].width = 44
-for col in "BCDE":
-    ws0.column_dimensions[col].width = 14
-ws0["A1"] = "Saarthi 2.0 - Features & Test Coverage"; ws0["A1"].font = Font(name=F, size=14, bold=True)
-ws0["A2"] = "Snapshot of branch claude/intelligent-babbage-dzo8rx, 28 Dec 2026. Counts below are formulas over the other sheets."
-ws0["A2"].font = Font(name=F, size=9, italic=True)
-FS = "'Features & Testing'"
-rows = [
- ("FEATURES", None),
- ("Total features listed", f"=COUNTA({FS}!A2:A{last})"),
- ("Tested (Yes)", f'=COUNTIF({FS}!F2:F{last},"Yes")'),
- ("Partly tested", f'=COUNTIF({FS}!F2:F{last},"Partly")'),
- ("Not tested", f'=COUNTIF({FS}!F2:F{last},"No")'),
- ("Share fully tested", "=IFERROR(B6/B5,0)"),
- ("", None),
- ("BUILD STATUS", None),
- ("Working", f'=COUNTIF({FS}!E2:E{last},"Working")'),
- ("Partly built / Not built", f'=COUNTIF({FS}!E2:E{last},"Partly built")+COUNTIF({FS}!E2:E{last},"Not built")'),
- ("Broken", f'=COUNTIF({FS}!E2:E{last},"Broken")'),
- ("Placeholder / UI only", f'=COUNTIF({FS}!E2:E{last},"Placeholder")+COUNTIF({FS}!E2:E{last},"UI only")'),
- ("", None),
- ("PRIORITY OF TESTING GAPS (not fully tested)", None),
- ("P1 - do first", f'=COUNTIFS({FS}!L2:L{last},"P1",{FS}!F2:F{last},"<>Yes")'),
- ("P2", f'=COUNTIFS({FS}!L2:L{last},"P2",{FS}!F2:F{last},"<>Yes")'),
- ("P3", f'=COUNTIFS({FS}!L2:L{last},"P3",{FS}!F2:F{last},"<>Yes")'),
- ("", None),
- ("AUTOMATED TESTS TODAY", None),
- ("Test files", f"=COUNTA('Existing Tests'!A2:A{tl})"),
- ("Tests passing", f"='Existing Tests'!C{tl+1}"),
- ("Tests erroring / failing", f"='Existing Tests'!D{tl+1}"),
- ("Known issues found by tests (xfail)", f"='Existing Tests'!E{tl+1}"),
- ("Line coverage of app/ code, unit + browser tests (pytest-cov)", 0.655),
- ("High-severity bugs found", "=COUNTIF('Bugs & Risks Found'!D2:D%d,\"High\")" % il),
- ("", None),
- ("TEST CASES (Test Cases sheet)", None),
- ("Test cases written", f"=COUNTA('Test Cases'!A2:A{tcl})"),
- ("  for features (TC-F..)", f"=COUNTIF('Test Cases'!A2:A{tcl},\"TC-F*\")"),
- ("  for bank questions", f"=COUNTA('Test Cases'!A2:A{tcl})-COUNTIF('Test Cases'!A2:A{tcl},\"TC-F*\")"),
- ("Automated and passing", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Passing\")"),
- ("Would fail today because of a known bug", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Known bug\")"),
- ("Question cases ready, need a real-model run", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Ready - not yet run\")"),
- ("Blocked by a bug", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Blocked by bug\")"),
- ("Written, not automated yet", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Not automated\")"),
- ("Feature not built yet / no expected answer", f"=COUNTIF('Test Cases'!K2:K{tcl},\"Not built\")+COUNTIF('Test Cases'!K2:K{tcl},\"Skipped*\")"),
- ("", None),
- ("THIS TEST CYCLE (Test Cases > Run in this cycle)", None),
- ("Y - selected, not run yet", f"=COUNTIF('Test Cases'!L2:L{tcl},\"Y\")"),
- ("P - passed", f"=COUNTIF('Test Cases'!L2:L{tcl},\"P\")"),
- ("F - failed", f"=COUNTIF('Test Cases'!L2:L{tcl},\"F\")"),
- ("C - cannot test (reason in Details)", f"=COUNTIF('Test Cases'!L2:L{tcl},\"C\")"),
- ("N - not in this cycle", f"=COUNTIF('Test Cases'!L2:L{tcl},\"N\")"),
- ("", None),
- ("QUESTION BANKS (docs/)", None),
- ("Questions listed", f"=COUNTA('Question Bank'!B2:B{ql})"),
- ("Reference answer ready in tests/eval", f"=COUNTIF('Question Bank'!K2:K{ql},\"Ready*\")"),
- ("Answer checked against a real model", f"=COUNTIF('Question Bank'!H2:H{ql},\"Yes\")"),
- ("Not checked", f"=COUNTIF('Question Bank'!H2:H{ql},\"No\")"),
- ("API questions (need the API registered in Saarthi)", f"=COUNTIF('Question Bank'!C2:C{ql},\"6 External APIs\")"),
- ("Refusal checks (should say data is missing)", f"=COUNTIF('Question Bank'!C2:C{ql},\"7 Should refuse\")"),
-]
-for i, (label, val) in enumerate(rows, 4):
-    a = ws0.cell(row=i, column=1, value=label)
+for i, (label, val) in enumerate(lines, 4):
+    a = readme.cell(row=i, column=1, value=label)
     if val is None:
         a.font = Font(name=F, size=10, bold=True, color="1F3864")
         continue
-    a.font = BODY
-    b = ws0.cell(row=i, column=2, value=val); b.font = BOLD
-    b.alignment = Alignment(horizontal="right")
-    if label.startswith("Share") or label.startswith("Line coverage"):
-        b.number_format = "0%"
-_cov_row = 4 + next(i for i, (label, _) in enumerate(rows) if label.startswith("Line coverage"))
-ws0.cell(row=_cov_row, column=3, value="Measured value, not a formula (pytest-cov run, 28 Dec 2026)").font = Font(name=F, size=9, italic=True)
-r = len(rows) + 6
-ws0.cell(row=r, column=1, value="How to read this workbook").font = BOLD
-notes = [
- "Features & Testing - every feature in simple words, whether it is tested, what is missing and how to cover it. Filter by Tested? or Priority.",
- "Existing Tests - the 52 unit test files, 6 browser test files, the AI test file and the question-bank harness checks, and what each one checks.",
- "Bugs & Risks Found - problems seen while reviewing; 'Verified' means checked in the code or by running it.",
- "Question Bank - every question in the Lending and Manufacturing banks and LoanQestions.txt: what it needs, whether its answer is tested, blockers, and how to test it.",
- "Test Cases - every test case for every feature and every bank question: steps, expected result, whether it is automated and its status. Filter by Status or Priority.",
- "Run in this cycle (Test Cases, column L) - set Y on the cases to run, then: python scripts/coverage_workbook/run_cycle.py. Each Y becomes P (passed), F (failed) or C (cannot test, reason in Details). Everything else stays N.",
- "Coverage Plan - phased plan and tools to close the gaps.",
- "Tested? = Yes: main behaviour has automated tests. Partly: some paths tested. No: no automated test.",
- "Line coverage = % of lines in that feature's main file(s) run by the unit and browser tests together. 'n/a' = not measured separately.",
- "Browser tests (tests/e2e) use a fake AI on SQLite: they check screens and flows, not answer quality. See tests/e2e/README.md.",
- "Tested? and Build status are drop-downs: update them as tests are added and the Summary recounts.",
-]
-for k, n_ in enumerate(notes, r + 1):
-    c = ws0.cell(row=k, column=1, value=n_); c.font = BODY
-    ws0.merge_cells(start_row=k, start_column=1, end_row=k, end_column=5)
-    c.alignment = Alignment(wrap_text=True, vertical="top")
-    ws0.row_dimensions[k].height = 28
+    a.font = BOLD
+    a.alignment = WRAP
+    b = readme.cell(row=i, column=2, value=val)
+    b.font, b.alignment = BODY, WRAP
+    if isinstance(val, str) and not val.startswith("="):
+        readme.row_dimensions[i].height = 15 * (1 + val.count("\n") + len(val) // 110)
+for row_i, fill in ((6, GREEN), (7, RED), (8, AMBER)):
+    readme.cell(row=row_i, column=2).fill = fill
+    readme.cell(row=row_i, column=2).alignment = Alignment(horizontal="left")
 
 wb.save(OUT)
-print("saved", OUT, "features", len(FEATURES))
+
+
+# ---------------- docs/TESTING_NOTES.md ----------------
+def md(v) -> str:
+    return " ".join(str("" if v is None else v).split()).replace("|", "\\|")
+
+
+def table(head, rows):
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    out += ["| " + " | ".join(md(v) for v in r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+QROWS = (qbank.bank_rows(DOCS) + qbank.API + qbank.refusal_rows() + qbank.loanq_rows(DOCS / "LoanQestions.txt"))
+notes = [
+    "# Saarthi 2.0 - Testing notes",
+    "",
+    "Generated by `scripts/coverage_workbook/build.py` together with "
+    "`docs/Saarthi_Feature_Test_Coverage.xlsx` (the test cases and their results). Edit the lists in build.py, "
+    "not this file.",
+    "",
+    "## Features",
+    "",
+    table(["ID", "Area", "Feature", "What it does", "Build status", "Tested?", "Gaps", "How to cover"],
+          [[f"F{n:02d}", f[0], f[1], f[2], f[3], f[4], f[7], f[8]] for n, f in enumerate(FEATURES, 1)]),
+    "",
+    "## Bugs and risks found",
+    "",
+    table(["#", "Problem", "Detail", "Severity", "How we know", "Caught by a test?", "Fix + test"],
+          [[n, *i] for n, i in enumerate(ISSUES, 1)]),
+    "",
+    "## Coverage plan",
+    "",
+    table(["Phase", "Effort", "Goal", "What to do", "Done when"], PLAN),
+    "",
+    "## Question bank",
+    "",
+    "Each question is also a test case (TC-<id>) in the workbook; the run marks it C until a real model is configured.",
+    "",
+    table(["Source", "ID", "Category", "Question", "Data needed", "Expected", "Track", "Answer tested?"],
+          [r[:8] for r in QROWS]),
+    "",
+]
+NOTES.write_text("\n".join(notes), encoding="utf-8")
+print(f"saved {OUT.relative_to(ROOT)} ({len(ROWS)} test cases) and {NOTES.relative_to(ROOT)}")

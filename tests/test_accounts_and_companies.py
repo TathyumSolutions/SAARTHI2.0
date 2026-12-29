@@ -113,6 +113,10 @@ def test_token_stops_working_after_restart_or_expiry(client, people, auth, monke
 
 
 def test_login_rate_limit_returns_429_on_the_11th_try(client, people, monkeypatch):
+    # In-memory counts for this app, whatever an earlier test set the limiter to.
+    monkeypatch.setitem(client.application.config, "RATELIMIT_ENABLED", True)
+    monkeypatch.setitem(client.application.config, "RATELIMIT_STORAGE_URI", "memory://")
+    limiter.init_app(client.application)
     monkeypatch.setattr(limiter, "enabled", True)
     limiter.reset()
     codes = [client.post("/api/auth/login", json={"email": "asha@acme.test", "password": "wrong"}).status_code

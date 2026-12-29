@@ -55,6 +55,13 @@ SALES_QUESTION = "What are total sales by region?"
 COUNT_QUESTION = "How many active loans are there?"
 SALES_ANSWER = "North has the highest sales at 520,000, followed by South at 410,000."
 COUNT_ANSWER = "There are 1,284 active loans."
+TREND_QUESTION = "Show the monthly sales trend for 2024"
+TREND_ANSWER = "Sales rose through 2024, peaking in December."
+TREND_ROWS = [{"month": f"2024-{m:02d}-01", "sales_amount": 100000 + m * 8000} for m in range(1, 13)]
+SHARE_QUESTION = "What share of sales does each product have?"
+SHARE_ANSWER = "Product A has the largest share of sales."
+SHARE_ROWS = [{"product": p, "sales_amount": v} for p, v in
+              [("A", 450000), ("B", 300000), ("C", 150000), ("D", 100000)]]
 
 
 def _stub_offline_modules():
@@ -111,6 +118,12 @@ def fake_smart_response(self, query, *args, **kwargs):
         }
         main_query = json.dumps({"table": "sales", "group_by": ["region"],
                                  "aggregations": [{"column": "sales_amount", "func": "sum"}]})
+    elif "monthly sales trend" in q or "share of sales" in q:
+        trend = "trend" in q
+        response = {"answer": TREND_ANSWER if trend else SHARE_ANSWER,
+                    "table": [dict(r) for r in (TREND_ROWS if trend else SHARE_ROWS)],
+                    "sql": None, "router_decision": "SPREADSHEET"}
+        main_query = None
     elif "active loans" in q:
         response = {
             "answer": COUNT_ANSWER,

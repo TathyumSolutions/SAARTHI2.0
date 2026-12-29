@@ -3,15 +3,16 @@ Tests that call a REAL AI model.
 
 The model comes from the project's .env (or the environment):
 
-    SAARTHI_TEST_MODEL=gpt-4o-mini           # as Saarthi's model menu names it:
+    OPENAI_API_KEY=...                       # enough on its own: gpt-4o-mini is used
+    SAARTHI_TEST_MODEL=gpt-4o-mini           # optional; as Saarthi's model menu names it:
                                              # gpt-..., claude-..., gemini-..., deepseek-...,
                                              # or ollama://llama3 for a local model
     OPENAI_API_KEY=... / ANTHROPIC_API_KEY=... / GOOGLE_API_KEY=... / DEEPSEEK_API_KEY=...
     OLLAMA_BASE_URL=http://localhost:11434   # only for ollama:// models
 
 With no model or no key for it, every test here is SKIPPED with a reason
-starting "CANNOT TEST", which the test-cycle runner records as C - so a
-normal `pytest tests` run stays green and costs nothing.
+starting "CANNOT TEST", which the test-cycle runner records as C. With a
+key, these few tests make real (small, paid) calls to that model.
 
 AI answers vary, so each test checks only what any correct answer must do
 (the right data source, a key word), never exact wording.
@@ -36,7 +37,12 @@ PROVIDER_KEYS = (("claude", "ANTHROPIC_API_KEY"), ("gemini", "GOOGLE_API_KEY"),
 
 
 def test_model() -> str:
-    return (os.getenv("SAARTHI_TEST_MODEL") or "").strip()
+    """SAARTHI_TEST_MODEL, or gpt-4o-mini when only a real OPENAI_API_KEY is set."""
+    chosen = (os.getenv("SAARTHI_TEST_MODEL") or "").strip()
+    if chosen:
+        return chosen
+    key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    return "gpt-4o-mini" if key.startswith("sk-") and key != "sk-test" else ""
 
 
 test_model.__test__ = False  # a helper, not a test
@@ -54,7 +60,7 @@ def _reachable(url: str) -> bool:
 def why_not_runnable(model: str) -> str | None:
     """None when `model` can be called, else the reason it cannot."""
     if not model:
-        return "CANNOT TEST: no AI model configured - set SAARTHI_TEST_MODEL in .env (e.g. gpt-4o-mini)"
+        return "CANNOT TEST: no AI model configured - set OPENAI_API_KEY (or SAARTHI_TEST_MODEL and its key) in .env"
     bare = model.split("://", 1)[-1].lower()
     if model.startswith("ollama://") or bare.startswith("llama"):
         url = os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434"
