@@ -14,6 +14,7 @@ from app.utils.crypto import decrypt
 from app.models.api_connector import ApiConnector
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
 from app.services.llm_providers import resolve_ollama_endpoint
+from app.services.user_messages import contact_admin_message
 
 
 def _auth_headers_and_params(auth_type, encrypted_token):
@@ -301,8 +302,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             push_tool_event("complete", "Putting Your Answer Together", "No matching tool was available for this request.")
             stream_manager.push_step(session_id, "DONE", is_sql=False)
             return {
-                "answer": "I don't have a connected data source that covers this request.",
-                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought
+                "answer": contact_admin_message(),
+                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
+                "error": True,
             }
 
         if selected_tool:
@@ -333,8 +335,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                         push_tool_event("complete", "Calling the Live System", "Blocked: the endpoint resolves to a private or internal address.")
                         stream_manager.push_step(session_id, "DONE", is_sql=False)
                         return {
-                            "answer": "This tool's endpoint can't be called because it points to a private or internal address.",
-                            "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought
+                            "answer": contact_admin_message("the connected external system"),
+                            "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
+                            "error": True,
                         }
 
                     push_tool_event("start", "Calling the Live System", f"Calling {tool.integration_name} with a {method} request.")
@@ -435,14 +438,14 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                 else:
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
                     had_error = True
-                    generation_text = "I found a matching tool for this request, but its connection details are missing. Please check the API Integrations setup."
+                    generation_text = contact_admin_message("the connected external system")
                     print(f"Tool properties for execution identifier '{target_name}' could not be located in database records.")
                     push_tool_event("complete", "Putting Your Answer Together", "Could not find configuration for the selected tool.")
 
             except Exception as e:
                 push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
                 had_error = True
-                generation_text = "I found a matching tool for this request, but the connected system didn't respond successfully, so I can't provide this data right now."
+                generation_text = contact_admin_message("the connected external system")
                 print(f"Dynamic automation handler failed: {str(e)}")
                 push_tool_event("complete", "Putting Your Answer Together", f"Could not complete the tool run: {str(e)}")
 
@@ -461,7 +464,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         print(f"Engine failure: {str(e)}")
         stream_manager.push_step(session_id, "DONE", is_sql=False)
         return {
-            "answer": "I couldn't reach the connected external system for this request. Please try again in a moment, or let us know if the issue continues.",
+            "answer": contact_admin_message("the connected external system"),
             "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
             "error": True,
         }

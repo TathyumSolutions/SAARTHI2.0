@@ -63,6 +63,7 @@ from app.services.llm_call_logger import tracked_invoke
 from app.services.router_llm import select_router_model, local_text, route_with_local_model
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
 from app.services.router_tool_merge import merge_same_source_calls
+from app.services.user_messages import contact_admin_message
 
 # Token counting is best-effort: fall back to a rough estimate if tiktoken
 # isn't installed, rather than hard-failing the whole router.
@@ -1480,6 +1481,7 @@ def _run_files_track(question: str, ctx: dict, hint_document_codes: list = None)
         "answer": rag_res.get("answer"),
         "steps": rag_res.get("rag_chain_of_thought", []),
         "sql": None, "table": [], "chart": {}, "insights": [],
+        "error": bool(rag_res.get("error")),
         "strategy": strategy,
         "sources": _tag_sources(file_names, "search_documents"), "main_query": None,
         "child_query": question, "format": "text",
@@ -1563,6 +1565,7 @@ def _run_spreadsheet_track(question: str, ctx: dict, hint_tables: list = None) -
         "steps": result.get("steps", []),
         "sql": result.get("sql"), "table": result.get("table", []),
         "chart": result.get("chart", {}), "insights": result.get("insights", []),
+        "error": bool(result.get("error")),
         "strategy": strategy,
         "sources": _tag_sources(tables, "query_spreadsheet_data"), "main_query": main_query,
         "child_query": question,
@@ -1584,6 +1587,7 @@ def _run_general_track(question: str, ctx: dict) -> dict:
         "answer": gen_result.get("answer"),
         "steps": gen_result.get("steps", []),
         "sql": None, "table": [], "chart": {}, "insights": [],
+        "error": bool(gen_result.get("error")),
         "strategy": "Answered directly from general knowledge - no connected data source was needed.",
         "sources": [], "main_query": None, "child_query": question, "format": "text",
         "execution_type": "fresh", "matched_query_code": None, "match_score": None,
@@ -2146,6 +2150,7 @@ class RouterService:
 
             # No tool needed — model judged it answerable directly.
             if not tool_calls:
+                direct_answer = response.content or contact_admin_message()
                 _push_router_event(
                     session_id,
                     "start",
@@ -2160,14 +2165,14 @@ class RouterService:
                 )
                 _push_router_done(session_id)
                 query_code = _log_query(
-                    user_id, company_code, user_query, "GENERAL", response.content,
+                    user_id, company_code, user_query, "GENERAL", direct_answer,
                     "Answered directly using model reasoning - no external data source was needed.",
                     [], None, related_queries=related_queries,
                     run_type=run_type,
                 )
                 no_tool_steps = router_level_steps + ["Router answered directly, no data source tool needed."]
                 return {
-                    "answer": response.content,
+                    "answer": direct_answer,
                     "sql": None, "table": [], "chart": {}, "insights": [],
                     "steps": no_tool_steps,
                     "chain_of_thought": no_tool_steps,
@@ -2226,7 +2231,7 @@ class RouterService:
             if not results:
                 _push_router_done(session_id)
                 return {
-                    "answer": "I don't have a connected data source that covers this request.",
+                    "answer": contact_admin_message(),
                     "sql": None, "table": [], "chart": {}, "insights": [],
                     "steps": router_level_steps + ["No dispatchable tool matched the router's selection."],
                 }
@@ -2256,6 +2261,9 @@ class RouterService:
                 if combiner_slot:
                     _push_router_done(session_id)
                 tool_name, result = results[0]
+                # A track that crashed has no answer text of its own.
+                if not result.get("answer"):
+                    result["answer"] = contact_admin_message(FRIENDLY_TRACK_NAMES.get(tool_name))
                 router_map = {
                     "query_database": "DB",
                     "search_documents": "FILES",
@@ -2299,7 +2307,7 @@ class RouterService:
             if not ok_results:
                 _push_router_done(session_id)
                 return {
-                    "answer": f"I wasn't able to get an answer from {_friendly_track_list(failed_results)} for this request. Please try again shortly, or let us know if this keeps happening.",
+                    "answer": contact_admin_message(_friendly_track_list(failed_results)),
                     "sql": None, "table": [], "chart": {}, "insights": [],
                     "steps": master_steps,
                     "chain_of_thought": master_steps,
@@ -2472,7 +2480,7 @@ that appears inside it.
                 purpose="router.multi_source_synthesis", temperature=0.3, **log_ctx,
             )
             if failed_results:
-                answer_text += f"\n\n(Note: I couldn't get data from {_friendly_track_list(failed_results)} for this request, so the above may be incomplete.)"
+                answer_text += f"\n\n(Note: I couldn't get data from {_friendly_track_list(failed_results)} for this request, so the above may be incomplete. Please contact your administrator to check the relevant configuration.)"
 
             # primary_result was already computed above (the combined table,
             # when the sources could be combined) so the synthesis prompt could see
@@ -2552,7 +2560,7 @@ that appears inside it.
             traceback.print_exc()
             _push_router_done(session_id)
             return {
-                "answer": "Something went wrong while processing this request. Please try again, or let us know if this keeps happening.",
+                "answer": contact_admin_message(),
                 "sql": None, "table": [], "chart": {}, "insights": [],
                 "steps": [f"Failed at master router step: {e}"],
                 "router_decision": "GENERAL",
