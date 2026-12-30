@@ -39,6 +39,7 @@ from app.services.router_llm import default_chat_model
 from app.services.scheduled_job_runner import (
     SCHEDULABLE_TRACKS, execute_job, preview_job, replay_saved_query, send_test,
 )
+from app.services.user_messages import contact_admin_message
 from app.utils.auth_helpers import get_current_user
 from app.utils.job_codes import generate_job_code
 
@@ -342,7 +343,7 @@ def ask_question():
     payload = _source_payload(rows, run_type, question, router_decision, query_code, response.get('answer'))
     if not query_code:
         payload['supported'] = False
-        payload['message'] = "Saarthi couldn't answer that from your data. Try rephrasing the question."
+        payload['message'] = contact_admin_message()
     elif not payload['supported']:
         payload['message'] = UNSUPPORTED_SOURCE
     return jsonify(payload)

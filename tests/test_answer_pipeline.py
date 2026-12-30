@@ -149,7 +149,7 @@ def test_only_documents_the_user_may_see_are_searched(app, people, monkeypatch):
     searched.clear()
     olga = people["olga"]
     result = service.answer_from_docs("What is the refund policy?", "gpt-4o-mini", session_id="d2", user_id=olga.id)
-    assert "don't have any documents" in result["answer"] and searched == []
+    assert "contact your administrator" in result["answer"] and searched == []
 
 
 # ---------------------------------------------------------------- F20
@@ -164,7 +164,7 @@ def test_general_service_answer_path(app, monkeypatch):
         raise RuntimeError("model down")
     monkeypatch.setattr(general_service, "tracked_invoke", broken)
     result = general_service.answer_general_knowledge("Capital of France?", "gpt-4o-mini", "", "", [], "g2")
-    assert "unexpected error" in result["answer"]                   # handled, not raised
+    assert "contact your administrator" in result["answer"]                   # handled, not raised
 
 
 # ---------------------------------------------------------------- F35

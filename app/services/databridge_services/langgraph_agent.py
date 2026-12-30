@@ -9,6 +9,7 @@ import time
 from app.services.model_selection_service import get_model_for_step, get_step_credentials
 from app.services.evaluation.recorder import step_model_override, traced_node
 from app.services.databridge_services.result_summary import is_single_row, summarize_single_row
+from app.services.user_messages import contact_admin_message
 
 # Import all agents from the agents package
 from .agents import (
@@ -237,7 +238,8 @@ def _compose_final_answer(state: DataBridgeState) -> str:
     assumption_note = (state.get("assumption_note") or "").strip()
 
     if fmt == "error" or not state.get("columns"):
-        base = base_message or "I wasn't able to retrieve any data for this request."
+        # On an error base_message is the raw database error - never shown.
+        base = base_message if base_message and fmt != "error" else contact_admin_message("the connected database")
         return f"Note: {assumption_note} {base}" if assumption_note else base
 
     columns = state.get("columns") or []
@@ -320,7 +322,7 @@ def error_handler_node(state: DataBridgeState) -> DataBridgeState:
     response = {
         "query": state["user_query"],
         "format": "error",
-        "message": "I wasn't able to pull this from the connected database. Could you try rephrasing the question, or let us know if this keeps happening?",
+        "message": contact_admin_message("the connected database"),
         "error": error_msg,
         "current_step": current_step,
         "recovery_attempts": recovery_attempts

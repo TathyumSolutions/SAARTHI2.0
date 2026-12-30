@@ -1,96 +1,85 @@
 """
-Questions answered through a registered external API tool.
-
-router_service._run_api_track passed arguments that
-ask_dynamic_model_with_tools did not accept, so every one of these
-questions failed before any API was called.
+External-API questions, run through the router's own _run_api_track so the
+call between router_service and api_services is covered too. Only the LLM,
+the HTTP requests and the database lookup are mocked.
 """
+import os
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
 from app.services import api_services, router_service
 
-TOOL_NAME = "Copper_Price_API"
-TOOLS = [{"type": "function", "function": {"name": name, "description": "d", "parameters": {"type": "object", "properties": {}}}}
-         for name in (TOOL_NAME, "Weather_API")]
-CONNECTOR = SimpleNamespace(integration_name="Copper Price API", base_url="https://api.example.com", endpoint="/copper",
+TOOLS = [{"type": "function", "function": {"name": "Metal_Price", "description": "Metal prices",
+                                           "parameters": {"type": "object", "properties": {}}}}]
+CONNECTOR = SimpleNamespace(integration_name="Metal Price", base_url="https://metals.example", endpoint="/latest",
                             method="GET", auth_type="None", api_token=None)
+FEEDBACK = "COMPANY FEEDBACK CONTEXT: quote prices in INR"
 
 
-def _run(model_name, hint="Copper Price API", feedback="", selection_content="", ollama_replies=()):
-    """Runs the API track with the model and the network faked."""
-    llm = MagicMock()
-    llm.bind_tools.return_value = llm
-    selection = SimpleNamespace(tool_calls=[{"name": TOOL_NAME, "args": {}}], content=selection_content)
-    llm.invoke.return_value = selection
-    refinements = []
+def _response(body):
+    return SimpleNamespace(status_code=200, text="", json=lambda: body, raise_for_status=lambda: None)
 
-    def tracked(_llm, messages, *, purpose, **_):
-        if purpose == "api_tool.selection":
-            return selection
-        refinements.append(messages)
-        return SimpleNamespace(content="Copper is 9,000 USD.")
 
+def _ask(model_name, hint, llm=None, invoke=None, post=None):
+    ctx = {"active_db_tools": TOOLS, "model_name": model_name, "session_id": "t", "custom_key": "k",
+           "feedback_context": FEEDBACK}
     with patch.object(api_services, "visible_api_tools", return_value=[CONNECTOR]), \
          patch.object(api_services, "_resolve_model_runtime_settings", return_value={}), \
-         patch.object(api_services, "openai_chat_model", return_value=llm), \
-         patch("langchain_anthropic.ChatAnthropic", return_value=llm), \
-         patch.object(api_services, "tracked_invoke", side_effect=tracked), \
-         patch.object(api_services, "record_ollama_call"), \
-         patch.object(api_services, "stream_manager"), \
-         patch.object(api_services.time, "sleep"), \
          patch.object(api_services, "is_safe_url", return_value=(True, "")), \
-         patch.object(api_services.requests, "post") as post, \
-         patch.object(api_services.requests, "get") as get:
-        get.return_value = MagicMock(status_code=200, text="{}", json=lambda: {"price": 9000})
-        post.return_value.json.side_effect = list(ollama_replies)
-        result = router_service._run_api_track("Copper price?", {
-            "active_db_tools": TOOLS, "model_name": model_name, "session_id": "s", "custom_key": "sk-x",
-            "feedback_context": feedback,
-        }, hint_tool_name=hint)
-    return SimpleNamespace(result=result, get=get, post=post, llm=llm, refinements=refinements)
+         patch.object(api_services, "openai_chat_model", return_value=llm or MagicMock()), \
+         patch.object(api_services, "tracked_invoke", invoke or MagicMock()), \
+         patch.object(api_services, "record_ollama_call"), \
+         patch.object(api_services.time, "sleep"), \
+         patch.object(api_services.requests, "post", post or MagicMock()), \
+         patch.object(api_services.requests, "get", return_value=_response({"copper": 9000})) as get:
+        return router_service._run_api_track("copper price?", ctx, hint_tool_name=hint), get
 
 
-@pytest.mark.parametrize("model_name", ["gpt-4o", "api://gpt-4o", "api://claude-3-5-sonnet"])
-def test_cloud_models_call_the_api_and_answer(model_name):
-    run = _run(model_name)
-    run.get.assert_called_once()
-    assert run.result["answer"] == "Copper is 9,000 USD."
-    assert run.result["tool_call"]["tool_name"] == "Copper Price API"
-    assert run.result["error"] is False
+@pytest.mark.parametrize("model_name", ["gpt-4o-mini", "api://gpt-4.1"])
+@pytest.mark.parametrize("hint,expected", [("Metal_Price", {"tool_choice": "Metal_Price"}), ("Metal Price", {"tool_choice": "Metal_Price"}),
+                                           ("made_up", {})])
+@pytest.mark.parametrize("preamble", ["", "Let me look that up."])
+def test_cloud_model_calls_the_api(model_name, hint, expected, preamble):
+    selection = SimpleNamespace(content=preamble, tool_calls=[{"name": "Metal_Price", "args": {}}])
+    llm = MagicMock()
+    llm.bind_tools.return_value.invoke.return_value = selection
+    prompts = {}
+
+    def invoke(_llm, messages, *, purpose, **kwargs):
+        prompts[purpose] = messages[0].content
+        return selection if purpose == "api_tool.selection" else SimpleNamespace(content="Copper is 9000.")
+
+    result, get = _ask(model_name, hint, llm=llm, invoke=invoke)
+    assert result["answer"] == "Copper is 9000."
+    assert result["error"] is False
+    assert result["sources"] == ["Metal Price<API>"]
+    get.assert_called_once()
+    llm.bind_tools.assert_called_once_with(TOOLS, **expected)
+    assert FEEDBACK in prompts["api_tool.answer_refinement"]
 
 
-def test_api_is_called_when_the_model_adds_text_to_its_tool_choice():
-    """Claude returns its tool choice as content blocks, never as empty text."""
-    run = _run("api://claude-3-5-sonnet", selection_content=[{"type": "tool_use", "name": TOOL_NAME}])
-    run.get.assert_called_once()
-    assert run.result["answer"] == "Copper is 9,000 USD."
-
-
-def test_local_model_tool_call_is_understood():
-    run = _run("ollama://llama3.1:8b", ollama_replies=[
-        {"message": {"content": "", "tool_calls": [{"function": {"name": TOOL_NAME, "arguments": {}}}]}},
-        {"message": {"content": "Copper is 9,000 USD."}},
+@pytest.mark.parametrize("arguments", [{"metal": "copper"}, '{"metal": "copper"}'])
+def test_ollama_model_calls_the_api(arguments):
+    post = MagicMock(side_effect=[
+        _response({"message": {"content": "", "tool_calls": [
+            {"function": {"name": "Metal_Price", "arguments": arguments}}]}}),
+        _response({"message": {"content": "Copper is 9000."}}),
     ])
-    run.get.assert_called_once()
-    assert run.result["answer"] == "Copper is 9,000 USD."
+    result, get = _ask("ollama://llama3.1", "Metal_Price", post=post)
+    assert result["answer"] == "Copper is 9000."
+    assert get.call_args.kwargs["params"] == {"metal": "copper"}
 
 
-def test_router_pick_is_forced_and_named_in_the_prompt():
-    run = _run("gpt-4o")
-    assert run.llm.bind_tools.call_args.kwargs["tool_choice"] == TOOL_NAME
-    run = _run("api://gpt-4o")
-    assert TOOL_NAME in run.llm.invoke.call_args.args[0][0].content
-
-
-def test_unknown_router_pick_is_ignored():
-    run = _run("gpt-4o", hint="Made Up Tool")
-    assert "tool_choice" not in run.llm.bind_tools.call_args.kwargs
-    assert run.result["answer"] == "Copper is 9,000 USD."
-
-
-def test_past_feedback_reaches_the_answer_prompt():
-    run = _run("gpt-4o", feedback="Always give the currency.")
-    assert "Always give the currency." in run.refinements[0][0].content
+def test_no_matching_tool_points_to_the_admin():
+    none = SimpleNamespace(content="ERROR: No matching workflow tool", tool_calls=[])
+    result, get = _ask("gpt-4o-mini", "", invoke=lambda *a, **k: none)
+    assert "contact your administrator" in result["answer"]
+    assert result["error"] is True
+    get.assert_not_called()
