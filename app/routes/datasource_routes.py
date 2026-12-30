@@ -308,7 +308,10 @@ def datasource_metadata(user_id, datasource_type, resource):
     from app.services.automated_metamind import generate_router_config, build_routing_menu_summary
     from app.services import spreadsheet_service
 
-    menu = generate_router_config(user_id)
+    # The schema captured the last time each database was processed, not a
+    # fresh COUNT(*) and column profile of every visible table: on a big
+    # database that live scan made the popup take minutes to open.
+    menu = generate_router_config(user_id, use_cached_metadata=True)
     summary_menu = build_routing_menu_summary(menu) if menu else {}
     summary = (summary_menu.get('routing_menu_summary', {}) if summary_menu else {}).get('datasources', {})
     full = ((menu or {}).get('routing_menu', {})).get('datasources', {})

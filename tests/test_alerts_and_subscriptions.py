@@ -666,3 +666,47 @@ def test_run_due_jobs_command(app, people):
         result = app.test_cli_runner().invoke(run_due_jobs_command)
     assert result.exit_code == 0, result.output
     assert f"job {job_id}: sent" in result.output
+
+
+def test_scheduler_loop_keeps_running_jobs_each_minute(app, people):
+    """What the Docker 'scheduler' service runs: run-due-jobs --loop. A
+    failing minute (database blip) does not stop it; the next minute runs
+    the due job; it sleeps to just past each minute boundary."""
+    import yaml
+    from pathlib import Path
+    from app import commands
+    from app.commands import run_due_jobs_command
+
+    compose = yaml.safe_load((Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text())
+    assert compose["services"]["scheduler"]["command"] == "flask --app run.py run-due-jobs --loop"
+
+    job_id = _make_job(people["asha"], next_run_at=datetime.utcnow() - timedelta(minutes=1)).id
+    real_run_due_jobs = scheduled_job_runner.run_due_jobs
+    ticks = {"n": 0}
+
+    def flaky_run_due_jobs(*a, **k):
+        ticks["n"] += 1
+        if ticks["n"] == 1:
+            raise RuntimeError("database is restarting")
+        return real_run_due_jobs(*a, **k)
+
+    sleeps = []
+
+    class StopLoop(Exception):
+        pass
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise StopLoop
+
+    with _replay_ok(SALES_ROWS), patch.object(scheduled_job_runner, "_log_run_query", return_value=None), \
+         patch.object(scheduled_job_runner, "send_email", return_value=(True, None)), \
+         patch.object(scheduled_job_runner, "run_due_jobs", flaky_run_due_jobs), \
+         patch.object(commands.time, "sleep", fake_sleep):
+        result = app.test_cli_runner().invoke(run_due_jobs_command, ["--loop"])
+    assert isinstance(result.exception, StopLoop), result.output
+    assert "scheduler started" in result.output
+    assert "run-due-jobs failed: database is restarting" in result.output
+    assert f"job {job_id}: sent" in result.output
+    assert all(1 <= s <= 61 for s in sleeps), sleeps
