@@ -27,6 +27,7 @@ except Exception as e:
     run_data_bridge_agent = None
     print(f"⚠️ Optional databridge import failed: {e}")
 from app.services.stream_manager import stream_manager
+from app.services.user_messages import contact_admin_message
 
 load_dotenv()
 
@@ -669,7 +670,8 @@ class LLMService:
             if not doc_codes:
                 stream_manager.push_step(session_id, "DONE", is_sql=False)
                 return {
-                    "answer": "You don't have any documents uploaded or shared with you yet.",
+                    "answer": contact_admin_message("your uploaded files"),
+                    "error": True,
                     "sql": None,
                     "table": [],
                     "chart": {},
@@ -885,7 +887,8 @@ class LLMService:
             if not context_text:
                 stream_manager.push_step(session_id, "DONE", is_sql=False)
                 return {
-                    "answer": "I couldn't find any relevant information in the uploaded documents.",
+                    "answer": contact_admin_message("your uploaded files"),
+                    "error": True,
                     "sql": None,
                     "table": [],
                     "chart": {},
@@ -1138,7 +1141,8 @@ class LLMService:
             print(f"Retrieval Error Trace: {str(e)}")
             stream_manager.push_step(session_id, "DONE", is_sql=False)
             return {
-                "answer": "The system encountered an error while searching the document database.",
+                "answer": contact_admin_message("your uploaded files"),
+                "error": True,
                 "sql": None,
                 "table": [],
                 "chart": {},

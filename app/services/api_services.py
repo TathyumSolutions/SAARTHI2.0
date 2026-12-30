@@ -16,6 +16,7 @@ from app.utils.crypto import decrypt
 from app.models.api_connector import ApiConnector
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
 from app.services.llm_providers import resolve_ollama_endpoint
+from app.services.user_messages import contact_admin_message
 
 
 def _auth_headers_and_params(auth_type, encrypted_token):
@@ -56,6 +57,16 @@ def _sanitize_tool_name(name):
     """
     sanitized = re.sub(r'[^a-zA-Z0-9_-]+', '_', name or '').strip('_')
     return sanitized or 'tool'
+
+
+def _parse_tool_call(call):
+    """(name, args) of a tool call - LangChain returns {name, args}, Ollama's
+    chat API nests them as {function: {name, arguments}}."""
+    call = call.get("function") or call
+    args = call.get("args", call.get("arguments")) or {}
+    if isinstance(args, str):
+        args = json.loads(args)
+    return call["name"], args
 
 
 def visible_api_tools(user_id=None):
@@ -127,6 +138,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     actually on offer in llm_tools_list - only a real match is used, so a
     stale or invented name from the router just falls back to letting the
     model choose freely, never a lookup error.
+
+    feedback_context: remarks on how past similar questions were answered,
+    applied when picking the tool and when writing the answer.
     """
 
     log_query = display_query if display_query else user_message
@@ -180,6 +194,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     if feedback_context and feedback_context.strip():
         system_prompt += f"\n\n{feedback_context.strip()}"
 
+    if forced_tool_name:
+        system_prompt += f"\n\nThe tool identified for this request is '{forced_tool_name}'. Call it."
+
     try:
         runtime_settings = _resolve_model_runtime_settings(model_name)
         if not custom_key and runtime_settings.get("custom_key"):
@@ -226,7 +243,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             else:
                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
-            ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
+            ai_response = guarded_invoke(_bind_tools(dynamic_llm), messages)
             found = bool(ai_response.tool_calls)
             return found, (ai_response.tool_calls if found else None), ai_response.content
 
@@ -331,10 +348,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         tool_args = {}
         if has_tools and tool_payload:
             try:
-                target_name = tool_payload[0]['name'] if isinstance(tool_payload[0], dict) else tool_payload[0].name
-                tool_args = tool_payload[0].get('args', {}) if isinstance(tool_payload[0], dict) else tool_payload[0].arguments
-                if isinstance(tool_args, str):
-                    tool_args = json.loads(tool_args)
+                target_name, tool_args = _parse_tool_call(tool_payload[0])
             except Exception:
                 target_name, tool_args = None, {}
 
@@ -370,8 +384,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             push_tool_event("complete", "Putting Your Answer Together", "No matching tool was available for this request.")
             stream_manager.push_step(session_id, "DONE", is_sql=False)
             return {
-                "answer": "I don't have a connected data source that covers this request.",
-                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought
+                "answer": contact_admin_message(),
+                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
+                "error": True,
             }
 
         if selected_tool:
@@ -391,7 +406,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 
         tool_call_detail = None
 
-        if has_tools and not generation_text:
+        # Models may add text next to a tool call ("Let me look that up") -
+        # that is not the answer, the tool still has to run.
+        if has_tools:
             try:
                 tool = selected_tool
 
@@ -410,8 +427,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                             push_tool_event("complete", "Calling the Live System", "Blocked: the endpoint resolves to a private or internal address.")
                             stream_manager.push_step(session_id, "DONE", is_sql=False)
                             return {
-                                "answer": "This tool's endpoint can't be called because it points to a private or internal address.",
-                                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought
+                                "answer": contact_admin_message("the connected external system"),
+                                "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
+                                "error": True,
                             }
 
                         push_tool_event("start", "Calling the Live System", f"Calling {tool.integration_name} with a {method} request.")
@@ -462,6 +480,11 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
 
                     refinement_sys_msg = "You are an expert data analysis engine. Read the following raw API dataset payload context and provide a precise, targeted answer to the user's specific request. Do not include unneeded object structures or JSON syntax wrappers."
+                    if feedback_context:
+                        refinement_sys_msg += (
+                            f"\n\n{feedback_context}\n\nThat is feedback on past similar questions, not part of "
+                            "this one. Apply whatever is still relevant to how you write this answer."
+                        )
                     refinement_usr_msg = f"User intent request: {user_message}\n\nLive API Fetched Raw Dataset Context:\n{str(raw_data)[:3500]}"
 
                     # Reuses selected local Ollama model identifier cleanly
@@ -534,14 +557,14 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                 else:
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
                     had_error = True
-                    generation_text = "I found a matching tool for this request, but its connection details are missing. Please check the API Integrations setup."
+                    generation_text = contact_admin_message("the connected external system")
                     print(f"Tool properties for execution identifier '{target_name}' could not be located in database records.")
                     push_tool_event("complete", "Putting Your Answer Together", "Could not find configuration for the selected tool.")
 
             except Exception as e:
                 push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
                 had_error = True
-                generation_text = "I found a matching tool for this request, but the connected system didn't respond successfully, so I can't provide this data right now."
+                generation_text = contact_admin_message("the connected external system")
                 print(f"Dynamic automation handler failed: {str(e)}")
                 push_tool_event("complete", "Putting Your Answer Together", f"Could not complete the tool run: {str(e)}")
 
@@ -561,7 +584,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         print(f"Engine failure: {str(e)}")
         stream_manager.push_step(session_id, "DONE", is_sql=False)
         return {
-            "answer": "I couldn't reach the connected external system for this request. Please try again in a moment, or let us know if the issue continues.",
+            "answer": contact_admin_message("the connected external system"),
             "tool_calls": None, "sql": None, "table": [], "chart": {}, "insights": [], "steps": tool_chain_of_thought,
             "error": True,
         }
@@ -837,7 +860,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 #         # --- ROUTE A: OPENAI ---
 #         if model_name in ["gpt-4o-mini", "gpt-4o"]:
 #             dynamic_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
-#             ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
+#             ai_response = guarded_invoke(_bind_tools(dynamic_llm), messages)
             
 #             has_tools = bool(ai_response.tool_calls)
 #             tool_payload = ai_response.tool_calls if has_tools else None
@@ -876,7 +899,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 #             else:
 #                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
-#             ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
+#             ai_response = guarded_invoke(_bind_tools(dynamic_llm), messages)
 #             has_tools = bool(ai_response.tool_calls)
 #             tool_payload = ai_response.tool_calls if has_tools else None
 #             generation_text = ai_response.content

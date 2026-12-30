@@ -23,6 +23,7 @@ from app.services.stream_manager import stream_manager
 from app.services import spreadsheet_service
 from app.models.model_config import ModelConfiguration
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
+from app.services.user_messages import contact_admin_message
 
 ALLOWED_FILTER_OPS = {"==", "!=", ">", "<", ">=", "<=", "in", "contains", "not_contains"}
 ALLOWED_AGG_FUNCS = {"sum", "mean", "count", "min", "max", "median", "nunique"}
@@ -450,8 +451,9 @@ def answer_from_spreadsheets(
             push_event("complete", "Matching the Right Data Source", "No spreadsheet tables are available.")
             stream_manager.push_step(session_id, "DONE", is_sql=False)
             return {
-                "answer": "No spreadsheet data has been uploaded yet.",
+                "answer": contact_admin_message("the connected spreadsheets"),
                 "sql": None, "table": [], "chart": {}, "insights": [],
+                "error": True,
                 "steps": master_steps,
             }
         push_event("complete", "Matching the Right Data Source", f"Found {len(available_tables)} spreadsheet table(s) to consider.")
@@ -490,8 +492,9 @@ def answer_from_spreadsheets(
             push_event("complete", "Building the Data Query", f"Could not build a valid query plan: {e}")
             stream_manager.push_step(session_id, "DONE", is_sql=False)
             return {
-                "answer": "I couldn't work out how to answer that from the uploaded spreadsheets. Try rephrasing, or mentioning the sheet/column names involved.",
+                "answer": contact_admin_message("the connected spreadsheets"),
                 "sql": None, "table": [], "chart": {}, "insights": [],
+                "error": True,
                 "steps": master_steps,
             }
         if feedback_context:
@@ -503,11 +506,12 @@ def answer_from_spreadsheets(
             result_df = _execute_plan(plan)
         except Exception as e:
             print(f"⚠️ [SPREADSHEET] Plan execution failed: {e}")
-            push_event("complete", "Running the Query", "Something went wrong while running this against your spreadsheet data.")
+            push_event("complete", "Running the Query", "This could not be run against the spreadsheet data as it is currently set up.")
             stream_manager.push_step(session_id, "DONE", is_sql=False)
             return {
-                "answer": "Something went wrong while working through the uploaded spreadsheets for this question. Please try rephrasing it.",
+                "answer": contact_admin_message("the connected spreadsheets"),
                 "sql": None, "table": [], "chart": {}, "insights": [],
+                "error": True,
                 "steps": master_steps,
             }
         push_event("complete", "Running the Query", f"Retrieved {len(result_df)} row(s).")
@@ -567,7 +571,8 @@ def answer_from_spreadsheets(
         print(f"⚠️ [SPREADSHEET] Unexpected error: {e}")
         stream_manager.push_step(session_id, "DONE", is_sql=False)
         return {
-            "answer": "Something went wrong while checking your uploaded spreadsheets. Please try again.",
+            "answer": contact_admin_message("the connected spreadsheets"),
             "sql": None, "table": [], "chart": {}, "insights": [],
+            "error": True,
             "steps": master_steps,
         }

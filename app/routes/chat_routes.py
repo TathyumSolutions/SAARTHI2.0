@@ -22,6 +22,7 @@ from app.services.visual_bundle import attach_visual_bundle
 from app.services.conversation_context import (
     delete_session_messages, load_recent_turns, record_exchange,
 )
+from app.services.user_messages import contact_admin_message
 from app.routes.model_config_routes import _resolve_company_context
 from app.utils.auth_helpers import get_current_user
 from app.services.audit_service import log_event
@@ -704,7 +705,7 @@ def send_message():
 
     except Exception as e:
         print(f"Error in chat route: {str(e)}")
-        return jsonify({"error": "The AI is having trouble processing that."}), 500
+        return jsonify({"error": contact_admin_message()}), 500
     
 
 @bp.route('/stream_steps', methods=['GET'])

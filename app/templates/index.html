@@ -2286,9 +2286,7 @@
                     }
                 } else {
                     removeTypingBubble();
-                    if (data.error) {
-                        renderMessage('Saarthi AI', `⚠️ ${escapeAttr(data.error)}`, 'S', time, true);
-                    }
+                    renderMessage('Saarthi AI', escapeAttr(data.error || "I'm unable to answer this question with the current setup. Please contact your administrator to check the relevant configuration."), 'S', time, true);
                 }
             } catch (error) {
                 console.error("Fetch Error:", error);

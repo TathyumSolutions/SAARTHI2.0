@@ -9,6 +9,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from app.services.stream_manager import stream_manager
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
 from app.services.ollama_fallback import run_with_fallback
+from app.services.user_messages import contact_admin_message
 
 def answer_general_knowledge(
     user_query: str,
@@ -92,6 +93,7 @@ def answer_general_knowledge(
     # ===================================================================
     push_general_event("start", "Preparing Your Answer", f"Generating your answer with {model_name}.")
     final_answer = ""
+    had_error = False
 
     try:
         # 1. Cloud Pre-configured Models
@@ -172,8 +174,12 @@ def answer_general_knowledge(
 
     except Exception as e:
         print(f"⚠️ General Service Track Exception: {e}")
-        push_general_event("complete", "Preparing Your Answer", f"Error encountered during generation: {str(e)}")
-        final_answer = "The system encountered an unexpected error generating your answer via world knowledge parameters."
+        push_general_event("complete", "Preparing Your Answer", "The selected model could not be used with its current configuration.")
+        had_error = True
+
+    if not final_answer:
+        had_error = True
+        final_answer = contact_admin_message()
 
     # Close out execution lifecycle loop
     stream_manager.push_step(session_id, "DONE", is_sql=False)
@@ -184,6 +190,7 @@ def answer_general_knowledge(
         "table": [],
         "chart": {},
         "insights": [],
+        "error": had_error,
         "steps": master_steps,
         "chain_of_thought": master_steps
     }
