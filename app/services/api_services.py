@@ -89,7 +89,7 @@ def _resolve_model_runtime_settings(model_name: str):
     }
 
 
-def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='', ollama_config=None,display_query=None,system_instructions=''):
+def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='', ollama_config=None,display_query=None,system_instructions='',feedback_context='',hint_tool_name=''):
     """
     Dynamically routes queries to models, strictly enforcing tool execution,
     performs the actual API execution, and returns a fully parsed response context.
@@ -100,6 +100,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     actually on offer in llm_tools_list - only a real match is used, so a
     stale or invented name from the router just falls back to letting the
     model choose freely, never a lookup error.
+
+    feedback_context: feedback on how past similar questions were answered,
+    applied when the API's response is written up as an answer.
     """
 
     log_query = display_query if display_query else user_message
@@ -109,8 +112,11 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     forced_tool_name = None
     if hint_tool_name:
         available_names = {t.get("function", {}).get("name") for t in llm_tools_list if isinstance(t, dict)}
-        if hint_tool_name in available_names:
-            forced_tool_name = hint_tool_name
+        # The router may give the integration's display name; tools are
+        # offered to the model under the sanitized one.
+        hinted_name = _sanitize_tool_name(hint_tool_name)
+        if hinted_name in available_names:
+            forced_tool_name = hinted_name
 
     def _bind_tools(llm):
         """bind_tools with tool_choice forced to the router's metadata-based
@@ -146,6 +152,8 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         "3. If the user's request does NOT match any available tool, you must output exactly this text: "
         "'ERROR: No matching workflow tool found to execute this request.' Do not write anything else."
     )
+    if forced_tool_name:
+        system_prompt += f"\n\nThe tool '{forced_tool_name}' has already been identified as the match for this request. Call it."
     if system_instructions.strip():
         system_prompt += f"\n\nUSER CUSTOM FORMATTING INSTRUCTIONS:\n{system_instructions}"
 
@@ -276,8 +284,14 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         tool_args = {}
         if has_tools and tool_payload:
             try:
-                target_name = tool_payload[0]['name'] if isinstance(tool_payload[0], dict) else tool_payload[0].name
-                tool_args = tool_payload[0].get('args', {}) if isinstance(tool_payload[0], dict) else tool_payload[0].arguments
+                call = tool_payload[0]
+                if isinstance(call, dict) and "function" in call:
+                    # Ollama: {"function": {"name": ..., "arguments": {...}}}
+                    target_name, tool_args = call["function"]["name"], call["function"].get("arguments") or {}
+                elif isinstance(call, dict):
+                    target_name, tool_args = call["name"], call.get("args", {})
+                else:
+                    target_name, tool_args = call.name, call.arguments
                 if isinstance(tool_args, str):
                     tool_args = json.loads(tool_args)
             except Exception:
@@ -316,7 +330,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 
         tool_call_detail = None
 
-        if has_tools and not generation_text:
+        # Some models (Claude always) send text along with the tool choice;
+        # that is not the answer, so the tool is called regardless.
+        if has_tools:
             try:
                 tool = selected_tool
 
@@ -369,6 +385,13 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
 
                     refinement_sys_msg = "You are an expert data analysis engine. Read the following raw API dataset payload context and provide a precise, targeted answer to the user's specific request. Do not include unneeded object structures or JSON syntax wrappers."
+                    if feedback_context:
+                        refinement_sys_msg += (
+                            f"\n\n{feedback_context}\n\n"
+                            "That is feedback on how PAST similar questions were answered, not part of this "
+                            "question. If any of it is still relevant here, apply it to how you answer; "
+                            "ignore whatever doesn't apply."
+                        )
                     refinement_usr_msg = f"User intent request: {user_message}\n\nLive API Fetched Raw Dataset Context:\n{str(raw_data)[:3500]}"
 
                     # Reuses selected local Ollama model identifier cleanly
