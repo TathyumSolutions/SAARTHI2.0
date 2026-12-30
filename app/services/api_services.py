@@ -57,6 +57,16 @@ def _sanitize_tool_name(name):
     return sanitized or 'tool'
 
 
+def _parse_tool_call(call):
+    """(name, args) of a tool call - LangChain returns {name, args}, Ollama's
+    chat API nests them as {function: {name, arguments}}."""
+    call = call.get("function") or call
+    args = call.get("args", call.get("arguments")) or {}
+    if isinstance(args, str):
+        args = json.loads(args)
+    return call["name"], args
+
+
 def fetch_and_translate_tools():
     """
     Loads active API connectors and translates them into the structured
@@ -89,7 +99,7 @@ def _resolve_model_runtime_settings(model_name: str):
     }
 
 
-def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='', ollama_config=None,display_query=None,system_instructions=''):
+def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='', ollama_config=None,display_query=None,system_instructions='', feedback_context='', hint_tool_name=''):
     """
     Dynamically routes queries to models, strictly enforcing tool execution,
     performs the actual API execution, and returns a fully parsed response context.
@@ -100,6 +110,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     actually on offer in llm_tools_list - only a real match is used, so a
     stale or invented name from the router just falls back to letting the
     model choose freely, never a lookup error.
+
+    feedback_context: remarks on how past similar questions were answered,
+    applied when picking the tool and when writing the answer.
     """
 
     log_query = display_query if display_query else user_message
@@ -148,6 +161,11 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     )
     if system_instructions.strip():
         system_prompt += f"\n\nUSER CUSTOM FORMATTING INSTRUCTIONS:\n{system_instructions}"
+
+    if forced_tool_name:
+        system_prompt += f"\n\nThe tool identified for this request is '{forced_tool_name}'. Call it."
+    if feedback_context:
+        system_prompt += f"\n\n{feedback_context}"
 
     try:
         runtime_settings = _resolve_model_runtime_settings(model_name)
@@ -229,7 +247,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             else:
                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
-            ai_response = dynamic_llm.bind_tools(llm_tools_list).invoke(messages)
+            ai_response = _bind_tools(dynamic_llm).invoke(messages)
             has_tools = bool(ai_response.tool_calls)
             tool_payload = ai_response.tool_calls if has_tools else None
             generation_text = ai_response.content
@@ -276,10 +294,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         tool_args = {}
         if has_tools and tool_payload:
             try:
-                target_name = tool_payload[0]['name'] if isinstance(tool_payload[0], dict) else tool_payload[0].name
-                tool_args = tool_payload[0].get('args', {}) if isinstance(tool_payload[0], dict) else tool_payload[0].arguments
-                if isinstance(tool_args, str):
-                    tool_args = json.loads(tool_args)
+                target_name, tool_args = _parse_tool_call(tool_payload[0])
             except Exception:
                 target_name, tool_args = None, {}
 
@@ -317,7 +332,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 
         tool_call_detail = None
 
-        if has_tools and not generation_text:
+        # Models may add text next to a tool call ("Let me look that up") -
+        # that is not the answer, the tool still has to run.
+        if has_tools:
             try:
                 tool = selected_tool
 
@@ -371,6 +388,11 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
 
                     refinement_sys_msg = "You are an expert data analysis engine. Read the following raw API dataset payload context and provide a precise, targeted answer to the user's specific request. Do not include unneeded object structures or JSON syntax wrappers."
+                    if feedback_context:
+                        refinement_sys_msg += (
+                            f"\n\n{feedback_context}\n\nThat is feedback on past similar questions, not part of "
+                            "this one. Apply whatever is still relevant to how you write this answer."
+                        )
                     refinement_usr_msg = f"User intent request: {user_message}\n\nLive API Fetched Raw Dataset Context:\n{str(raw_data)[:3500]}"
 
                     # Reuses selected local Ollama model identifier cleanly
