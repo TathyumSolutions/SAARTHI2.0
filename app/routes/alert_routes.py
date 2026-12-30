@@ -34,6 +34,8 @@ from app.services.alert_rules import (
 from app.services.audit_service import log_event
 from app.services.job_notifications import DEFAULT_TEMPLATES, clean_recipients
 from app.services.job_schedule import describe_schedule, next_run_after, normalize_schedule
+from app.services.openai_models import openai_chat_model, openai_mini_model
+from app.services.router_llm import default_chat_model
 from app.services.scheduled_job_runner import (
     SCHEDULABLE_TRACKS, execute_job, preview_job, replay_saved_query, send_test,
 )
@@ -314,7 +316,7 @@ def ask_question():
     if not question:
         return _error('Type a question first.')
     run_type = data.get('job_type') if data.get('job_type') in JOB_TYPES else JOB_TYPE_ALERT
-    model_name = str(data.get('model_name') or 'gpt-4o-mini')
+    model_name = str(data.get('model_name') or default_chat_model())
     custom_key, _ = resolve_model_credentials(model_name, user.company_code or 'default_company')
 
     response = router_service.get_smart_response(
@@ -351,12 +353,12 @@ def _rule_llm(user):
     """Reads a rule the plain parser couldn't, once, at setup time."""
     def invoke(prompt):
         import os
-        from langchain_openai import ChatOpenAI
         from langchain_core.messages import SystemMessage
         from app.services.llm_call_logger import tracked_invoke
-        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.0, openai_api_key=os.getenv("OPENAI_API_KEY"))
+        model_name = openai_mini_model()
+        llm = openai_chat_model(model_name, temperature=0.0, api_key=os.getenv("OPENAI_API_KEY"))
         return tracked_invoke(llm, [SystemMessage(content=prompt)], purpose="alerts.rule_parse",
-                              model_name="gpt-4o-mini", provider="openai",
+                              model_name=model_name, provider="openai",
                               user_id=user.id, company_code=user.company_code).content
     return invoke
 

@@ -2,7 +2,7 @@
 LLM selection for the router's own calls (tool choice, result combiner,
 multi-source synthesis).
 
-These calls used to be hard-wired to OpenAI gpt-4o-mini with
+These calls used to be hard-wired to one OpenAI model with
 `custom_key or OPENAI_API_KEY`, which broke in two ways:
 
 * With a local (Ollama) model selected there is no custom key, so without
@@ -15,7 +15,7 @@ Resolution order, for every router call:
 1. A selected non-OpenAI cloud model (api://...), or an OpenAI model with
    its own endpoint, is used itself with its own key/endpoint - honouring
    the user's choice.
-2. Otherwise OpenAI gpt-4o-mini, if an OpenAI key can be found: the
+2. Otherwise OPENAI_MINI_MODEL from .env, if an OpenAI key can be found: the
    selected OpenAI model's own key, then OPENAI_API_KEY, then an OpenAI
    key saved on one of the *same company's* model configurations.
 3. Otherwise (local model, no OpenAI key anywhere): the selected Ollama
@@ -37,12 +37,12 @@ from langchain_core.messages import BaseMessage
 from app.models.model_config import ModelConfiguration
 from app.services.llm_call_logger import record_ollama_call
 from app.services.llm_providers import resolve_ollama_endpoint
+from app.services.openai_models import (
+    is_openai_configured, is_openai_model_name, openai_chat_model, openai_mini_model,
+)
 
-OPENAI_ROUTER_MODEL = "gpt-4o-mini"
 DEFAULT_LOCAL_MODEL = "llama2:7b"
 LOCAL_TIMEOUT_SECONDS = 300
-
-_OPENAI_MODEL_PATTERN = re.compile(r"^(gpt-|chatgpt|o1|o3|o4)|openai")
 
 
 # ------------------------------------------------------------------
@@ -63,8 +63,14 @@ def is_local_model(model_name: Optional[str]) -> bool:
         return False
 
 
+def default_chat_model() -> str:
+    """Model for a request that names none: the small GPT model from .env,
+    or the bundled local model when no GPT model is configured."""
+    return openai_mini_model() if is_openai_configured() else f"ollama://{DEFAULT_LOCAL_MODEL}"
+
+
 def is_openai_model(model_name: Optional[str]) -> bool:
-    return not is_local_model(model_name) and bool(_OPENAI_MODEL_PATTERN.search(_bare(model_name)))
+    return not is_local_model(model_name) and is_openai_model_name(_bare(model_name))
 
 
 def _row_company(row: ModelConfiguration) -> str:
@@ -88,7 +94,7 @@ def _is_openai_endpoint(base_url: Optional[str]) -> bool:
 
 
 def resolve_openai_key(model_name: str, custom_key: str, company_code: Optional[str]) -> Optional[str]:
-    """An OpenAI API key usable for gpt-4o-mini, or None."""
+    """An OpenAI API key usable for OPENAI_MINI_MODEL, or None."""
     if custom_key and is_openai_model(model_name):
         if _is_openai_endpoint(_config_settings(model_name, company_code).get("base_url")):
             return custom_key
@@ -156,12 +162,17 @@ def select_router_model(model_name: str, custom_key: str, company_code: Optional
             chat_model=_cloud_chat_model(model_name, custom_key, company_code, temperature),
         )
 
-    openai_key = resolve_openai_key(model_name, custom_key, company_code)
+    # With no GPT model in .env, a selected GPT model handles routing itself.
+    router_model = None
+    if is_openai_configured():
+        router_model = openai_mini_model()
+    elif is_openai_model(model_name):
+        router_model = _bare(model_name)
+    openai_key = resolve_openai_key(model_name, custom_key, company_code) if router_model else None
     if openai_key:
-        from langchain_openai import ChatOpenAI
         return RouterModel(
-            label=OPENAI_ROUTER_MODEL, provider="openai",
-            chat_model=ChatOpenAI(model=OPENAI_ROUTER_MODEL, temperature=temperature, openai_api_key=openai_key),
+            label=router_model, provider="openai",
+            chat_model=openai_chat_model(router_model, temperature=temperature, api_key=openai_key),
         )
 
     local = _bare(model_name) if is_local_model(model_name) and model_name != "llama3" else DEFAULT_LOCAL_MODEL
@@ -318,5 +329,5 @@ def route_with_local_model(router_model: RouterModel, question: str, router_conf
 
 __all__ = [
     "RouterModel", "select_router_model", "local_text", "route_with_local_model",
-    "resolve_openai_key", "is_local_model", "is_openai_model",
+    "resolve_openai_key", "default_chat_model", "is_local_model", "is_openai_model",
 ]

@@ -24,9 +24,9 @@ import datetime
 import psycopg2
 from psycopg2 import sql
 from psycopg2.extras import RealDictCursor
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from app.services.llm_call_logger import tracked_invoke
+from app.services.openai_models import openai_chat_model, openai_mini_model
 
 try:
     from qdrant_client import QdrantClient
@@ -419,7 +419,8 @@ def enrich_table_descriptions_with_llm(db_config, connection_description=None):
         print(f"⚠️ [DB] Could not connect for table description enrichment: {e}")
         return 0
 
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2, openai_api_key=os.getenv("OPENAI_API_KEY"))
+    model_name = openai_mini_model()
+    llm = openai_chat_model(model_name, temperature=0.2, api_key=os.getenv("OPENAI_API_KEY"))
     enriched = 0
 
     try:
@@ -484,7 +485,7 @@ def enrich_table_descriptions_with_llm(db_config, connection_description=None):
                             SystemMessage(content="You are a database documentation assistant that writes single-sentence table descriptions."),
                             HumanMessage(content=prompt),
                         ],
-                        purpose="metamind.table_description", model_name="gpt-4o-mini", provider="openai",
+                        purpose="metamind.table_description", model_name=model_name, provider="openai",
                     )
                     description = (response.content or "").strip()
                 except Exception as e:

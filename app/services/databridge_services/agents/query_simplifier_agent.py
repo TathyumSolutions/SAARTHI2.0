@@ -4,7 +4,7 @@ QuerySimplifierAgent - Simplifies user queries to extract core intent
 import json
 from typing import Dict, Any
 import os
-from langchain_openai import ChatOpenAI
+from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.llm_call_logger import tracked_invoke
 from app.services.databridge_services.ollama_client import ollama_generate
 from app.services.databridge_services.llm_output_guards import sanitize_simplified_query
@@ -122,32 +122,15 @@ Return ONLY the simplified query, nothing else.
         if system_instructions.strip():
             prompt += f"\n\nADDITIONAL INSTRUCTIONS:\n{system_instructions}"     
         try:
-            if target_model == "gpt-4o":
-                print("🔥 [QuerySimplifierAgent] Routing to ChatOpenAI [gpt-4o] Layer...")
-                
-                llm = ChatOpenAI(
-                model="gpt-4o",
-                temperature=0,
-                openai_api_key=self.openai_key
-                )
+            if is_openai_model_name(target_model):
+                print(f"🔥 [QuerySimplifierAgent] Routing to ChatOpenAI [{target_model}] Layer...")
+                llm = openai_chat_model(target_model, temperature=0, api_key=self.openai_key)
                 response = tracked_invoke(
-                    llm, prompt, purpose="query_simplifier.simplify", model_name="gpt-4o",
+                    llm, prompt, purpose="query_simplifier.simplify", model_name=target_model,
                     provider="openai", user_id=user_id,
                 )
                 simplified = response.content.strip()
-            elif target_model == "gpt-4o-mini":
-                print("🤖 [QuerySimplifierAgent] Routing to ChatOpenAI [gpt-4o-mini] Layer...")
 
-                llm = ChatOpenAI(
-                model="gpt-4o-mini",
-                temperature=0,
-                openai_api_key=self.openai_key
-                )
-                response = tracked_invoke(
-                    llm, prompt, purpose="query_simplifier.simplify", model_name="gpt-4o-mini",
-                    provider="openai", user_id=user_id,
-                )
-                simplified = response.content.strip()
             elif target_model == "llama3":
                 print("🦙 [QuerySimplifierAgent] Routing to local Ollama [llama3] container layer...")
                 simplified, _ = ollama_generate(

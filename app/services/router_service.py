@@ -60,7 +60,7 @@ from app.services.spreadsheet_query_service import answer_from_spreadsheets
 from app.services.data_source_finaliser import finalize_data_source_strategy
 from app.services.result_combiner import combine_results
 from app.services.llm_call_logger import tracked_invoke
-from app.services.router_llm import select_router_model, local_text, route_with_local_model
+from app.services.router_llm import default_chat_model, select_router_model, local_text, route_with_local_model
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
 from app.services.router_tool_merge import merge_same_source_calls
 
@@ -1890,7 +1890,7 @@ class RouterService:
     def get_smart_response(
         self,
         user_query: str,
-        model_name: str = "gpt-4o-mini",
+        model_name: Optional[str] = None,
         session_id=1,
         custom_key: str = "",
         system_instructions: str = "",
@@ -1907,6 +1907,7 @@ class RouterService:
         """
         if run_type not in RUN_TYPES:
             run_type = "Q"
+        model_name = model_name or default_chat_model()
 
         try:
             print("\n" + "=" * 60)

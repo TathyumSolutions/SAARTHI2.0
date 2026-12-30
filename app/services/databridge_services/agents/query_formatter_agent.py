@@ -314,7 +314,7 @@ import requests
 import traceback
 import re
 import os
-from langchain_openai import ChatOpenAI
+from app.services.openai_models import is_openai_model_name, openai_chat_model
 
 
 class DataInsightGeneratorAgent:
@@ -359,25 +359,9 @@ Return ONLY valid JSON.
         payload = {"model": self.model, "prompt": prompt, "stream": False, "format": "json"}
 
         try:
-            if model_to_use == "gpt-4o":
-                print(f"☁️ [DataInsightGenerator] Routing insights to ChatOpenAI [gpt-4o] Layer...")
-                
-                llm = ChatOpenAI(
-                model="gpt-4o",
-                temperature=0.3,
-                openai_api_key=self.openai_key
-                )
-                ai_response = llm.invoke(prompt)
-                result = ai_response.content.strip()
-
-            elif model_to_use == "gpt-4o-mini":
-                print(f"🤖 [DataInsightGenerator] Routing insights to ChatOpenAI [gpt-4o-mini] Layer...")
-                
-                llm = ChatOpenAI(
-                model="gpt-4o-mini",
-                temperature=0.3,
-                openai_api_key=self.openai_key
-                )
+            if is_openai_model_name(model_to_use):
+                print(f"☁️ [DataInsightGenerator] Routing insights to ChatOpenAI [{model_to_use}] Layer...")
+                llm = openai_chat_model(model_to_use, temperature=0.3, api_key=self.openai_key)
                 ai_response = llm.invoke(prompt)
                 result = ai_response.content.strip()
 

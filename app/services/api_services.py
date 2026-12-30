@@ -14,6 +14,7 @@ from app.utils.crypto import decrypt
 from app.models.api_connector import ApiConnector
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
 from app.services.llm_providers import resolve_ollama_endpoint
+from app.services.openai_models import is_openai_model_name, openai_chat_model, openai_mini_model
 
 
 def _auth_headers_and_params(auth_type, encrypted_token):
@@ -170,8 +171,8 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         had_error = False
 
         # --- ROUTE A: OPENAI ---
-        if model_name in ["gpt-4o-mini", "gpt-4o"]:
-            dynamic_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+        if is_openai_model_name(model_name):
+            dynamic_llm = openai_chat_model(model_name, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
             ai_response = tracked_invoke(
                 _bind_tools(dynamic_llm), messages,
                 purpose="api_tool.selection", model_name=model_name, provider="openai", session_id=session_id,
@@ -226,7 +227,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             elif "deepseek" in actual_model:
                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
             else:
-                dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                dynamic_llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
             ai_response = dynamic_llm.bind_tools(llm_tools_list).invoke(messages)
             has_tools = bool(ai_response.tool_calls)
@@ -400,8 +401,8 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 
                         refinement_model_name = model_name
                         refinement_provider = "openai"
-                        if model_name in ["gpt-4o-mini", "gpt-4o"]:
-                            refinement_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                        if is_openai_model_name(model_name):
+                            refinement_llm = openai_chat_model(model_name, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
                         elif str(model_name).startswith("api://"):
                             actual_model = model_name.replace("api://", "").lower()
                             if model_base_url:
@@ -420,10 +421,10 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                             elif "deepseek" in actual_model:
                                 refinement_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
                             else:
-                                refinement_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                                refinement_llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
                         else:
-                            refinement_model_name = "gpt-4o-mini"
-                            refinement_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                            refinement_model_name = openai_mini_model()
+                            refinement_llm = openai_chat_model(refinement_model_name, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
                         generation_text = tracked_invoke(
                             refinement_llm, refinement_prompt,

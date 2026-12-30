@@ -33,6 +33,7 @@ from app.models.company import Company
 from app.models.user import User, ROLE_ADMIN
 from app.models.model_config import ModelConfiguration
 from app.models.resource_mapping import ResourceMapping
+from app.services.openai_models import openai_mini_model, openai_model
 
 # provider -> (display name, env vars needed -> ModelConfiguration kwargs).
 # settings.custom_key/base_url matches the shape saveModel() in index.html
@@ -41,19 +42,19 @@ LEGACY_PROVIDERS = [
     {
         'name': 'Legacy OpenAI (env)',
         'provider': 'OpenAI',
-        'model': 'api://gpt-4o-mini',
+        'model': lambda: f'api://{openai_mini_model()}',
         'api_key_env': 'OPENAI_API_KEY',
     },
     {
         'name': 'Legacy Anthropic (env)',
         'provider': 'Anthropic',
-        'model': 'api://claude-sonnet-5',
+        'model': lambda: 'api://claude-sonnet-5',
         'api_key_env': 'ANTHROPIC_API_KEY',
     },
     {
         'name': 'Legacy Azure OpenAI (env)',
         'provider': 'Azure OpenAI',
-        'model': 'api://gpt-4o',
+        'model': lambda: f'api://{openai_model()}',
         'api_key_env': 'AZURE_OPENAI_KEY',
         'base_url_env': 'AZURE_OPENAI_ENDPOINT',
     },
@@ -113,7 +114,7 @@ def backfill():
         api_key = os.getenv(cfg['api_key_env'])
         base_url = os.getenv(cfg.get('base_url_env', '')) if cfg.get('base_url_env') else None
         if api_key:
-            configured_providers.append({**cfg, 'api_key': api_key, 'base_url': base_url})
+            configured_providers.append({**cfg, 'model': cfg['model'](), 'api_key': api_key, 'base_url': base_url})
 
     if not configured_providers:
         print('No legacy provider env vars are set (OPENAI_API_KEY / ANTHROPIC_API_KEY / '

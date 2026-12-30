@@ -70,7 +70,7 @@ import requests
 import json
 import os
 import time
-from langchain_openai import ChatOpenAI
+from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.llm_call_logger import tracked_invoke, record_llm_call
 from app.services.databridge_services.ollama_client import OLLAMA_REQUEST_TIMEOUT, ollama_options
 from app.services.databridge_services.llm_output_guards import extract_sql
@@ -235,30 +235,11 @@ Return ONLY the PostgreSQL query, nothing else.
 
             prompt += "\n\nReturn ONLY the PostgreSQL query, nothing else.\n"
 
-            if target_model == "gpt-4o":
-                print("🔥 [SQLGeneratorAgent] Routing to ChatOpenAI [gpt-4o] Layer...")
-                
-                llm = ChatOpenAI(
-                model="gpt-4o",
-                temperature=0.0,
-                openai_api_key=self.openai_key
-                )
+            if is_openai_model_name(target_model):
+                print(f"🔥 [SQLGeneratorAgent] Routing to ChatOpenAI [{target_model}] Layer...")
+                llm = openai_chat_model(target_model, temperature=0.0, api_key=self.openai_key)
                 ai_response = tracked_invoke(
-                    llm, prompt, purpose="sql_generator.generate_sql", model_name="gpt-4o",
-                    provider="openai", user_id=user_id,
-                )
-                raw_sql = ai_response.content.strip()
-
-            elif target_model == "gpt-4o-mini":
-                print("🤖 [SQLGeneratorAgent] Routing to ChatOpenAI [gpt-4o-mini] Layer...")
-
-                llm = ChatOpenAI(
-                model="gpt-4o-mini",
-                temperature=0.0,
-                openai_api_key=self.openai_key
-                )
-                ai_response = tracked_invoke(
-                    llm, prompt, purpose="sql_generator.generate_sql", model_name="gpt-4o-mini",
+                    llm, prompt, purpose="sql_generator.generate_sql", model_name=target_model,
                     provider="openai", user_id=user_id,
                 )
                 raw_sql = ai_response.content.strip()
@@ -402,28 +383,11 @@ Return ONLY the PostgreSQL query, nothing else.
                 
                 try:
                     _uid = state.get("user_id")
-                    if chosen_model == "gpt-4o":
-
-                        llm = ChatOpenAI(
-                        model="gpt-4o",
-                        temperature=0.3,
-                        openai_api_key=self.openai_key
-                        )
+                    if is_openai_model_name(chosen_model):
+                        llm = openai_chat_model(chosen_model, temperature=0.3, api_key=self.openai_key)
                         description = tracked_invoke(
                             llm, extra_narration_prompt, purpose="sql_generator.narration",
-                            model_name="gpt-4o", provider="openai", user_id=_uid,
-                        ).content.strip()
-
-                    elif chosen_model == "gpt-4o-mini":
-
-                        llm = ChatOpenAI(
-                        model="gpt-4o-mini",
-                        temperature=0.3,
-                        openai_api_key=self.openai_key
-                        )
-                        description = tracked_invoke(
-                            llm, extra_narration_prompt, purpose="sql_generator.narration",
-                            model_name="gpt-4o-mini", provider="openai", user_id=_uid,
+                            model_name=chosen_model, provider="openai", user_id=_uid,
                         ).content.strip()
 
                     elif chosen_model == "llama3":

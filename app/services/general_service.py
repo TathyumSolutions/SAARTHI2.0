@@ -2,12 +2,12 @@ import os
 import time
 import requests
 from datetime import datetime
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
 # Import the exact stream manager your architecture uses
 from app.services.stream_manager import stream_manager
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
+from app.services.openai_models import is_openai_model_name, openai_chat_model
 
 def answer_general_knowledge(
     user_query: str,
@@ -94,13 +94,9 @@ def answer_general_knowledge(
 
     try:
         # 1. Cloud Pre-configured Models
-        if model_name in ["gpt-4o", "gpt-4o-mini"]:
+        if is_openai_model_name(model_name):
             openai_api_key = custom_key if custom_key else os.getenv("OPENAI_API_KEY")
-            llm = ChatOpenAI(
-                model=model_name,
-                temperature=0.3,
-                openai_api_key=openai_api_key
-            )
+            llm = openai_chat_model(model_name, temperature=0.3, api_key=openai_api_key)
             response = tracked_invoke(
                 llm,
                 [SystemMessage(content=system_content), HumanMessage(content=user_query)],

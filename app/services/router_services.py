@@ -2,11 +2,11 @@ import json
 import os
 from pydantic import BaseModel, Field
 from typing import List, Literal
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from .databridge_services.langgraph_agent import run_data_bridge_agent
 from app.services.stream_manager import stream_manager
 from app.services.llm_service import answer_from_docs
+from app.services.openai_models import openai_chat_model, openai_mini_model
 
 # 1. Import your dynamic API service workflows
 from app.services.api_services import fetch_and_translate_tools, ask_dynamic_model_with_tools
@@ -85,11 +85,7 @@ If the user's request matches any description listed in the dynamic 'LIVE REGIST
 
             # Securely instantiate OpenAI Chat Client
             openai_api_key = custom_key if custom_key else os.getenv("OPENAI_API_KEY")
-            base_llm = ChatOpenAI(
-                model="gpt-4o-mini", 
-                temperature=0.0, 
-                openai_api_key=openai_api_key
-            )
+            base_llm = openai_chat_model(openai_mini_model(), temperature=0.0, api_key=openai_api_key)
             
             # CRITICAL FIX: Pass the dedicated Data Schema to LangChain
             structured_llm = base_llm.with_structured_output(RouterDecisionSchema)

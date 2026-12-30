@@ -36,11 +36,11 @@ retrieval:
   group_table_siblings: false
   hyde:
     enabled: false
-    model: gpt-4o-mini
+    model: ''  # blank = OPENAI_MINI_MODEL from .env
   multi_query:
     enabled: false
     num_variations: 3
-    model: gpt-4o-mini
+    model: ''  # blank = OPENAI_MINI_MODEL from .env
 generation:
   temperature: 0
   max_tokens: 1024

@@ -236,6 +236,9 @@ JWT_SECRET_KEY=your-jwt-secret
 
 # LLM Providers
 OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-4o             # main GPT model
+OPENAI_MINI_MODEL=gpt-4o-mini   # small/fast GPT model
+OPENAI_REASONING_EFFORT=        # "none" for GPT-6 style reasoning models
 ANTHROPIC_API_KEY=sk-ant-...
 AZURE_OPENAI_KEY=...
 ```
