@@ -2286,6 +2286,9 @@
                     }
                 } else {
                     removeTypingBubble();
+                    if (data.error) {
+                        renderMessage('Saarthi AI', `⚠️ ${escapeAttr(data.error)}`, 'S', time, true);
+                    }
                 }
             } catch (error) {
                 console.error("Fetch Error:", error);

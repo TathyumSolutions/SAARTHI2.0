@@ -2,7 +2,7 @@ from flask import Blueprint, render_template, request, jsonify
 from flask_jwt_extended import jwt_required
 import requests
 from app import db, limiter
-from app.models.api_connector import ApiConnector
+from app.models.api_connector import ApiConnector, NO_COMPANY_CODES, owner_key_of
 from app.models.resource_mapping import ResourceMapping
 from app.utils.crypto import encrypt, decrypt
 from app.utils.network_guard import is_safe_url, build_full_api_url
@@ -12,6 +12,32 @@ from app.models.resource_scope import SCOPE_SHARED, is_session_local
 
 # 1. Define the separate blueprint for API data sources
 bp = Blueprint('api_connectors', __name__)
+
+
+def _company_tool(user, integration_name):
+    """The API with this name owned by the user's company (or, for an
+    individual account, by the user). APIs of other companies are never
+    returned, so they can't be edited, deleted or processed by name."""
+    owner = owner_key_of(user.company_code, user.id)
+    query = ApiConnector.query.filter_by(integration_name=integration_name)
+    if owner.startswith('user:'):
+        query = query.filter(
+            ApiConnector.created_by_user_id == user.id,
+            db.or_(ApiConnector.company_code.is_(None), ApiConnector.company_code.in_(NO_COMPANY_CODES)),
+        )
+    else:
+        query = query.filter(ApiConnector.company_code == owner)
+    return query.first()
+
+
+def _can_modify_tool(user, tool):
+    """Its creator, or an admin of the company that owns it."""
+    if tool.created_by_user_id == user.id:
+        return True
+    if is_session_local(tool):
+        return False
+    owner = owner_key_of(tool.company_code, tool.created_by_user_id)
+    return user.role == 'admin' and owner == owner_key_of(user.company_code, user.id)
 
 
 @bp.route('/api/feedback', methods=['POST'])
@@ -102,7 +128,11 @@ def save_tool():
         return jsonify({"status": "error", "message": reason}), 400
 
     try:
-        tool = ApiConnector.query.filter_by(integration_name=integration_name).first()
+        tool = _company_tool(current_user, integration_name)
+        if tool and not _can_modify_tool(current_user, tool):
+            return jsonify({"status": "error",
+                            "message": f"'{integration_name}' already exists in your company. "
+                                       "Only its creator or a company admin can change it - pick another name."}), 403
         if tool:
             tool.base_url = base_url
             tool.endpoint = endpoint
@@ -154,11 +184,11 @@ def delete_tool(integration_name):
         return jsonify({"status": "error", "message": "Authentication required"}), 401
 
     try:
-        tool = ApiConnector.query.filter_by(integration_name=integration_name).first()
+        tool = _company_tool(current_user, integration_name)
         if not tool:
             return jsonify({"status": "error", "message": "Tool not found."}), 404
 
-        if tool.created_by_user_id != current_user.id and (current_user.role != 'admin' or is_session_local(tool)):
+        if not _can_modify_tool(current_user, tool):
             return jsonify({"status": "error", "message": "Only the creator or a company admin can delete this tool"}), 403
 
         tool_id = tool.id
@@ -247,8 +277,10 @@ def process_tool(integration_name):
         return jsonify({"status": "error", "message": "Authentication required"}), 401
 
     try:
-        tool = ApiConnector.query.filter_by(integration_name=integration_name).first()
-        if not tool:
+        tool = _company_tool(current_user, integration_name)
+        granted = tool is not None and ResourceMapping.query.filter_by(
+            resource_type='api', resource_id=tool.id, user_id=current_user.id).first() is not None
+        if not tool or not (granted or _can_modify_tool(current_user, tool)):
             return jsonify({"status": "error", "message": "This tool could not be found."}), 404
 
         from app.models.resource_mapping import ResourceMapping

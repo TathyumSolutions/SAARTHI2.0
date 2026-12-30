@@ -110,11 +110,18 @@ def test_individual_accounts_never_get_each_others_keys(app):
     assert key == ""
 
 
-def test_company_key_is_shared_inside_the_company_only(app):
+def test_company_key_is_used_only_by_people_it_is_granted_to(app):
+    """Same company is not enough: an admin grants the model in Resource
+    Mapping first. Another company never gets it."""
+    from app.models.resource_mapping import ResourceMapping
     admin = make_user("admin@acme.test", company_code="ACME")
     colleague = make_user("dev@acme.test", company_code="ACME")
     outsider = make_user("x@other.test", company_code="OTHER")
-    save_config(admin, company_code="ACME")
+    cfg = save_config(admin, company_code="ACME")
+    assert resolve_model_credentials(MODEL, "ACME", user_id=colleague.id)[0] == ""
+    db.session.add(ResourceMapping(user_id=colleague.id, resource_type="llm", resource_id=cfg.id, granted_by_user_id=admin.id,
+                                   company_code="ACME"))
+    db.session.commit()
     assert resolve_model_credentials(MODEL, "ACME", user_id=colleague.id)[0] == SECRET
     assert resolve_model_credentials(MODEL, "OTHER", user_id=outsider.id)[0] == ""
 

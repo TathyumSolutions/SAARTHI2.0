@@ -518,6 +518,15 @@ class LLMService:
                 chunk.metadata.update(extra_metadata or {})
 
             # 3. Store in Qdrant Vector Database
+            # Processing a document again replaces its pieces: the old ones
+            # go first, so search never returns the same text twice. Done
+            # only now, after the file was read, so a failed re-read keeps
+            # the pieces that were there.
+            if document_code:
+                try:
+                    self.delete_document_vectors(document_code)
+                except Exception as e:  # e.g. the collection does not exist yet
+                    print(f"⚠️ [RAG] Could not clear old pieces of {document_code}: {e}")
             # This handles both embedding and storage in one go
             QdrantVectorStore.from_documents(
                 documents=chunks,

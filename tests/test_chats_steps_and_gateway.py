@@ -56,7 +56,7 @@ def test_parallel_tracks_finish_only_after_the_last_track():
 
 
 def test_steps_are_not_lost_with_several_workers():
-    """Known bug: steps live in one process's memory. With several gunicorn
+    """Was a bug (fixed 30 Dec 2026): steps lived in one process's memory. With several gunicorn
     workers, the browser's step stream and the question can land on
     different workers, and the steps never arrive. Two managers stand in
     for two workers here."""
@@ -66,6 +66,77 @@ def test_steps_are_not_lost_with_several_workers():
     worker_b.push_step("chat-7", "Writing SQL")
     worker_b.push_step("chat-7", "DONE")
     assert browser.qsize() == 2, "steps pushed on another worker never reached the browser"
+
+
+def _free_port():
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def _redis_ok(url):
+    try:
+        import redis
+        return bool(redis.Redis.from_url(url, socket_connect_timeout=1).ping())
+    except Exception:
+        return False
+
+
+@pytest.fixture
+def redis_url(tmp_path):
+    """A Redis server for the test: REDIS_URL when it answers (the Docker
+    test service has one), else a throw-away local redis-server."""
+    import os
+    import shutil
+    import subprocess
+    import time
+    url = os.getenv("REDIS_URL") or ""
+    if url and _redis_ok(url):
+        yield url
+        return
+    if not shutil.which("redis-server"):
+        pytest.skip("CANNOT TEST: no Redis server (set REDIS_URL or install redis-server)")
+    port = _free_port()
+    server = subprocess.Popen(["redis-server", "--port", str(port), "--save", "", "--appendonly", "no"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=tmp_path)
+    url = f"redis://127.0.0.1:{port}/0"
+    for _ in range(50):
+        if _redis_ok(url):
+            break
+        time.sleep(0.1)
+    yield url
+    server.terminate()
+    server.wait(timeout=10)
+
+
+def test_steps_reach_a_browser_on_another_server_process(monkeypatch, redis_url):
+    """Two real processes sharing a Redis server: the step stream is open in
+    this one, the question is answered in a child process."""
+    import os
+    import subprocess
+    import sys
+    import time
+    import uuid
+    from app.services import stream_manager as sm
+    session = f"chat-{uuid.uuid4().hex[:8]}"
+    monkeypatch.setenv("STEPS_REDIS_URL", redis_url)
+    monkeypatch.delenv("SAARTHI_STEPS_BUS", raising=False)
+    monkeypatch.setitem(sm._bus, "pid", None)       # this process joins the bus
+    try:
+        browser_side = StepStreamManager()
+        browser = browser_side.listen(session)
+        time.sleep(0.3)                              # subscription is live
+        other_worker = (
+            "from app.services.stream_manager import stream_manager as m\n"
+            f"m.start_new_query({session!r}); m.push_step({session!r}, 'Writing SQL'); m.push_step({session!r}, 'DONE')\n"
+        )
+        subprocess.run([sys.executable, "-c", other_worker], check=True, timeout=60,
+                       env={**os.environ, "STEPS_REDIS_URL": redis_url})
+        got = [browser.get(timeout=5)["step"], browser.get(timeout=5)["step"]]
+        assert got == ["Writing SQL", "DONE"]
+    finally:
+        sm._bus.update(pid=None, client=None)
 
 
 # ---------------------------------------------------------------- F26
@@ -111,10 +182,29 @@ def test_user_a_cannot_read_user_b_chats(client, people, auth):
 
 # ---------------------------------------------------------------- F29
 def test_suggestions_endpoint_returns_questions(client, people, auth):
-    """Known bug: the endpoint is a stub (returns nothing)."""
+    """Was a bug (fixed 30 Dec 2026): the endpoint was a stub that returned nothing."""
     r = client.post("/api/chat/suggestions", json={"partial_query": "Show me"}, headers=auth(people["asha"]))
     assert r.status_code == 200, f"HTTP {r.status_code}"
     assert isinstance(r.json.get("suggestions"), list) and r.json["suggestions"]
+
+
+def test_suggestions_use_your_questions_and_data_never_a_colleagues(client, people, auth):
+    from app.models.query_log import QueryLog
+    from tests.world import make_database
+    asha, bob = people["asha"], people["bob"]
+    db.session.add(QueryLog(query_code="Q0000001", user_id=asha.id, company_code=asha.company_code,
+                            question="Show me loans by branch", answer="a", router_decision="DB"))
+    db.session.add(QueryLog(query_code="Q0000002", user_id=bob.id, company_code=bob.company_code,
+                            question="Show me salaries of the board", answer="a", router_decision="DB"))
+    conn = make_database(asha)
+    conn.schema_metadata = {"loan_accounts": {"columns": []}}
+    db.session.commit()
+    got = client.post("/api/chat/suggestions", json={"partial_query": "show me"}, headers=auth(asha)).json["suggestions"]
+    assert got[0] == "Show me loans by branch"
+    assert "Show me the top 10 loan accounts" in got
+    assert not any("salaries" in g for g in got)
+    assert all("show me" in g.lower() for g in got)
+    assert client.post("/api/chat/suggestions", json={}).status_code == 401
 
 
 # ---------------------------------------------------------------- F33

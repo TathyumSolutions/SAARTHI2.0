@@ -128,8 +128,8 @@ def test_unreachable_database_returns_502_and_is_not_processed(client, people, a
 @needs_pg
 def test_ai_error_does_not_mark_the_connection_processed(client, people, auth, loans_db, monkeypatch):
     """Expected (Test Cases): an AI error gives HTTP 502 and the status is not
-    'processed'. Today both AI steps are best-effort: their errors are
-    swallowed and the connection is still marked processed."""
+    'processed'. Before the 30 Dec 2026 fix both AI steps were best-effort: their errors were
+    swallowed and the connection was still marked processed."""
     def broken(*a, **k):
         raise RuntimeError("model unavailable")
     monkeypatch.setattr(automated_metamind, "tracked_invoke", broken)
@@ -157,9 +157,9 @@ def test_all_users_with_access_get_refreshed(client, people, auth, monkeypatch):
 
 # ---------------------------------------------------------------- F09
 def test_unsupported_database_type_tells_the_user(client, people, auth, monkeypatch):
-    """Known bug: only PostgreSQL connections are ever queried. A MySQL
-    connection is saved and 'processed' without telling the user it will
-    never be used for answers."""
+    """Only PostgreSQL connections are queried. Until the 30 Dec 2026 fix a
+    MySQL connection was saved and 'processed' without telling the user it
+    would never be used for answers."""
     monkeypatch.setattr(automated_metamind, "generate_router_config", lambda user_id, **k: None)
     conn = make_database(people["asha"], name="Shop MySQL", type="MySQL", database="shop")
     r = client.post(f"/api/databases/{conn.id}/process", headers=auth(people["asha"]))

@@ -34,10 +34,11 @@ def list_query_logs():
         return jsonify({'error': 'Authentication required', 'queries': []}), 401
 
     query = QueryLog.query
-    # Company-scoped, same visibility boundary as everything else in the
-    # Knowledge Base - falls back to "just this user" when there's no
-    # company_code to scope by at all.
-    if current_user.company_code:
+    # A company admin sees their company's questions; everyone else sees
+    # only their own (colleagues' questions and answers can hold data they
+    # were never granted). No real company means "just this user" too.
+    company = str(current_user.company_code or '').strip()
+    if current_user.role == 'admin' and company and company != 'default_company':
         query = query.filter(QueryLog.company_code == current_user.company_code)
     else:
         query = query.filter(QueryLog.user_id == current_user.id)

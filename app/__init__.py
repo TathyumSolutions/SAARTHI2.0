@@ -182,7 +182,8 @@ def create_app(config_name='development'):
         try:
             from sqlalchemy.orm import configure_mappers
             from app.services.db_bootstrap import (
-                drop_removed_tables, schema_bootstrap_lock, sync_missing_columns,
+                drop_removed_tables, schema_bootstrap_lock, scope_api_names_per_company,
+                sync_missing_columns,
             )
             configure_mappers()
             # One process at a time (see schema_bootstrap_lock).
@@ -190,6 +191,7 @@ def create_app(config_name='development'):
                 print("[DB Bootstrap] Synchronizing schema across core/resources/workspace...")
                 db.create_all()
                 sync_missing_columns(db)
+                scope_api_names_per_company(db)
                 drop_removed_tables(db, ['router_configs'])
                 print("[DB Bootstrap] Schema is up to date.")
         except Exception as e:

@@ -21,17 +21,17 @@ bp = Blueprint('user_model_pipeline', __name__, url_prefix='/api')
 
 
 def _get_user_id() -> int:
-    """Extract user_id from JWT token, default to 1"""
+    """The signed-in user's id. Without a valid login token the request is
+    refused (401) - it never falls back to user 1."""
+    from flask import abort
     try:
-        verify_jwt_in_request(optional=True)
+        verify_jwt_in_request()
         identity = get_jwt_identity()
-        if identity is None:
-            return 1
         if isinstance(identity, dict):
-            return int(identity.get('id') or identity.get('user_id') or 1)
+            identity = identity.get('id') or identity.get('user_id')
         return int(identity)
     except Exception:
-        return 1
+        abort(401)
 
 
 def _registered_model_slugs(user_id: int) -> set:
@@ -89,8 +89,8 @@ def get_models_registry():
     aren't offered as a selectable option before that. Open-source models
     that ship pre-installed (Llama 2 7B) are always available.
     """
+    user_id = _get_user_id()
     try:
-        user_id = _get_user_id()
         registered = _registered_model_slugs(user_id)
         models = [
             m for m in get_all_models_sorted()
@@ -135,8 +135,8 @@ def get_user_model_pipeline():
     """
     Get user's saved model pipeline configuration
     """
+    user_id = _get_user_id()
     try:
-        user_id = _get_user_id()
         
         config = UserModelPipeline.query.filter_by(user_id=user_id).first()
         
@@ -186,8 +186,8 @@ def save_user_model_pipeline():
         }
     }
     """
+    user_id = _get_user_id()
     try:
-        user_id = _get_user_id()
         data = request.get_json() or {}
         
         # Validate input
@@ -252,8 +252,8 @@ def set_main_model():
     step onto Llama. Overrides of the same kind (e.g. GPT-4o-mini for one
     step under GPT-4o) are kept.
     """
+    user_id = _get_user_id()
     try:
-        user_id = _get_user_id()
         main_model = str((request.get_json() or {}).get('main_model') or '').strip()
         if not _is_known_model(user_id, main_model):
             return jsonify({'status': 'error', 'message': f"Unknown model '{main_model}'"}), 400
@@ -292,8 +292,8 @@ def auto_fill_pipeline():
         "preset_type": "oss"         # Required if action is use_preset (oss/api)
     }
     """
+    user_id = _get_user_id()
     try:
-        user_id = _get_user_id()
         data = request.get_json() or {}
         action = data.get('action', 'use_preset').lower()
         

@@ -1614,6 +1614,7 @@ def _run_api_track(question: str, ctx: dict, hint_tool_name: str = "") -> dict:
         # providers that support it, and reinforced in the prompt for the
         # ones that don't (see ask_dynamic_model_with_tools).
         hint_tool_name=hint_tool_name or "",
+        user_id=ctx.get("user_id"),
     )
     if isinstance(payload, dict):
         tool_call = payload.get("tool_call")

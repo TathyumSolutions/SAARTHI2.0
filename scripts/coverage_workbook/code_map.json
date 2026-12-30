@@ -45,13 +45,13 @@
   "app/services/visual_bundle/response_hook.py: attach_visual_bundle, _table_columns, _top_n_from_instructions"
  ],
  "tests/e2e/test_chat_journeys.py::test_dislike_asks_for_remarks_and_saves_them": [
-  "app/routes/api_routes.py: submit_feedback_alias",
   "app/utils/query_codes.py: _next_sequence_number, generate_query_code",
+  "app/routes/api_routes.py: submit_feedback_alias",
   "app/services/visual_bundle/response_hook.py: attach_visual_bundle"
  ],
  "tests/e2e/test_chat_journeys.py::test_like_is_saved_against_the_query": [
-  "app/routes/api_routes.py: submit_feedback_alias",
   "app/utils/query_codes.py: _next_sequence_number, generate_query_code",
+  "app/routes/api_routes.py: submit_feedback_alias",
   "app/services/visual_bundle/response_hook.py: attach_visual_bundle, _table_columns, _top_n_from_instructions"
  ],
  "tests/e2e/test_chat_journeys.py::test_new_user_picks_a_model_and_it_is_saved": [
@@ -82,7 +82,7 @@
  "tests/e2e/test_data_journeys.py::test_upload_spreadsheet_then_preview_it": [
   "app/templates/spreadsheets.html",
   "app/services/spreadsheet_service.py: save_table, column_stats, _sanitize_for_parquet, schema_metadata_for",
-  "app/services/automated_metamind.py: introspect_spreadsheets, build_routing_menu, generate_router_config, _sync_spreadsheet_connection_records"
+  "app/models/file_resource.py: rag_document_filter"
  ],
  "tests/e2e/test_more_journeys.py::test_data_sources_filters_and_search": [
   "app/templates/data_sources.html",
@@ -132,7 +132,7 @@
  "tests/e2e/test_more_journeys.py::test_several_and_large_files_attached_at_once": [
   "app/templates/index.html",
   "app/routes/settings_routes.py: get_rag_config",
-  "app/services/spreadsheet_service.py: save_table, column_stats, _sanitize_for_parquet, schema_metadata_for"
+  "app/models/user_model_pipeline.py: UserModelPipeline.to_dict"
  ],
  "tests/e2e/test_more_journeys.py::test_visual_pane_switch_view_and_export": [
   "app/routes/export_routes.py: download_result_export",
@@ -156,8 +156,8 @@
  ],
  "tests/e2e/test_pages_smoke.py::test_signed_out_user_is_sent_to_login": [
   "app/templates/index.html",
-  "app/models/user_model_pipeline.py: UserModelPipeline.to_dict",
-  "app/templates/base.html"
+  "app/templates/base.html",
+  "app/templates/macros/icons.html"
  ],
  "tests/e2e/test_subscription_and_theme.py::test_create_weekly_subscription_from_a_new_question": [
   "app/templates/alerts_create.html",
@@ -182,12 +182,12 @@
  "tests/test_accounts_and_companies.py::test_duplicate_company_code_is_refused": [
   "app/routes/platform_routes.py: create_company",
   "app/utils/decorators.py: superadmin_required.decorated_function",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_expired_verification_link_is_refused": [
   "app/routes/auth_routes.py: register, verify_email",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_first_admin_email_becomes_admin_at_sign_up": [
   "app/models/company.py: Company.to_dict",
@@ -196,25 +196,25 @@
  ],
  "tests/test_accounts_and_companies.py::test_login_rate_limit_returns_429_on_the_11th_try": [
   "app/routes/auth_routes.py: login",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_non_admin_cannot_approve_or_reject": [
   "app/utils/decorators.py: admin_required.decorated_function",
   "app/routes/auth_routes.py: approve_employee",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_non_super_admin_cannot_create_a_company": [
   "app/utils/decorators.py: superadmin_required.decorated_function",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_resend_for_unknown_email_does_not_reveal_it": [
   "app/routes/auth_routes.py: resend_verification",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_resend_verification_sends_a_new_working_link": [
   "app/routes/auth_routes.py: register, verify_email, resend_verification",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_super_admin_creates_a_company": [
   "app/models/company.py: Company.to_dict",
@@ -223,12 +223,12 @@
  ],
  "tests/test_accounts_and_companies.py::test_token_stops_working_after_restart_or_expiry": [
   "app/routes/auth_routes.py: get_profile",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_accounts_and_companies.py::test_weak_password_is_accepted_today": [
   "app/routes/auth_routes.py: register",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_alerts_and_subscriptions.py::test_alert_email_fills_in_values_and_attaches_only_triggered_rows": [
   "app/services/job_notifications.py: build_email, build_fill_ins, _render_html, _display",
@@ -341,7 +341,7 @@
  ],
  "tests/test_alerts_and_subscriptions.py::test_reused_db_query_passes_with_insights_through": [
   "app/services/router_service.py: _run_reused_db_query, _push_router_event, _decide_output_format",
-  "app/services/stream_manager.py: StepStreamManager.push_step"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.push_step, _broadcast, _redis_client"
  ],
  "tests/test_alerts_and_subscriptions.py::test_row_count_rule": [
   "app/services/alert_rules.py: to_number, evaluate_rule, columns_of, _result"
@@ -423,20 +423,20 @@
  ],
  "tests/test_answer_pipeline.py::test_general_service_answer_path": [
   "app/services/general_service.py: answer_general_knowledge, answer_general_knowledge.push_general_event",
-  "app/services/stream_manager.py: StepStreamManager.push_step",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/stream_manager.py: StepStreamManager.push_step, StepStreamManager._receive, _broadcast, _redis_client",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_answer_pipeline.py::test_invented_column_from_the_ai_gives_an_answer_not_a_crash": [
   "app/services/spreadsheet_query_service.py: answer_from_spreadsheets, answer_from_spreadsheets.push_event, _build_plan_prompt, _find_metadata_match",
-  "app/services/stream_manager.py: StepStreamManager.push_step"
+  "app/services/stream_manager.py: StepStreamManager.push_step, StepStreamManager._receive, _broadcast, _redis_client"
  ],
  "tests/test_answer_pipeline.py::test_invented_column_name_is_handled": [
   "app/services/spreadsheet_query_service.py: _validate_plan, _validate_plan._known_columns"
  ],
  "tests/test_answer_pipeline.py::test_only_documents_the_user_may_see_are_searched": [
   "app/services/llm_service.py: LLMService.answer_from_docs, LLMService.answer_from_docs.push_rag_event",
-  "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/automated_metamind.py: _visible_resource_ids, visible_document_codes, _visible_filter"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
+  "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code"
  ],
  "tests/test_answer_pipeline.py::test_plan_runs_filters_group_by_sums_top_n_and_sort": [
   "app/services/spreadsheet_query_service.py: _validate_plan, _execute_plan, _apply_filter, _validate_plan._known_columns"
@@ -455,15 +455,25 @@
   "app/services/ollama_fallback.py: request_context",
   "app/utils/instruction_settings.py: match_threshold_from_instructions"
  ],
+ "tests/test_api_connectors.py::test_a_colleague_cannot_overwrite_your_api_but_an_admin_can": [
+  "app/utils/network_guard.py: is_safe_url, build_full_api_url",
+  "app/models/api_connector.py: owner_key_of",
+  "app/routes/api_routes.py: save_tool, _company_tool, _can_modify_tool"
+ ],
  "tests/test_api_connectors.py::test_admin_of_another_company_cannot_delete_your_api": [
-  "app/routes/api_routes.py: delete_tool",
-  "app/models/resource_scope.py: is_session_local",
-  "app/services/audit_service.py: log_event"
+  "app/models/api_connector.py: owner_key_of",
+  "app/routes/api_routes.py: delete_tool, _company_tool",
+  "app/utils/auth_helpers.py: get_current_user"
  ],
  "tests/test_api_connectors.py::test_another_user_cannot_overwrite_your_api_by_reusing_its_name": [
   "app/utils/network_guard.py: is_safe_url, build_full_api_url",
-  "app/routes/api_routes.py: save_tool",
-  "app/services/audit_service.py: log_event"
+  "app/models/api_connector.py: owner_key_of",
+  "app/routes/api_routes.py: save_tool, _company_tool"
+ ],
+ "tests/test_api_connectors.py::test_chat_only_offers_and_calls_your_companys_api": [
+  "app/services/api_services.py: fetch_and_translate_tools, visible_api_tools",
+  "app/services/mcp_connector_service.py: visible_connectors",
+  "app/services/mcp_client_service.py: llm_tools_for"
  ],
  "tests/test_api_connectors.py::test_internal_addresses_are_blocked": [
   "app/utils/network_guard.py: is_safe_url, build_full_api_url",
@@ -471,61 +481,66 @@
   "app/utils/auth_helpers.py: get_current_user"
  ],
  "tests/test_api_connectors.py::test_only_the_owner_or_company_admin_can_delete": [
-  "app/routes/api_routes.py: delete_tool",
-  "app/models/resource_scope.py: is_session_local",
-  "app/services/audit_service.py: log_event"
+  "app/models/api_connector.py: owner_key_of",
+  "app/routes/api_routes.py: delete_tool, _company_tool, _can_modify_tool",
+  "app/models/resource_scope.py: is_session_local"
  ],
  "tests/test_api_connectors.py::test_register_test_and_delete_a_rest_api": [
-  "app/models/api_connector.py: ApiConnector.to_dict",
   "app/utils/network_guard.py: build_full_api_url",
+  "app/models/api_connector.py: ApiConnector.to_dict, owner_key_of",
   "app/routes/api_routes.py: save_tool, get_tools, test_connection, delete_tool"
  ],
  "tests/test_api_connectors.py::test_token_is_encrypted_at_rest": [
-  "app/models/api_connector.py: ApiConnector.to_dict",
   "app/utils/network_guard.py: is_safe_url, build_full_api_url",
-  "app/routes/api_routes.py: save_tool, get_tools"
+  "app/models/api_connector.py: ApiConnector.to_dict, owner_key_of",
+  "app/routes/api_routes.py: save_tool, get_tools, _company_tool"
+ ],
+ "tests/test_api_connectors.py::test_two_companies_can_use_the_same_api_name": [
+  "app/utils/network_guard.py: is_safe_url, build_full_api_url",
+  "app/models/api_connector.py: owner_key_of",
+  "app/routes/api_routes.py: save_tool, _company_tool"
  ],
  "tests/test_auth.py::test_get_profile": [
   "app/routes/auth_routes.py: register, login, verify_email, get_profile",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_login_rejects_wrong_password_and_unknown_user": [
   "app/routes/auth_routes.py: register, verify_email, login",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_login_user": [
   "app/routes/auth_routes.py: register, login, verify_email",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_logout_user": [
   "app/routes/auth_routes.py: register, login, verify_email, logout",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_profile_needs_a_valid_token": [
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_register_rejects_a_second_account_for_the_same_email": [
   "app/routes/auth_routes.py: register",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_register_rejects_bad_forms": [
   "app/routes/auth_routes.py: register",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_register_user": [
   "app/routes/auth_routes.py: register",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_auth.py::test_verification_link_works_once_only": [
   "app/routes/auth_routes.py: register, verify_email",
   "app/services/audit_service.py: log_event",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_chart_period_and_rates.py::test_integer_rate_column_still_beats_month": [
   "app/services/databridge_services/agents/data_visualizer_agent.py: DataVisualizerAgent.generate_multiple_chart_configs, DataVisualizerAgent._generate_bar_chart, DataVisualizerAgent._classify_columns, DataVisualizerAgent._generate_line_chart"
@@ -635,7 +650,7 @@
  "tests/test_chats_steps_and_gateway.py::test_another_user_cannot_download_your_export": [
   "app/routes/export_routes.py: download_result_export, get_result_export_rows",
   "app/services/result_export_service.py: build_result_workbook, save_result_export, _columns_of, load_result_export",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_chats_steps_and_gateway.py::test_gateway_errors_and_missing_query": [
   "app/utils/gateway_auth.py: gateway_auth_required.wrapper, bearer_token, _unauthorized, current_principal",
@@ -648,7 +663,7 @@
   "app/services/gateway/service.py: ask_question, GatewayError.__init__, require_scope"
  ],
  "tests/test_chats_steps_and_gateway.py::test_parallel_tracks_finish_only_after_the_last_track": [
-  "app/services/stream_manager.py: StepStreamManager.push_step, StepStreamManager.listen, StepStreamManager.__init__, StepStreamManager.start_new_query"
+  "app/services/stream_manager.py: StepStreamManager.push_step, StepStreamManager._receive, StepStreamManager.listen, StepStreamManager.__init__"
  ],
  "tests/test_chats_steps_and_gateway.py::test_rename_and_delete_a_chat": [
   "app/services/session_resource_service.py: delete_session_resources, _session_files, _session_connections",
@@ -656,33 +671,42 @@
   "app/routes/chat_routes.py: create_chat_session, delete_chat_session, get_chat_sessions, _resolve_feedback_user"
  ],
  "tests/test_chats_steps_and_gateway.py::test_steps_are_not_lost_with_several_workers": [
-  "app/services/stream_manager.py: StepStreamManager.push_step, StepStreamManager.listen, StepStreamManager.__init__, StepStreamManager.start_new_query"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.push_step, StepStreamManager.listen, StepStreamManager.__init__"
  ],
  "tests/test_chats_steps_and_gateway.py::test_steps_arrive_in_pipeline_order_then_finish": [
   "app/routes/chat_routes.py: stream_steps.generate, stream_steps",
-  "app/services/stream_manager.py: StepStreamManager.push_step, StepStreamManager.listen, StepStreamManager.stop_listening, StepStreamManager.start_new_query",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.push_step, StepStreamManager.listen, StepStreamManager.stop_listening",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
+ ],
+ "tests/test_chats_steps_and_gateway.py::test_steps_reach_a_browser_on_another_server_process": [
+  "app/services/stream_manager.py: _redis_client, StepStreamManager._receive, StepStreamManager.listen, StepStreamManager.__init__"
  ],
  "tests/test_chats_steps_and_gateway.py::test_suggestions_endpoint_returns_questions": [
-  "app/routes/chat_routes.py: get_suggestions",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/models/resource_scope.py: visibility_filter",
+  "app/routes/chat_routes.py: build_suggestions, get_suggestions",
+  "app/utils/auth_helpers.py: get_current_user"
+ ],
+ "tests/test_chats_steps_and_gateway.py::test_suggestions_use_your_questions_and_data_never_a_colleagues": [
+  "app/models/resource_scope.py: visibility_filter",
+  "app/routes/chat_routes.py: build_suggestions, get_suggestions",
+  "app/utils/auth_helpers.py: get_current_user"
  ],
  "tests/test_chats_steps_and_gateway.py::test_user_a_cannot_read_user_b_chats": [
   "app/routes/chat_routes.py: create_chat_session, get_chat_sessions, get_chat_session, delete_chat_session",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_conversation_context.py::test_answer_summary_keeps_sql_columns_and_only_a_few_rows": [
   "app/services/conversation_context.py: summarize_response, _clip, _cell"
  ],
  "tests/test_conversation_context.py::test_blocked_question_is_not_kept_as_context": [
   "app/services/conversation_context.py: summarize_response, record_exchange, load_recent_turns, _clip",
-  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id",
-  "app/routes/chat_routes.py: send_message, _resolve_feedback_user"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, budget_exceeded_message, _bare_model",
+  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
  ],
  "tests/test_conversation_context.py::test_deleting_the_chat_deletes_its_turns": [
   "app/services/conversation_context.py: summarize_response, record_exchange, load_recent_turns, delete_session_messages",
   "app/services/session_resource_service.py: delete_session_resources, _session_files, _session_connections",
-  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, budget_exceeded_message, _bare_model"
  ],
  "tests/test_conversation_context.py::test_failed_rewrite_falls_back_to_the_question": [
   "app/services/conversation_context.py: rewrite_standalone, _format_history"
@@ -697,13 +721,13 @@
  ],
  "tests/test_conversation_context.py::test_history_is_capped_to_the_most_recent_turns": [
   "app/services/conversation_context.py: summarize_response, record_exchange, load_recent_turns, _clip",
-  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id",
-  "app/routes/chat_routes.py: send_message, _resolve_feedback_user"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, budget_exceeded_message, _bare_model",
+  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
  ],
  "tests/test_conversation_context.py::test_history_is_per_chat_and_per_user": [
   "app/services/conversation_context.py: summarize_response, record_exchange, load_recent_turns, _clip",
-  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id",
-  "app/routes/chat_routes.py: send_message, _resolve_feedback_user"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, budget_exceeded_message, _bare_model",
+  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
  ],
  "tests/test_conversation_context.py::test_no_history_means_no_model_call": [
   "app/services/conversation_context.py: rewrite_standalone"
@@ -719,8 +743,8 @@
  ],
  "tests/test_conversation_context.py::test_second_question_gets_the_first_exchange_as_history": [
   "app/services/conversation_context.py: summarize_response, record_exchange, load_recent_turns, _clip",
-  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id",
-  "app/routes/chat_routes.py: send_message, _resolve_feedback_user"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, budget_exceeded_message, _bare_model",
+  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
  ],
  "tests/test_conversation_context.py::test_unusable_rewrite_falls_back_to_the_question": [
   "app/services/conversation_context.py: rewrite_standalone, _format_history"
@@ -743,7 +767,7 @@
  "tests/test_database_processing.py::test_ai_error_does_not_mark_the_connection_processed": [
   "app/utils/crypto.py: decrypt",
   "app/services/spreadsheet_service.py: list_all_tables, _load_manifest, _ensure_folder",
-  "app/services/automated_metamind.py: introspect_databridge_db, enrich_table_descriptions_with_llm, build_routing_menu, enrich_db_column_semantics"
+  "app/models/file_resource.py: rag_document_filter"
  ],
  "tests/test_database_processing.py::test_all_users_with_access_get_refreshed": [
   "app/routes/resource_mapping_routes.py: create_mapping, _resource_lookup",
@@ -753,17 +777,17 @@
  "tests/test_database_processing.py::test_process_writes_descriptions": [
   "app/utils/crypto.py: decrypt",
   "app/services/spreadsheet_service.py: list_all_tables, _load_manifest, _ensure_folder",
-  "app/services/automated_metamind.py: introspect_databridge_db, enrich_table_descriptions_with_llm, enrich_db_column_semantics, build_routing_menu"
+  "app/models/file_resource.py: rag_document_filter"
  ],
  "tests/test_database_processing.py::test_read_only_database_is_skipped_gracefully": [
   "app/utils/crypto.py: decrypt",
   "app/services/spreadsheet_service.py: list_all_tables, _load_manifest, _ensure_folder",
-  "app/services/automated_metamind.py: introspect_databridge_db, enrich_table_descriptions_with_llm, enrich_db_column_semantics, build_routing_menu"
+  "app/models/file_resource.py: rag_document_filter"
  ],
  "tests/test_database_processing.py::test_unreachable_database_returns_502_and_is_not_processed": [
   "app/utils/crypto.py: decrypt",
   "app/services/spreadsheet_service.py: list_all_tables, _load_manifest, _ensure_folder",
-  "app/services/automated_metamind.py: introspect_spreadsheets, generate_router_config, _introspect_visible_databases, _infer_db_relations"
+  "app/models/file_resource.py: rag_document_filter"
  ],
  "tests/test_database_processing.py::test_unsupported_database_type_tells_the_user": [
   "app/routes/database_routes.py: run_connection_process, process_database_connection, _can_view_connection",
@@ -864,7 +888,7 @@
  ],
  "tests/test_evaluators.py::test_non_admin_is_refused": [
   "app/utils/decorators.py: governance_required.decorated_function, is_superadmin",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_evaluators.py::test_query_log_and_reuse_are_skipped_while_recording": [
   "app/services/router_service.py: _log_query, _find_reusable_query",
@@ -1019,7 +1043,7 @@
  ],
  "tests/test_gateway.py::test_call_tool_refuses_disabled_tools": [
   "app/services/mcp_client_service.py: call_tool",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_gateway.py::test_connector_save_and_sync_keep_tool_choices": [
   "app/services/mcp_connector_service.py: save, _apply_discovery, sync, delete",
@@ -1033,12 +1057,12 @@
  ],
  "tests/test_gateway.py::test_key_input_is_validated": [
   "app/services/gateway/keys.py: create_key, _clean_scopes, hash_key",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_gateway.py::test_key_is_shown_once_and_stored_hashed": [
   "app/models/gateway_api_key.py: GatewayApiKey.to_dict, GatewayApiKey.status, GatewayApiKey.is_revoked, GatewayApiKey.is_expired",
   "app/services/gateway/keys.py: create_key, _clean_scopes, hash_key",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_gateway.py::test_llm_tool_names_are_valid_and_resolve_back": [
   "app/models/mcp_connector.py: McpConnector.enabled_tool_specs",
@@ -1062,7 +1086,7 @@
  ],
  "tests/test_gateway.py::test_old_api_mode_url_redirects_to_settings": [
   "app/routes/page_routes.py: api_mode",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_gateway.py::test_rest_chat_still_accepts_login_token": [
   "app/utils/gateway_auth.py: gateway_auth_required.wrapper, bearer_token, current_principal",
@@ -1097,12 +1121,12 @@
  "tests/test_gateway.py::test_ssrf_guard_blocks_internal_mcp_urls": [
   "app/utils/network_guard.py: is_safe_url",
   "app/services/mcp_client_service.py: _check_url, discover",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_gateway.py::test_verify_key_accepts_only_live_keys_of_enabled_users": [
   "app/models/gateway_api_key.py: GatewayApiKey.is_expired, GatewayApiKey.is_revoked",
   "app/services/gateway/keys.py: create_key, verify_key, revoke_key, _clean_scopes",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_general_heuristic.py::test_data_questions_reach_the_router": [
   "app/services/router_service.py: classify_query_heuristic, _flatten_patterns, _load_general_config"
@@ -1408,7 +1432,7 @@
   "app/services/automated_metamind.py: _infer_db_relations, _is_key_column, _sample_value_overlap, _looks_like_join_key"
  ],
  "tests/test_infer_db_relations.py::test_shared_attribute_names_are_not_a_relation": [
-  "app/services/automated_metamind.py: _infer_db_relations, _is_key_column, _looks_like_join_key, _name_tokens"
+  "app/services/automated_metamind.py: _infer_db_relations, _is_key_column, _looks_like_join_key, _declared_fk_target"
  ],
  "tests/test_infer_db_relations.py::test_sibling_foreign_keys_are_not_a_relation": [
   "app/services/automated_metamind.py: _infer_db_relations, _looks_like_join_key, _declared_fk_target, _name_tokens"
@@ -1534,12 +1558,12 @@
   "app/services/databridge_services/llm_output_guards.py: sanitize_simplified_query, _strip_wrapping_quotes"
  ],
  "tests/test_model_key_privacy.py::test_a_key_sent_with_the_request_is_kept": [
-  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.same_company, resolve_model_credentials.settings_of",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.settings_of",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_model_key_privacy.py::test_company_key_is_shared_inside_the_company_only": [
-  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.same_company, resolve_model_credentials.settings_of",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.settings_of",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_model_key_privacy.py::test_configuration_responses_never_contain_the_key": [
   "app/models/model_config.py: ModelConfiguration.to_dict, ModelConfiguration.public_settings",
@@ -1549,15 +1573,15 @@
  "tests/test_model_key_privacy.py::test_editing_without_a_key_keeps_the_saved_key": [
   "app/models/model_config.py: ModelConfiguration.to_dict, ModelConfiguration.public_settings",
   "app/routes/model_config_routes.py: _seed_default_open_source_models, update_configuration, _ensure_default_model_setup, _resolve_company_context",
-  "app/utils/auth_helpers.py: get_current_user"
+  "app/services/audit_service.py: log_event"
  ],
  "tests/test_model_key_privacy.py::test_individual_accounts_never_get_each_others_keys": [
-  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.same_company, resolve_model_credentials.settings_of",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.settings_of",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_model_key_privacy.py::test_server_uses_the_users_own_key": [
-  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.same_company, resolve_model_credentials.settings_of",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.settings_of",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_model_pipeline_sync.py::test_chat_bar_change_creates_the_setting": [
   "app/models/user_model_pipeline.py: UserModelPipeline.to_dict",
@@ -1642,40 +1666,40 @@
  ],
  "tests/test_no_user_fallback.py::test_a_real_user_still_sees_only_their_own_chats": [
   "app/routes/chat_routes.py: get_chat_sessions, _resolve_feedback_user",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_no_user_fallback.py::test_token_of_a_deleted_user_is_refused": [
   "app/routes/chat_routes.py: submit_feedback, _resolve_feedback_user, get_chat_sessions",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_ollama_fallback.py::test_chat_bar_on_llama_falls_back_to_first_configured_cloud_model": [
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost",
-  "app/services/ollama_fallback.py: run_with_fallback, take_over, _first_configured_cloud_model, _note_fallback"
+  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost"
  ],
  "tests/test_ollama_fallback.py::test_context_reaches_worker_threads": [
   "app/services/ollama_fallback.py: request_context, resolve_fallback_model, _is_cloud_model",
-  "app/services/stream_manager.py: StepStreamManager.start_new_query"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.start_new_query, _broadcast, _redis_client"
  ],
  "tests/test_ollama_fallback.py::test_empty_local_reply_also_falls_back": [
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost",
-  "app/services/ollama_fallback.py: run_with_fallback, take_over, _note_fallback, request_context"
+  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost"
  ],
  "tests/test_ollama_fallback.py::test_failure_falls_back_to_the_chat_bar_cloud_model": [
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost",
-  "app/services/ollama_fallback.py: run_with_fallback, take_over, _note_fallback, request_context"
+  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost"
  ],
  "tests/test_ollama_fallback.py::test_no_cloud_model_keeps_the_original_error": [
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, record_llm_call, _truncate, _logging_config",
-  "app/services/ollama_fallback.py: take_over, _first_configured_cloud_model, request_context, resolve_fallback_model"
+  "app/services/llm_call_logger.py: _write_llm_call_log, record_llm_call, _truncate, _logging_config"
  ],
  "tests/test_ollama_fallback.py::test_ollama_generate_falls_back_when_ollama_returns_500": [
   "app/services/databridge_services/ollama_client.py: ollama_generate, ollama_generate._call_ollama, ollama_options",
-  "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost"
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
+  "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code"
  ],
  "tests/test_ollama_fallback.py::test_outside_a_request_the_error_is_kept": [
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
@@ -1684,7 +1708,7 @@
  ],
  "tests/test_ollama_fallback.py::test_successful_local_call_is_used_as_is": [
   "app/services/ollama_fallback.py: request_context, run_with_fallback",
-  "app/services/stream_manager.py: StepStreamManager.start_new_query"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.start_new_query, _broadcast, _redis_client"
  ],
  "tests/test_ollama_model_check.py::test_cloud_models_and_unreachable_ollama_are_not_blocked": [
   "app/services/ollama_service.py: missing_model_error"
@@ -1943,11 +1967,11 @@
  ],
  "tests/test_reusable_query.py::test_reused_spreadsheet_query_replays_stored_plan_with_no_llm_call": [
   "app/services/router_service.py: _run_reused_spreadsheet_query, _push_router_event, _decide_output_format, _visible_spreadsheet_tables",
-  "app/services/stream_manager.py: StepStreamManager.push_step"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.push_step, _broadcast, _redis_client"
  ],
  "tests/test_reusable_query.py::test_reused_spreadsheet_query_reports_failure_honestly": [
   "app/services/router_service.py: _run_reused_spreadsheet_query, _push_router_event, _visible_spreadsheet_tables, _decide_output_format",
-  "app/services/stream_manager.py: StepStreamManager.push_step"
+  "app/services/stream_manager.py: StepStreamManager._receive, StepStreamManager.push_step, _broadcast, _redis_client"
  ],
  "tests/test_router_llm.py::test_llama_with_env_openai_key_uses_gpt_4o_mini_router": [
   "app/services/router_llm.py: select_router_model, resolve_openai_key, is_local_model, RouterModel.supports_tools"
@@ -2158,17 +2182,18 @@
   "app/routes/user_model_pipeline_routes.py: auto_fill_pipeline, get_model_recommendations, _get_user_id"
  ],
  "tests/test_settings_models_and_logs.py::test_auto_fill_without_signing_in_is_refused": [
-  "app/models/user_model_pipeline.py: UserModelPipeline.to_dict",
-  "app/services/model_registry_service.py: get_recommendations_for_preset",
-  "app/routes/user_model_pipeline_routes.py: auto_fill_pipeline, _get_user_id"
+  "app/routes/user_model_pipeline_routes.py: _get_user_id, auto_fill_pipeline",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_settings_models_and_logs.py::test_chat_rate_limit_returns_429": [
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/conversation_context.py: record_exchange, summarize_response, load_recent_turns, _clip",
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, budget_exceeded_message, _bare_model",
+  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
  ],
  "tests/test_settings_models_and_logs.py::test_company_data_isolation": [
-  "app/routes/api_routes.py: delete_tool",
-  "app/routes/datasource_routes.py: can_view_datasource, delete_datasource, update_datasource_description, process_unstructured_file",
-  "app/utils/crypto.py: decrypt"
+  "app/models/api_connector.py: owner_key_of",
+  "app/routes/api_routes.py: delete_tool, _company_tool",
+  "app/routes/datasource_routes.py: can_view_datasource, delete_datasource, update_datasource_description, process_unstructured_file"
  ],
  "tests/test_settings_models_and_logs.py::test_create_edit_and_delete_a_model": [
   "app/models/model_config.py: ModelConfiguration.to_dict, ModelConfiguration.public_settings",
@@ -2177,18 +2202,18 @@
  ],
  "tests/test_settings_models_and_logs.py::test_daily_budget_stops_further_ai_calls": [
   "app/routes/resource_mapping_routes.py: create_mapping, _resource_lookup, _parse_budget",
-  "app/services/conversation_context.py: record_exchange, summarize_response, load_recent_turns, _clip",
+  "app/services/model_config_access_service.py: get_user_model_configurations, get_budget_status, get_daily_usage, configuration_for_model",
   "app/utils/decorators.py: admin_required.decorated_function"
  ],
  "tests/test_settings_models_and_logs.py::test_each_ai_call_is_logged_with_tokens_and_cost": [
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost",
-  "app/services/rag_config.py: load_rag_config"
+  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost"
  ],
  "tests/test_settings_models_and_logs.py::test_edit_a_source_description": [
   "app/routes/datasource_routes.py: get_visible_datasources, update_datasource_description, get_datasources, get_visible_datasources._creator",
-  "app/services/automated_metamind.py: _load_cached_visible_databases, _apply_db_column_intelligence, _visible_resource_ids, _visible_postgresql_connections",
-  "app/models/file_resource.py: rag_document_filter"
+  "app/models/file_resource.py: rag_document_filter",
+  "app/services/automated_metamind.py: _load_cached_visible_databases, _apply_db_column_intelligence, _visible_resource_ids, _visible_postgresql_connections"
  ],
  "tests/test_settings_models_and_logs.py::test_global_default_selection_is_used_when_no_model_is_named": [
   "app/models/model_config.py: ModelConfiguration.to_dict, ModelConfiguration.public_settings",
@@ -2201,17 +2226,18 @@
   "app/routes/resource_mapping_routes.py: create_mapping, _resource_lookup"
  ],
  "tests/test_settings_models_and_logs.py::test_invalid_document_search_values_are_rejected": [
-  "app/routes/settings_routes.py: update_rag_config, _deep_merge",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/settings_routes.py: _rag_config_errors, update_rag_config, _deep_merge",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_settings_models_and_logs.py::test_no_secrets_in_logs": [
   "app/services/conversation_context.py: record_exchange, summarize_response, load_recent_turns, _clip",
-  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id",
-  "app/routes/auth_routes.py: login"
+  "app/services/model_config_access_service.py: get_user_model_configurations, get_budget_status, get_daily_usage, configuration_for_model",
+  "app/routes/model_config_routes.py: _resolve_company_context, _resolve_user_id"
  ],
  "tests/test_settings_models_and_logs.py::test_normal_user_cannot_change_the_shared_document_search_settings": [
-  "app/routes/settings_routes.py: update_rag_config, _deep_merge",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/settings_routes.py: update_rag_config",
+  "app/utils/decorators.py: is_superadmin",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_settings_models_and_logs.py::test_query_logs_admin_sees_company_user_sees_own": [
   "app/models/query_log.py: QueryLog.to_dict",
@@ -2220,30 +2246,30 @@
  ],
  "tests/test_settings_models_and_logs.py::test_save_and_read_query_instructions": [
   "app/routes/settings_routes.py: update_query_instructions, get_query_instructions",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_settings_models_and_logs.py::test_saving_writes_the_yaml_file": [
-  "app/routes/settings_routes.py: update_rag_config, _deep_merge, get_rag_config",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/settings_routes.py: update_rag_config, _rag_config_errors, _deep_merge, get_rag_config",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_settings_models_and_logs.py::test_spend_is_recorded_per_model_configuration": [
+  "app/services/model_config_access_service.py: get_user_model_configurations, configuration_for_model, _bare_model",
   "app/utils/llm_call_codes.py: _next_sequence_number, generate_call_code",
-  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost",
-  "app/services/rag_config.py: load_rag_config"
+  "app/services/llm_call_logger.py: _write_llm_call_log, tracked_invoke, record_llm_call, compute_cost"
  ],
  "tests/test_settings_models_and_logs.py::test_user_without_a_grant_cannot_use_the_company_model": [
-  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.same_company, resolve_model_credentials.settings_of",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/chat_routes.py: resolve_model_credentials, resolve_model_credentials.settings_of",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_sharing_and_connections.py::test_admin_of_another_company_cannot_grant": [
   "app/routes/resource_mapping_routes.py: create_mapping, _resource_lookup",
   "app/utils/decorators.py: admin_required.decorated_function",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_sharing_and_connections.py::test_another_user_cannot_test_your_connection": [
-  "app/utils/crypto.py: decrypt",
-  "app/routes/database_routes.py: test_database_connection",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/database_routes.py: test_database_connection, _can_view_connection",
+  "app/models/resource_scope.py: is_session_local",
+  "app/utils/auth_helpers.py: get_current_user"
  ],
  "tests/test_sharing_and_connections.py::test_bulk_grant_to_several_users": [
   "app/routes/resource_mapping_routes.py: create_mappings_bulk, _resource_lookup",
@@ -2267,7 +2293,7 @@
  ],
  "tests/test_sharing_and_connections.py::test_normal_user_cannot_grant": [
   "app/utils/decorators.py: admin_required.decorated_function",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_sharing_and_connections.py::test_only_creator_or_company_admin_may_edit_or_delete": [
   "app/routes/database_routes.py: update_database_connection, serialize_connection, delete_database_connection, _can_modify_connection",
@@ -2277,7 +2303,7 @@
  "tests/test_sharing_and_connections.py::test_password_is_not_returned_to_the_browser": [
   "app/routes/database_routes.py: get_databases, serialize_connection, get_database, _can_view_connection",
   "app/utils/auth_helpers.py: get_current_user",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_sharing_and_connections.py::test_revoke_a_grant": [
   "app/routes/resource_mapping_routes.py: create_mapping, delete_mapping, _resource_lookup",
@@ -2415,12 +2441,12 @@
   "app/services/column_intelligence.py: normalize_numeric_text, profile_column, apply_profiles, _parse_numeric_text"
  ],
  "tests/test_spreadsheets_and_documents.py::test_csv_in_utf16_or_windows_1252_is_read_correctly": [
-  "app/services/spreadsheet_header_detection.py: detect_header_row, read_tabular_upload, _is_blank, _is_label"
+  "app/services/spreadsheet_header_detection.py: read_tabular_upload, detect_header_row, decode_csv_bytes, _split_footer_notes"
  ],
  "tests/test_spreadsheets_and_documents.py::test_delete_a_spreadsheet": [
   "app/services/spreadsheet_service.py: save_table, delete_connection_tables, column_stats, schema_metadata_for",
-  "app/services/automated_metamind.py: introspect_spreadsheets, _visible_resource_ids, _sync_spreadsheet_connection_records, _visible_filter",
-  "app/services/spreadsheet_header_detection.py: read_tabular_upload, _split_footer_notes, _tidy, detect_header_row"
+  "app/services/spreadsheet_header_detection.py: read_tabular_upload, _split_footer_notes, _tidy, detect_header_row",
+  "app/services/automated_metamind.py: introspect_spreadsheets, _sync_spreadsheet_connection_records, _visible_resource_ids, _visible_filter"
  ],
  "tests/test_spreadsheets_and_documents.py::test_delete_removes_the_indexed_pieces": [
   "app/services/llm_service.py: LLMService.process_to_embeddings, LLMService._extract_docx_images, LLMService.delete_document_vectors",
@@ -2429,16 +2455,16 @@
  ],
  "tests/test_spreadsheets_and_documents.py::test_merged_header_cells_and_empty_sheet": [
   "app/services/spreadsheet_service.py: save_table, column_stats, _sanitize_for_parquet, schema_metadata_for",
-  "app/services/spreadsheet_header_detection.py: detect_header_row, read_tabular_upload, _split_footer_notes, _tidy",
+  "app/services/spreadsheet_header_detection.py: read_tabular_upload, detect_header_row, _split_footer_notes, _tidy",
   "app/services/column_intelligence.py: profile_column, normalize_numeric_text, apply_profiles, _parse_numeric_text"
  ],
  "tests/test_spreadsheets_and_documents.py::test_password_protected_workbook_gives_a_clear_message": [
-  "app/services/spreadsheet_header_detection.py: read_tabular_upload",
+  "app/services/spreadsheet_header_detection.py: read_tabular_upload, _is_password_protected",
   "app/routes/database_routes.py: create_excel_database, _clean_text, create_spreadsheet_connections",
   "app/utils/auth_helpers.py: get_current_user"
  ],
  "tests/test_spreadsheets_and_documents.py::test_reprocess_replaces_old_pieces": [
-  "app/services/llm_service.py: LLMService.process_to_embeddings, LLMService._extract_docx_images",
+  "app/services/llm_service.py: LLMService.process_to_embeddings, LLMService._extract_docx_images, LLMService.delete_document_vectors",
   "app/services/ingestion/document_loader.py: load_document",
   "app/services/file_processing_service.py: process_file_resource, _match_extension"
  ],
@@ -2453,7 +2479,7 @@
   "app/utils/auth_helpers.py: get_current_user"
  ],
  "tests/test_spreadsheets_and_documents.py::test_upload_and_process_a_pdf_or_word_file": [
-  "app/services/llm_service.py: LLMService.process_to_embeddings, LLMService._extract_docx_images",
+  "app/services/llm_service.py: LLMService.process_to_embeddings, LLMService._extract_docx_images, LLMService.delete_document_vectors",
   "app/services/ingestion/document_loader.py: _ocr_scanned_pdf_pages, load_document",
   "app/services/file_processing_service.py: process_file_resource, _match_extension"
  ],
@@ -2661,28 +2687,33 @@
   "app/services/visual_bundle/tab_namer.py: trend, time_heatmap, relationship, ranking"
  ],
  "tests/test_warehouse.py::test_another_user_cannot_generate_with_your_warehouse_target": [
-  "app/services/warehouse_generator.py: _build_table_metadata, generate_script, _apply_mapping, _discovered_list",
-  "app/routes/warehouse_routes.py: generate_warehouse_script, _is_warehouse_target",
-  "app/utils/crypto.py: decrypt"
+  "app/routes/warehouse_routes.py: generate_warehouse_script, _allowed_target",
+  "app/routes/database_routes.py: _can_modify_connection",
+  "app/models/resource_scope.py: is_session_local"
  ],
  "tests/test_warehouse.py::test_execution_is_safe": [
-  "app/services/warehouse_generator.py: execute_script",
-  "app/routes/warehouse_routes.py: execute_warehouse_script",
-  "app/utils/auth_helpers.py: get_current_user"
+  "app/routes/warehouse_routes.py: execute_warehouse_script, verify_script",
+  "app/utils/auth_helpers.py: get_current_user",
+  "app/services/db_bootstrap.py: scope_api_names_per_company, sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing"
  ],
  "tests/test_warehouse.py::test_load_history_is_listed": [
-  "app/routes/warehouse_routes.py: warehouse_history, _is_warehouse_target",
+  "app/routes/warehouse_routes.py: warehouse_history, _allowed_target, _is_warehouse_target",
   "app/utils/crypto.py: decrypt",
-  "app/services/db_bootstrap.py: sync_missing_columns, drop_removed_tables, _create_postgres_database_if_missing, schema_bootstrap_lock"
+  "app/routes/database_routes.py: _can_modify_connection"
+ ],
+ "tests/test_warehouse.py::test_only_an_unchanged_generated_script_can_be_executed": [
+  "app/services/warehouse_generator.py: _build_table_metadata, generate_script, _apply_mapping, _discovered_list",
+  "app/routes/warehouse_routes.py: generate_warehouse_script, execute_warehouse_script, _signature, _allowed_target",
+  "app/utils/crypto.py: decrypt"
  ],
  "tests/test_warehouse.py::test_script_generation": [
   "app/services/warehouse_generator.py: _build_table_metadata, generate_script, _apply_mapping, _discovered_list",
-  "app/routes/warehouse_routes.py: generate_warehouse_script, warehouse_tables, _is_warehouse_target",
+  "app/routes/warehouse_routes.py: generate_warehouse_script, _signature, _allowed_target, warehouse_tables",
   "app/utils/crypto.py: decrypt"
  ],
  "tests/test_warehouse.py::test_table_groups_mapping_and_history": [
   "app/services/warehouse_generator.py: get_table_groups, save_table_groups, save_table_mapping, _discovered_list",
-  "app/routes/warehouse_routes.py: get_warehouse_mapping, save_warehouse_mapping, save_warehouse_table_groups, warehouse_table_groups",
-  "app/utils/auth_helpers.py: get_current_user"
+  "app/routes/warehouse_routes.py: get_warehouse_mapping, save_warehouse_table_groups, save_warehouse_mapping, warehouse_table_groups",
+  "app/routes/database_routes.py: _can_modify_connection"
  ]
 }

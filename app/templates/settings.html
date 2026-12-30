@@ -401,7 +401,10 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ instructions })
             });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.error || `HTTP ${res.status}`);
+            }
             statusEl.textContent = '✓ Saved';
             statusEl.style.color = 'var(--accent-green)';
         } catch (e) {
@@ -425,7 +428,10 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(updates)
             });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.error || `HTTP ${res.status}`);
+            }
             statusEl.textContent = '✓ Saved — restart the server for changes to take effect';
             statusEl.style.color = 'var(--accent-green)';
         } catch (e) {

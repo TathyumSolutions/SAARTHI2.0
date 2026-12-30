@@ -122,3 +122,36 @@ def resolve_configuration_for_user(user_id, company_code=None, provider=None, mo
                 if not get_budget_status(user_id, cfg.id)['exceeded']:
                     return cfg
     return None
+
+
+def _bare_model(name):
+    return str(name or '').split('://', 1)[-1].strip().lower()
+
+
+def configuration_for_model(user_id, model_name):
+    """The ModelConfiguration this user's call to `model_name` runs on: their
+    own configuration of that model first, else one granted to them. None
+    when they have none (e.g. a server-wide default model)."""
+    if user_id is None or not model_name:
+        return None
+    wanted = _bare_model(model_name)
+    own, granted = [], []
+    for cfg in get_user_model_configurations(user_id):
+        if _bare_model(cfg.model) == wanted:
+            (own if cfg.user_id == user_id else granted).append(cfg)
+    return (own + granted)[0] if (own or granted) else None
+
+
+def budget_exceeded_message(user_id, model_name):
+    """A message for the user when today's budget for this model is used up,
+    else None. Only a granted configuration with a daily budget can run out;
+    a user's own configuration has no cap."""
+    cfg = configuration_for_model(user_id, model_name)
+    if cfg is None:
+        return None
+    status = get_budget_status(user_id, cfg.id)
+    if not status['exceeded']:
+        return None
+    return (f"Today's AI budget for {cfg.name or cfg.model} is used up "
+            f"({status['used_today']:.2f} of {status['daily_budget']:.2f} {status['budget_currency']}). "
+            "It resets tomorrow - or ask your admin to raise it.")

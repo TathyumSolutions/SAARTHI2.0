@@ -32,6 +32,47 @@ from app.utils.crypto import decrypt
 bp = Blueprint("warehouse", __name__)
 
 
+def _allowed_target(target_connection_id):
+    """The warehouse target with this id, only if the signed-in user may
+    use it: its creator or an admin of its company. Anyone else gets None,
+    which every route reports as "not found" - the generated script holds
+    the target's password, and a run writes to the target."""
+    from app.routes.database_routes import _can_modify_connection
+    connection = DatabaseConnection.query.get(target_connection_id)
+    user = get_current_user()
+    if not connection or not user or not _can_modify_connection(user, connection):
+        return None
+    return connection
+
+
+SIGNATURE_PREFIX = "# saarthi-signature: "
+
+
+def _signature(script_text: str, user_id: int) -> str:
+    import hashlib
+    import hmac
+    from flask import current_app
+    body = script_text.replace("\r\n", "\n").rstrip("\n")
+    key = str(current_app.config.get("SECRET_KEY") or "").encode("utf-8")
+    return hmac.new(key, f"{user_id}\n{body}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def sign_script(script_text: str, user_id: int) -> str:
+    """Adds a last comment line that proves Saarthi generated this script
+    for this user, unchanged."""
+    body = script_text.replace("\r\n", "\n").rstrip("\n")
+    return f"{body}\n{SIGNATURE_PREFIX}{_signature(body, user_id)}\n"
+
+
+def verify_script(script_text: str, user_id: int) -> bool:
+    import hmac
+    lines = script_text.replace("\r\n", "\n").rstrip("\n").split("\n")
+    if not lines or not lines[-1].startswith(SIGNATURE_PREFIX):
+        return False
+    given = lines[-1][len(SIGNATURE_PREFIX):].strip()
+    return hmac.compare_digest(given, _signature("\n".join(lines[:-1]), user_id))
+
+
 def _is_warehouse_target(connection: DatabaseConnection) -> bool:
     config = connection.config or {}
     return isinstance(config, dict) and config.get("role") == "warehouse_target"
@@ -100,7 +141,7 @@ def warehouse_history():
 
         target_connection = None
         if target_connection_id:
-            target_connection = DatabaseConnection.query.get(target_connection_id)
+            target_connection = _allowed_target(target_connection_id)
         else:
             all_connections = DatabaseConnection.query.order_by(DatabaseConnection.updated_at.desc()).all()
             target_connection = next((conn for conn in all_connections if _is_warehouse_target(conn)), None)
@@ -188,7 +229,7 @@ def generate_warehouse_script():
         if not target_connection_id:
             return jsonify({"error": "target_connection_id is required"}), 400
 
-        target_connection = DatabaseConnection.query.get(target_connection_id)
+        target_connection = _allowed_target(target_connection_id)
         if not target_connection:
             return jsonify({"error": "Target connection not found"}), 404
 
@@ -204,6 +245,7 @@ def generate_warehouse_script():
             user_id=current_user.id,
         )
 
+        script = sign_script(script, current_user.id)
         return send_file(
             io.BytesIO(script.encode("utf-8")),
             mimetype="text/x-python",
@@ -237,7 +279,7 @@ def run_warehouse():
         if not target_connection_id:
             return jsonify({"error": "target_connection_id is required"}), 400
 
-        target_connection = DatabaseConnection.query.get(target_connection_id)
+        target_connection = _allowed_target(target_connection_id)
         if not target_connection:
             return jsonify({"error": "Target connection not found"}), 404
         if not _is_warehouse_target(target_connection):
@@ -269,7 +311,7 @@ def warehouse_health():
         if not target_connection_id:
             return jsonify({"error": "target_connection_id is required"}), 400
 
-        target_connection = DatabaseConnection.query.get(target_connection_id)
+        target_connection = _allowed_target(target_connection_id)
         if not target_connection:
             return jsonify({"error": "Target connection not found"}), 404
         if not _is_warehouse_target(target_connection):
@@ -291,7 +333,7 @@ def warehouse_health_script():
         if not target_connection_id:
             return jsonify({"error": "target_connection_id is required"}), 400
 
-        target_connection = DatabaseConnection.query.get(target_connection_id)
+        target_connection = _allowed_target(target_connection_id)
         if not target_connection:
             return jsonify({"error": "Target connection not found"}), 404
         if not _is_warehouse_target(target_connection):
@@ -340,7 +382,7 @@ def warehouse_table_groups():
     try:
         target_connection_id = request.args.get("target_connection_id", type=int)
         target_connection = (
-            DatabaseConnection.query.get(target_connection_id) if target_connection_id else None
+            _allowed_target(target_connection_id) if target_connection_id else None
         )
         return jsonify(get_table_groups(target_connection, current_user.id)), 200
     except WarehouseGenerationError as exc:
@@ -366,7 +408,7 @@ def save_warehouse_table_groups():
         if not target_connection_id:
             return jsonify({"error": "target_connection_id is required"}), 400
 
-        target_connection = DatabaseConnection.query.get(target_connection_id)
+        target_connection = _allowed_target(target_connection_id)
         if not target_connection:
             return jsonify({"error": "Target connection not found"}), 404
         if not _is_warehouse_target(target_connection):
@@ -390,7 +432,7 @@ def get_warehouse_mapping(target_table_name):
     try:
         target_connection_id = request.args.get("target_connection_id", type=int)
         target_connection = (
-            DatabaseConnection.query.get(target_connection_id) if target_connection_id else None
+            _allowed_target(target_connection_id) if target_connection_id else None
         )
 
         groups = get_table_groups(target_connection, current_user.id)["groups"]
@@ -443,7 +485,7 @@ def save_warehouse_mapping(target_table_name):
         if not target_connection_id:
             return jsonify({"error": "target_connection_id is required"}), 400
 
-        target_connection = DatabaseConnection.query.get(target_connection_id)
+        target_connection = _allowed_target(target_connection_id)
         if not target_connection:
             return jsonify({"error": "Target connection not found"}), 404
         if not _is_warehouse_target(target_connection):
@@ -467,7 +509,7 @@ def suggest_warehouse_mapping(target_table_name):
     try:
         target_connection_id = request.args.get("target_connection_id", type=int)
         target_connection = (
-            DatabaseConnection.query.get(target_connection_id) if target_connection_id else None
+            _allowed_target(target_connection_id) if target_connection_id else None
         )
         groups = get_table_groups(target_connection, current_user.id)["groups"]
         group = groups.get(target_table_name)
@@ -486,12 +528,11 @@ def suggest_warehouse_mapping(target_table_name):
 @bp.route("/api/warehouse/execute-script", methods=["POST"])
 @jwt_required()
 def execute_warehouse_script():
-    """Runs a warehouse ETL script - either the one just generated, or a
-    copy the user downloaded, hand-edited outside the app, and uploaded
-    back - as its own subprocess (see execute_script()'s docstring for the
-    trust boundary this crosses: this route does run arbitrary script
-    text, on purpose, as the escape hatch for manual edits generate_script()
-    itself can't express)."""
+    """Runs a warehouse ETL script as its own subprocess - only one that
+    Saarthi generated for this same user and that is unchanged (its last
+    line carries a signature, see sign_script()). Hand-edited or foreign
+    script text is refused: running it would let any signed-in user run
+    any code on the server."""
     current_user = get_current_user()
     if not current_user:
         return jsonify({"error": "Authentication required"}), 401
@@ -500,6 +541,13 @@ def execute_warehouse_script():
         script_text = data.get("script")
         if not script_text or not isinstance(script_text, str) or not script_text.strip():
             return jsonify({"error": "script is required"}), 400
+
+        # Only a script Saarthi generated for this user, unchanged, may run
+        # on the server. Anything else (hand-edited, or someone else's text)
+        # could run any code - edit the job settings and use Run instead.
+        if not verify_script(script_text, current_user.id):
+            return jsonify({"error": "Only an unchanged script generated by Saarthi for you can be executed. "
+                                     "To change what it does, adjust the job and use Run, or generate the script again."}), 400
 
         result = execute_script(script_text)
         status_code = 200 if (result["exit_code"] == 0 and not result["timed_out"]) else 422

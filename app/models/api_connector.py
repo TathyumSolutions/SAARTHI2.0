@@ -7,13 +7,25 @@ from app import db
 from app.models.resource_scope import ResourceScopeMixin
 from datetime import datetime
 
+# Individual accounts all carry this stand-in company code; it is not a
+# real company, so their APIs are owned by the person who created them.
+NO_COMPANY_CODES = ('', 'default_company')
+
+
+def owner_key_of(company_code, user_id):
+    """Who owns an API: the creator's company, or - for an individual
+    account with no real company - the creator alone. API names are unique
+    per owner, so two companies may both have a 'rates_api'."""
+    code = str(company_code or '').strip()
+    return code if code not in NO_COMPANY_CODES else f'user:{user_id}'
+
 
 class ApiConnector(ResourceScopeMixin, db.Model):
     __bind_key__ = 'resources'
     __tablename__ = 'api_connectors'
 
     id = db.Column(db.Integer, primary_key=True)
-    integration_name = db.Column(db.String(100), unique=True, nullable=False)
+    integration_name = db.Column(db.String(100), nullable=False, index=True)
     base_url = db.Column(db.Text, nullable=False)
     endpoint = db.Column(db.Text, nullable=False)
     method = db.Column(db.String(10), nullable=False, default='GET')
@@ -51,3 +63,13 @@ class ApiConnector(ResourceScopeMixin, db.Model):
         }
         data['api_token'] = self.api_token if include_token else ('********' if self.api_token else None)
         return data
+
+
+# The SQL form of owner_key_of(): one name per company (or per individual
+# account). Existing databases get this index, in place of the old
+# server-wide unique name, from db_bootstrap.scope_api_names_per_company().
+OWNER_KEY_SQL = ("COALESCE(NULLIF(NULLIF(company_code, ''), 'default_company'), "
+                 "'user:' || CAST(created_by_user_id AS VARCHAR(20)))")
+OWNER_NAME_INDEX = 'uq_api_connectors_owner_name'
+db.Index(OWNER_NAME_INDEX, db.text(OWNER_KEY_SQL), ApiConnector.integration_name, unique=True)
+

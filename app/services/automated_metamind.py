@@ -92,7 +92,7 @@ def _apply_db_column_intelligence(tables: dict, connection=None) -> dict:
     return tables
 
 
-def enrich_db_column_semantics(connection, llm_invoke=None, max_tables: int = 40) -> int:
+def enrich_db_column_semantics(connection, llm_invoke=None, max_tables: int = 40, stats=None) -> int:
     """For a PostgreSQL connection's last-introspected tables
     (schema_metadata), asks an LLM - once per table - what each column
     means, from its name, type, sample values and the table/connection
@@ -126,7 +126,11 @@ def enrich_db_column_semantics(connection, llm_invoke=None, max_tables: int = 40
             title=table_data.get("description") or "", context=connection.description or "",
             llm_invoke=llm_invoke,
         )
+        if stats is not None:
+            stats["attempted"] = stats.get("attempted", 0) + 1
         if not semantics.get("columns"):
+            if stats is not None:
+                stats["failed"] = stats.get("failed", 0) + 1
             continue
         stored[table_name] = {"signature": signature, "columns": semantics["columns"]}
         enriched += 1
@@ -389,7 +393,7 @@ def introspect_databridge_db(db_config=None):
     return tables_out
 
 
-def enrich_table_descriptions_with_llm(db_config, connection_description=None):
+def enrich_table_descriptions_with_llm(db_config, connection_description=None, stats=None):
     """
     For every table in this connection that has no real COMMENT ON TABLE
     (so introspect_databridge_db() above would otherwise fall back to a
@@ -477,6 +481,8 @@ def enrich_table_descriptions_with_llm(db_config, connection_description=None):
                     "column names. Answer in exactly one sentence, plain business language, no preamble."
                 )
 
+                if stats is not None:
+                    stats["attempted"] = stats.get("attempted", 0) + 1
                 try:
                     response = tracked_invoke(
                         llm,
@@ -489,6 +495,9 @@ def enrich_table_descriptions_with_llm(db_config, connection_description=None):
                     description = (response.content or "").strip()
                 except Exception as e:
                     print(f"⚠️ [DB] Could not generate a description for {table_name}: {e}")
+                    if stats is not None:
+                        stats["failed"] = stats.get("failed", 0) + 1
+                        stats["error"] = str(e)
                     continue
 
                 if not description:

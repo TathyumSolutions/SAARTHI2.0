@@ -119,6 +119,42 @@ def _tidy(df: pd.DataFrame) -> pd.DataFrame:
     return df[keep].reset_index(drop=True)
 
 
+PASSWORD_PROTECTED_MESSAGE = ("This workbook is password protected. Open it in Excel, remove the password "
+                              "(File > Info > Protect Workbook), save it and upload it again.")
+
+# Start of an OLE2 compound file: what .xls files are, and what Excel
+# wraps an .xlsx in when it is saved with a password to open.
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def _is_password_protected(data: bytes, name: str) -> bool:
+    if not data.startswith(_OLE_MAGIC):
+        return False
+    if name.endswith(".xlsx"):
+        return True  # a real .xlsx is a zip; an OLE one is the encrypted wrapper
+    # An encrypted .xls, or an encrypted .xlsx renamed to .xls.
+    return b"E\x00n\x00c\x00r\x00y\x00p\x00t\x00i\x00o\x00n\x00I\x00n\x00f\x00o" in data[:65536]
+
+
+def decode_csv_bytes(data: bytes) -> str:
+    """CSV text from an upload in the encodings Excel and other tools save:
+    UTF-8 (with or without BOM), UTF-16 (with BOM, or without one when the
+    bytes are full of zeros) and Windows-1252 as the last resort."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        return data[3:].decode("utf-8", errors="replace")
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    sample = data[:4096]
+    if sample and sample.count(b"\x00") > len(sample) // 4:
+        even_zeros = sample[0::2].count(b"\x00")
+        return data.decode("utf-16-be" if even_zeros > sample[1::2].count(b"\x00") else "utf-16-le", errors="replace")
+    return data.decode("cp1252", errors="replace")
+
+
 def read_tabular_upload(data: bytes, filename: str) -> Tuple[Dict[Optional[str], pd.DataFrame], Dict[Optional[str], Dict[str, Any]]]:
     """Reads an uploaded .csv/.xlsx/.xls file's bytes. Returns
     ({sheet_name: DataFrame}, {sheet_name: {"header_row": 1-based row,
@@ -132,10 +168,10 @@ def read_tabular_upload(data: bytes, filename: str) -> Tuple[Dict[Optional[str],
     if name.endswith(".csv"):
         # csv.reader rather than pandas for the scan: pandas refuses a CSV
         # whose title line has fewer fields than the table below it.
-        text = data.decode("utf-8-sig", errors="replace")
+        text = decode_csv_bytes(data)
         top = [row for _, row in zip(range(HEADER_SCAN_ROWS), csv.reader(io.StringIO(text)))]
         header_row = detect_header_row(top)
-        df, notes = _split_footer_notes(pd.read_csv(io.BytesIO(data), skiprows=header_row))
+        df, notes = _split_footer_notes(pd.read_csv(io.StringIO(text), skiprows=header_row))
         sheets[None] = _tidy(df)
         info[None] = {"header_row": header_row + 1, "title": _title_text(top, header_row)}
         if notes:
@@ -143,7 +179,15 @@ def read_tabular_upload(data: bytes, filename: str) -> Tuple[Dict[Optional[str],
         return sheets, info
 
     if name.endswith((".xlsx", ".xls")):
-        raw = pd.read_excel(io.BytesIO(data), sheet_name=None, header=None, nrows=HEADER_SCAN_ROWS)
+        if _is_password_protected(data, name):
+            raise ValueError(PASSWORD_PROTECTED_MESSAGE)
+        try:
+            raw = pd.read_excel(io.BytesIO(data), sheet_name=None, header=None, nrows=HEADER_SCAN_ROWS)
+        except Exception as e:
+            if "encrypt" in str(e).lower() or "password" in str(e).lower():
+                raise ValueError(PASSWORD_PROTECTED_MESSAGE) from e
+            raise ValueError(f"This file could not be read as an Excel workbook ({type(e).__name__}). "
+                             "Open it in Excel, save it again as .xlsx and upload it again.") from e
         for sheet_name, top_df in raw.items():
             top = top_df.values.tolist()
             header_row = detect_header_row(top)

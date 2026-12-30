@@ -744,9 +744,14 @@ def test_database_connection(db_id):
     Test database connection
     Response: { "status": "success/failed", "latency_ms": 45, "error": null }
     """
+    current_user = get_current_user()
+    if not current_user:
+        return jsonify({'error': 'Authentication required'}), 401
     try:
         connection = DatabaseConnection.query.get(db_id)
-        if not connection:
+        # Only someone who may see this connection may test it: the reply
+        # (and its error text) describes the database server behind it.
+        if not connection or not _can_view_connection(current_user, connection):
             return jsonify({'error': 'Connection not found'}), 404
         
         start_time = time.time()
@@ -915,6 +920,17 @@ def run_connection_process(current_user, connection):
                 "message": f"Tables ready for queries: {described}."
             }, 200
 
+        if (connection.type or '').lower() != 'postgresql':
+            # Only PostgreSQL connections are read when answering questions
+            # today. Say so, rather than marking this one "processed".
+            message = (f"{connection.type or 'This'} databases can't be used for answers yet - only PostgreSQL "
+                       "is supported. The connection is saved, but questions will not use it.")
+            connection.status = 'error'
+            connection.error_message = message
+            db.session.commit()
+            return {"status": "error", "message": message}, 422
+
+        ai_stats = {}
         try:
             if (connection.type or '').lower() == 'postgresql':
                 # Best-effort: writes an LLM-generated description back onto
@@ -937,6 +953,7 @@ def run_connection_process(current_user, connection):
                             "password": decrypt(connection.password) if connection.password else "",
                         },
                         connection_description=connection.description,
+                        stats=ai_stats,
                     )
                 except Exception as e:
                     print(f"⚠️ Table description enrichment failed for connection {connection.id}: {e}")
@@ -956,11 +973,21 @@ def run_connection_process(current_user, connection):
                 # router config build; a failure here never blocks Process.
                 from app.services.automated_metamind import enrich_db_column_semantics
                 try:
-                    if enrich_db_column_semantics(connection):
+                    if enrich_db_column_semantics(connection, stats=ai_stats):
                         for uid in affected_user_ids:
                             generate_router_config(user_id=uid)
                 except Exception as e:
                     print(f"⚠️ Column meaning enrichment failed for connection {connection.id}: {e}")
+            if ai_stats.get("attempted") and ai_stats.get("failed", 0) >= ai_stats["attempted"]:
+                # The AI failed on every table it was asked about: the
+                # connection is not ready, and the user should know why.
+                message = ("The AI model could not describe any of this database's tables"
+                           + (f" ({ai_stats['error'][:200]})" if ai_stats.get("error") else "")
+                           + ". Check the model's key and settings under AI & Models, then Process again.")
+                connection.status = 'error'
+                connection.error_message = message
+                db.session.commit()
+                return {"status": "error", "message": message}, 502
             connection.status = 'processed'
             connection.error_message = None
             db.session.commit()

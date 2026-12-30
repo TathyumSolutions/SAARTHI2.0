@@ -58,6 +58,20 @@ def _sanitize_tool_name(name):
     return sanitized or 'tool'
 
 
+def visible_api_tools(user_id=None):
+    """Active API connectors this user may call: the ones they created
+    plus any granted to them via Resource Mapping (the same rule as the
+    Data Sources list). Without a user nothing is offered - an API never
+    reaches a chat of a user (or company) it does not belong to."""
+    if user_id is None:
+        return []
+    from app.services.automated_metamind import _visible_filter
+    return ApiConnector.query.filter(
+        _visible_filter(ApiConnector, user_id, 'api'),
+        ApiConnector.status == 'Active',
+    ).all()
+
+
 def fetch_and_translate_tools(user_id=None):
     """
     Loads active API connectors and translates them into the structured
@@ -65,7 +79,7 @@ def fetch_and_translate_tools(user_id=None):
     MCP servers that user can see (Data Sources > Integrations > MCP
     Servers) are offered too, with their real input schemas.
     """
-    tools = ApiConnector.query.filter_by(status='Active').all()
+    tools = visible_api_tools(user_id)
     mcp_tools = []
     if user_id is not None:
         from app.services import mcp_client_service
@@ -102,7 +116,7 @@ def _resolve_model_runtime_settings(model_name: str):
 
 def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='',
                                  ollama_config=None, display_query=None, system_instructions='',
-                                 feedback_context='', hint_tool_name=''):
+                                 feedback_context='', hint_tool_name='', user_id=None):
     """
     Dynamically routes queries to models, strictly enforcing tool execution,
     performs the actual API execution, and returns a fully parsed response context.
@@ -325,8 +339,10 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                 target_name, tool_args = None, {}
 
             if target_name:
+                # Only an API offered to this user - never another company's
+                # API that happens to have the same name.
                 selected_tool = next(
-                    (t for t in ApiConnector.query.filter_by(status='Active').all()
+                    (t for t in visible_api_tools(user_id)
                      if _sanitize_tool_name(t.integration_name) == target_name),
                     None
                 )

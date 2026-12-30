@@ -97,6 +97,10 @@ def ask_question(principal: GatewayPrincipal, query: str, *, channel: str,
         raise GatewayError("No model given and none is selected in Settings > Model Selection.")
     company_code = user.company_code or "default_company"
     custom_key, _ = resolve_model_credentials(model_name, company_code, user_id=user.id)
+    from app.services.model_config_access_service import budget_exceeded_message
+    budget_message = budget_exceeded_message(user.id, model_name)
+    if budget_message:
+        raise GatewayError(budget_message, status=429)
     # Each call gets its own session unless the caller continues one, so
     # concurrent outside callers never share live-step streams.
     from app.services.conversation_context import load_recent_turns, record_exchange

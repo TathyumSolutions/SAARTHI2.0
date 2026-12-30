@@ -453,9 +453,86 @@ def get_suggestions():
     Get query suggestions based on context
     Request: { "partial_query": "Show me", "database_id": 1 }
     Response: { "suggestions": ["Show me top customers", "Show me revenue trends"] }
+
+    No AI call: suggestions come from this user's own earlier questions,
+    then from the data sources they can see (database and spreadsheet
+    tables, documents), and finally a few general starters - filtered by
+    what has been typed so far.
     """
-    # TODO: Implement get suggestions logic
-    pass
+    current_user = get_current_user()
+    if not current_user:
+        return jsonify({"error": "Authentication required", "suggestions": []}), 401
+    data = request.get_json(silent=True) or {}
+    partial = str(data.get('partial_query') or '').strip()
+    try:
+        limit = max(1, min(int(data.get('limit') or 8), 20))
+    except (TypeError, ValueError):
+        limit = 8
+    database_id = data.get('database_id')
+    return jsonify({"suggestions": build_suggestions(current_user, partial, limit, database_id)})
+
+
+GENERAL_STARTERS = (
+    "What data sources can I ask about?",
+    "Show me a summary of my data",
+    "Show me the latest records",
+    "How many records do we have in total?",
+)
+
+
+def build_suggestions(user, partial='', limit=8, database_id=None):
+    from app.models.database_connection import DatabaseConnection
+    from app.models.file_resource import FileResource
+    from app.models.resource_mapping import ResourceMapping
+    from app.models.resource_scope import visibility_filter
+
+    candidates = []
+    # 1. Questions this user asked before, newest first.
+    for (question,) in (db.session.query(QueryLog.question)
+                        .filter(QueryLog.user_id == user.id, QueryLog.question.isnot(None))
+                        .order_by(QueryLog.id.desc()).limit(200)):
+        candidates.append(question.strip())
+
+    granted = {}
+    for m in ResourceMapping.query.filter_by(user_id=user.id).all():
+        granted.setdefault(m.resource_type, set()).add(m.resource_id)
+
+    # 2. Tables of the databases and spreadsheets this user can see.
+    connections = DatabaseConnection.query.filter(
+        visibility_filter(DatabaseConnection, user.id, granted.get('database'))).all()
+    for conn in connections:
+        if database_id and str(conn.id) != str(database_id):
+            continue
+        tables = list((conn.schema_metadata or {}).keys())[:10] if isinstance(conn.schema_metadata, dict) else []
+        for table in tables or [conn.name]:
+            label = str(table).replace('_', ' ')
+            candidates += [f"Show me the top 10 {label}", f"How many {label} are there?",
+                           f"Show me {label} by month"]
+
+    # 3. Documents this user can see.
+    for doc in FileResource.query.filter(
+            visibility_filter(FileResource, user.id, granted.get('file'))).limit(20).all():
+        if doc.file_name and not doc.file_name.lower().endswith(('.csv', '.xlsx', '.xls')):
+            candidates.append(f"Summarise {doc.file_name}")
+
+    candidates += list(GENERAL_STARTERS)
+
+    seen, out = set(), []
+    needle = partial.lower()
+    for text in candidates:
+        key = text.lower()
+        if not text or key in seen or (needle and needle not in key):
+            continue
+        seen.add(key)
+        out.append(text)
+        if len(out) >= limit:
+            return out
+    # Nothing matched what was typed: complete it with the general starters.
+    if needle and not out:
+        for text in GENERAL_STARTERS:
+            rest = text[len(partial):] if text.lower().startswith(needle) else ''
+            out.append(partial + rest if rest else f"{partial} {text[0].lower()}{text[1:]}")
+    return out[:limit]
 
 @bp.route('/stream', methods=['POST'])
 @jwt_required()
@@ -477,9 +554,11 @@ def resolve_model_credentials(model_name, company_code, custom_key='', model_bas
 
     The browser never holds a model's key (ModelConfiguration.to_dict()
     leaves it out), so the key is always looked up here, for any model id.
-    A key is only taken from a configuration saved by this user or by their
-    company - never from another company's row. The base URL (not a secret)
-    may still come from any row with that model id, as before.
+    A key is only taken from a configuration this user saved, or one an
+    admin granted to them in Resource Mapping (resource_type 'llm') - being
+    in the same company is not enough, and another company's row is never
+    used. The base URL (not a secret) may still come from any row with that
+    model id, as before.
     """
     if not model_name:
         return custom_key, model_base_url
@@ -490,17 +569,13 @@ def resolve_model_credentials(model_name, company_code, custom_key='', model_bas
     def settings_of(row):
         return row.settings if isinstance(row.settings, dict) else {}
 
-    # Individual accounts all get the stand-in code 'default_company': that
-    # is not a real company, so it never makes two people's keys shared.
-    company = str(company_code or '').strip()
-    real_company = company and company != 'default_company'
-
-    def same_company(row):
-        saved = str(row.company_code or settings_of(row).get('company_code') or '').strip()
-        return bool(real_company) and saved == company
-
     own = [r for r in config_rows if user_id is not None and r.user_id == user_id]
-    shared = [r for r in config_rows if same_company(r)]
+    granted_ids = set()
+    if user_id is not None:
+        from app.models.resource_mapping import ResourceMapping
+        granted_ids = {m.resource_id for m in ResourceMapping.query.filter_by(
+            resource_type='llm', user_id=user_id).all()}
+    shared = [r for r in config_rows if r.id in granted_ids]
     trusted = own + [r for r in shared if r not in own]
 
     if not custom_key:
@@ -568,6 +643,15 @@ def send_message():
         company_code = current_user.company_code if current_user else None
         if current_user:
             system_instructions = current_user.effective_query_instructions(system_instructions)
+
+        # A daily budget an admin set on this model (Resource Mapping) is
+        # checked before anything is sent to the AI.
+        from app.services.model_config_access_service import budget_exceeded_message
+        budget_message = budget_exceeded_message(current_user.id, model_name) if current_user else None
+        if budget_message:
+            return jsonify({"status": "budget_exceeded", "error": budget_message,
+                            "response": {"answer": budget_message, "router_decision": "BUDGET"},
+                            "session_id": session_id, "suggestions": []}), 429
 
         # Earlier turns of this chat, read server-side and only for this
         # user - so a follow-up ("and for 2023?") is answered in context.

@@ -125,6 +125,15 @@ def _write_llm_call_log(*, purpose, model_name, provider, prompt_text, response_
         if total_tokens is None and (prompt_tokens is not None or completion_tokens is not None):
             total_tokens = (prompt_tokens or 0) + (completion_tokens or 0)
         cost = compute_cost(model_name, prompt_tokens, completion_tokens) if status == "success" else 0.0
+        if model_configuration_id is None and user_id is not None:
+            # Link the spend to the user's configuration of this model, so
+            # daily budgets and per-model cost reports add up.
+            try:
+                from app.services.model_config_access_service import configuration_for_model
+                cfg_row = configuration_for_model(user_id, model_name)
+                model_configuration_id = cfg_row.id if cfg_row is not None else None
+            except Exception as e:
+                print(f"⚠️ [LLM-LOG] Could not find the model configuration: {e}")
 
         preview_limit = int(cfg.get("preview_max_chars", 2000) or 2000)
         log_prompts = cfg.get("log_prompts", True)

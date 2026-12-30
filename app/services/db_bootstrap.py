@@ -224,3 +224,41 @@ def drop_removed_tables(db, table_names):
                     conn.execute(text(f'DROP TABLE IF EXISTS "{table_name}"'))
             except Exception as e:
                 print(f"[DB Bootstrap] Could not drop '{table_name}' on bind '{bind_key}': {e}")
+
+
+def scope_api_names_per_company(db):
+    """
+    API integration names used to be unique across the whole server, so a
+    second company saving a 'rates_api' overwrote the first company's.
+    Names are now unique per owner (the creator's company code, or the
+    creator alone for an individual account - see
+    app/models/api_connector.py). create_all() builds the new index on a
+    fresh table; this swaps it in on a database that already has the old
+    server-wide unique constraint. Safe to run on every start.
+    """
+    from sqlalchemy import inspect, text
+    from app.models.api_connector import ApiConnector, OWNER_KEY_SQL, OWNER_NAME_INDEX
+
+    table = ApiConnector.__tablename__
+    engine = db.engines[ApiConnector.__bind_key__]
+    try:
+        inspector = inspect(engine)
+        if table not in inspector.get_table_names():
+            return
+        if engine.dialect.name == 'postgresql':
+            for uc in inspector.get_unique_constraints(table):
+                if uc.get('column_names') == ['integration_name']:
+                    with engine.begin() as conn:
+                        conn.execute(text(f'ALTER TABLE "{table}" DROP CONSTRAINT "{uc["name"]}"'))
+                    print(f"[DB Bootstrap] Dropped server-wide unique name on {table}")
+        for ix in inspector.get_indexes(table):
+            if ix.get('unique') and ix.get('column_names') == ['integration_name']:
+                with engine.begin() as conn:
+                    conn.execute(text(f'DROP INDEX "{ix["name"]}"'))
+        with engine.begin() as conn:
+            conn.execute(text(
+                f'CREATE UNIQUE INDEX IF NOT EXISTS "{OWNER_NAME_INDEX}" '
+                f'ON "{table}" ({OWNER_KEY_SQL}, integration_name)'
+            ))
+    except Exception as e:
+        print(f"[DB Bootstrap] Could not scope API names per company: {e}")

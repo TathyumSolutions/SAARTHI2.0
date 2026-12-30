@@ -57,7 +57,7 @@ def _log_call(user, cost=0.02, model="gpt-4o-mini", **fields):
 
 # ---------------------------------------------------------------- F06
 def test_daily_budget_stops_further_ai_calls(client, people, auth, fake_pipeline):
-    """Known bug: the daily budget is saved but never checked."""
+    """Was a bug (fixed 30 Dec 2026): the daily budget was saved but never checked."""
     admin, bob = people["admin"], people["bob"]
     model = make_model(admin)
     client.post("/api/resource-mapping", headers=auth(admin),
@@ -70,7 +70,7 @@ def test_daily_budget_stops_further_ai_calls(client, people, auth, fake_pipeline
 
 
 def test_spend_is_recorded_per_model_configuration(app, people):
-    """Known bug: no AI call passes its model configuration, so cost rows
+    """Was a bug (fixed 30 Dec 2026): no AI call passed its model configuration, so cost rows
     are never linked to one."""
     bob = people["bob"]
     config = make_model(bob, model="gpt-4o-mini")
@@ -161,7 +161,7 @@ def test_auto_fill_without_signing_in_is_refused(client, people):
 # ---------------------------------------------------------------- F39
 def test_user_without_a_grant_cannot_use_the_company_model(app, people):
     """Expected: a company model is used only by people it is granted to.
-    Today the saved key is used for anyone in the same company."""
+    Before the 30 Dec 2026 fix the saved key was used for anyone in the same company."""
     from app.routes.chat_routes import resolve_model_credentials
     make_model(people["admin"], model="gpt-4o", settings={"custom_key": "sk-company-key"})
     key, _ = resolve_model_credentials("gpt-4o", "ACME", user_id=people["bob"].id)

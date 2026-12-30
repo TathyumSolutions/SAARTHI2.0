@@ -65,13 +65,35 @@ def test_another_user_cannot_generate_with_your_warehouse_target(client, people,
 
 def test_execution_is_safe(client, people, auth, tmp_path):
     """Expected: only a generated script runs, only on the warehouse target,
-    after the user confirms. Today any signed-in user can send any Python
-    text and the server runs it."""
+    after the user confirms. Before the 30 Dec 2026 fix any signed-in user could send any Python
+    text and the server ran it."""
     marker = tmp_path / "ran.txt"
     script = f"open({str(marker)!r}, 'w').write('arbitrary code ran on the server')\n"
     r = client.post("/api/warehouse/execute-script", headers=auth(people["olga"]), json={"script": script})
     assert not marker.exists(), f"a normal user's own script ran on the server (HTTP {r.status_code})"
     assert r.status_code in (400, 403)
+
+
+def test_only_an_unchanged_generated_script_can_be_executed(client, people, auth, monkeypatch):
+    """A script Saarthi generated carries a signature for its user; a changed
+    copy, or the same script sent by someone else, is refused."""
+    from app.routes import warehouse_routes
+    ran = []
+    monkeypatch.setattr(warehouse_routes, "execute_script",
+                        lambda text: ran.append(text) or {"exit_code": 0, "timed_out": False, "stdout": "", "stderr": ""})
+    asha = people["asha"]
+    r = _generate(client, auth(asha), _target(asha).id)
+    assert r.status_code == 200, r.data[:300]
+    script = r.data.decode("utf-8")
+    assert script.rstrip().splitlines()[-1].startswith(warehouse_routes.SIGNATURE_PREFIX)
+    edited = script.replace("import", "import os  #", 1)
+    for who, text in (("asha", edited), ("bob", script), ("olga", script)):
+        r = client.post("/api/warehouse/execute-script", headers=auth(people[who]), json={"script": text})
+        assert r.status_code == 400 and "unchanged script" in r.json["error"], (who, r.status_code)
+    assert ran == []
+    r = client.post("/api/warehouse/execute-script", headers=auth(asha), json={"script": script.replace("\n", "\r\n")})
+    assert r.status_code == 200, r.json
+    assert len(ran) == 1
 
 
 def test_table_groups_mapping_and_history(client, people, auth):

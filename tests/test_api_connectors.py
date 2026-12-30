@@ -100,8 +100,10 @@ def test_internal_addresses_are_blocked(client, people, auth, base):
 
 def test_only_the_owner_or_company_admin_can_delete(client, people, auth):
     make_api(people["asha"])
-    for who in ("bob", "olga"):
-        assert client.delete("/api_connectors/delete_tool/rates_api", headers=auth(people[who])).status_code == 403
+    # A colleague who did not create it is refused; another company's user
+    # does not even find it - APIs belong to the creator's company.
+    assert client.delete("/api_connectors/delete_tool/rates_api", headers=auth(people["bob"])).status_code == 403
+    assert client.delete("/api_connectors/delete_tool/rates_api", headers=auth(people["olga"])).status_code == 404
     assert ApiConnector.query.count() == 1
     assert client.delete("/api_connectors/delete_tool/rates_api", headers=auth(people["admin"])).status_code == 200
 
@@ -115,12 +117,57 @@ def test_admin_of_another_company_cannot_delete_your_api(client, people, auth):
 
 
 def test_another_user_cannot_overwrite_your_api_by_reusing_its_name(client, people, auth):
-    """Saving a tool with an existing name updates that tool - without
-    checking who owns it. A user from another company can repoint your API
-    (and its stored token) at their own server."""
+    """Saving a tool with an existing name used to update that tool without
+    checking who owns it, so a user from another company could repoint your
+    API (and its stored token) at their own server. Names now belong to the
+    creator's company: the other company gets its own API instead."""
     make_api(people["asha"])
     r = client.post("/api_connectors/save_tool", headers=auth(people["olga"]),
                     json=_tool(base="https://attacker.example.net", token=""))
     assert r.status_code in (200, 403, 404), r.json
-    tool = ApiConnector.query.one()
+    tool = ApiConnector.query.filter_by(company_code=people["asha"].company_code).one()
     assert tool.base_url == "https://api.example.com", f"base URL changed to {tool.base_url} by another company's user"
+    if r.status_code == 200:
+        theirs = ApiConnector.query.filter_by(company_code=people["olga"].company_code).one()
+        assert theirs.created_by_user_id == people["olga"].id
+
+
+def test_a_colleague_cannot_overwrite_your_api_but_an_admin_can(client, people, auth):
+    make_api(people["asha"])
+    r = client.post("/api_connectors/save_tool", headers=auth(people["bob"]),
+                    json={**_tool(), "apiDescription": "changed by bob"})
+    assert r.status_code == 403 and "already exists" in r.json["message"]
+    assert ApiConnector.query.one().api_description == "Interest rates"
+    r = client.post("/api_connectors/save_tool", headers=auth(people["admin"]),
+                    json={**_tool(), "apiDescription": "changed by the admin"})
+    assert r.status_code == 200, r.json
+    assert ApiConnector.query.one().api_description == "changed by the admin"
+
+
+def test_two_companies_can_use_the_same_api_name(client, people, auth):
+    for who in ("asha", "olga"):
+        r = client.post("/api_connectors/save_tool", headers=auth(people[who]), json=_tool())
+        assert r.status_code == 200, r.json
+    rows = ApiConnector.query.order_by(ApiConnector.id).all()
+    assert [(t.company_code, t.created_by_user_id) for t in rows] == \
+        [(people["asha"].company_code, people["asha"].id), (people["olga"].company_code, people["olga"].id)]
+    # The same company still cannot have two APIs with one name.
+    import sqlalchemy
+    from app import db
+    with pytest.raises(sqlalchemy.exc.IntegrityError):
+        make_api(people["bob"])
+    db.session.rollback()
+
+
+def test_chat_only_offers_and_calls_your_companys_api(app, people):
+    """The chat's API tools are the user's own and granted APIs - never an
+    API of another company, even one with the same name."""
+    from app.services import api_services
+    mine = make_api(people["asha"])
+    theirs = make_api(people["olga"])
+    assert [t.id for t in api_services.visible_api_tools(people["asha"].id)] == [mine.id]
+    assert [t.id for t in api_services.visible_api_tools(people["olga"].id)] == [theirs.id]
+    assert api_services.visible_api_tools(people["bob"].id) == []      # same company, not granted
+    assert api_services.visible_api_tools(None) == []
+    names = [t["function"]["name"] for t in api_services.fetch_and_translate_tools(user_id=people["bob"].id)]
+    assert "rates_api" not in names

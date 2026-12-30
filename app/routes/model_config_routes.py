@@ -9,6 +9,7 @@ from app.models.model_config import ModelConfiguration
 from app.models.user import User
 from app.models.company import Company
 from app.utils.auth_helpers import get_current_user
+from app.services.audit_service import log_event
 from app.services.model_selection_service import (
     PIPELINE_STEPS,
     RECOMMENDED_PRESET_DEFINITIONS,
@@ -325,6 +326,9 @@ def save_global_model_selection():
 
     db.session.add(config)
     db.session.commit()
+    log_event('model_selection_changed', company_code=ctx['company_code'], user_id=user_id,
+              resource_type='llm', resource_id=config.id,
+              details={'main_model': main_model, 'step_overrides': step_overrides})
     return jsonify({'status': 'success'}), 200
 
 
@@ -433,6 +437,9 @@ def create_configuration():
     except Exception as e:
         db.session.rollback()
         return jsonify({"error": f"Database write failed: {str(e)}"}), 500
+    log_event('model_configuration_created', company_code=current_user.company_code, user_id=current_user.id,
+              resource_type='llm', resource_id=new_config.id,
+              details={'name': new_config.name, 'model': new_config.model, 'provider': new_config.provider})
 
     return jsonify({
         "configuration": new_config.to_dict(),
@@ -509,6 +516,9 @@ def update_configuration(config_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({"error": f"Database write failed: {str(e)}"}), 500
+    log_event('model_configuration_updated', company_code=current_user.company_code, user_id=current_user.id,
+              resource_type='llm', resource_id=config.id,
+              details={'name': config.name, 'model': config.model, 'provider': config.provider})
     return jsonify({
         "configuration": config.to_dict(),
         "message": "Configuration updated successfully."
@@ -534,11 +544,14 @@ def delete_configuration(config_id):
     try:
         if config.model in DEFAULT_SEEDED_MODEL_IDS:
             _remember_dismissed_seed(ctx, config.model)
+        deleted_model = config.model
         db.session.delete(config)
         db.session.commit()
     except Exception as e:
         db.session.rollback()
         return jsonify({"error": f"Database delete failed: {str(e)}"}), 500
+    log_event('model_configuration_deleted', company_code=current_user.company_code, user_id=current_user.id,
+              resource_type='llm', resource_id=config_id, details={'model': deleted_model})
     return jsonify({"message": f"Configuration '{config.name}' deleted successfully."}), 200
 
 @bp.route('/ollama-models', methods=['GET'])
