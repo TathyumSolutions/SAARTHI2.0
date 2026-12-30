@@ -283,7 +283,6 @@ def process_tool(integration_name):
         if not tool or not (granted or _can_modify_tool(current_user, tool)):
             return jsonify({"status": "error", "message": "This tool could not be found."}), 404
 
-        from app.models.resource_mapping import ResourceMapping
         affected_user_ids = {current_user.id, tool.created_by_user_id} | {
             m.user_id for m in ResourceMapping.query.filter_by(resource_type='api', resource_id=tool.id).all()
         }

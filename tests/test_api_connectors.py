@@ -171,3 +171,20 @@ def test_chat_only_offers_and_calls_your_companys_api(app, people):
     assert api_services.visible_api_tools(None) == []
     names = [t["function"]["name"] for t in api_services.fetch_and_translate_tools(user_id=people["bob"].id)]
     assert "rates_api" not in names
+
+
+def test_process_an_api_by_its_owner_or_a_granted_colleague(client, people, auth, monkeypatch):
+    refreshed = []
+    monkeypatch.setattr(automated_metamind, "generate_router_config", lambda user_id, **k: refreshed.append(user_id))
+    from app import db
+    from app.models.resource_mapping import ResourceMapping
+    asha, bob = people["asha"], people["bob"]
+    api = make_api(asha)
+    assert client.post("/api_connectors/tools/rates_api/process", headers=auth(asha)).status_code == 200
+    assert asha.id in refreshed
+    assert client.post("/api_connectors/tools/rates_api/process", headers=auth(bob)).status_code == 404
+    db.session.add(ResourceMapping(user_id=bob.id, resource_type="api", resource_id=api.id,
+                                   company_code=asha.company_code, granted_by_user_id=people["admin"].id))
+    db.session.commit()
+    assert client.post("/api_connectors/tools/rates_api/process", headers=auth(bob)).status_code == 200
+    assert client.post("/api_connectors/tools/rates_api/process", headers=auth(people["olga"])).status_code == 404
