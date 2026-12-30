@@ -744,15 +744,6 @@ class RouterService:
             openai_api_key = custom_key if custom_key else os.getenv("OPENAI_API_KEY")
             
 
-            # --- TEMP DEBUG: remove once the 401 is sorted -------------
-            _k = openai_api_key or ""
-            print("ðŸ”‘ DEBUG key source:", "custom_key (from request)" if custom_key else "OPENAI_API_KEY (from env)")
-            print("ðŸ”‘ DEBUG key length:", len(_k))
-            print("ðŸ”‘ DEBUG key preview:", (_k[:7] + "..." + _k[-4:]) if len(_k) > 15 else "too short / empty")
-            print("ðŸ”‘ DEBUG has quote chars:", ('"' in _k) or ("'" in _k))
-            print("ðŸ”‘ DEBUG has stray whitespace/CR:", _k != _k.strip())
-            print("ðŸ”‘ DEBUG model requested:", model_name)
-            # -------------------------------------------------------------
 
             
             router_llm = openai_chat_model(openai_mini_model(), temperature=0.0, api_key=openai_api_key)

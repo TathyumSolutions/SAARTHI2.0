@@ -1920,8 +1920,8 @@ class RouterService:
             print(model_name, flush=True)
             print("\nsession_id:", flush=True)
             print(session_id, flush=True)
-            print("\ncustom_key:", flush=True)
-            print(custom_key, flush=True)
+            # Never print the key itself: it is a live credential.
+            print(f"\ncustom_key supplied: {bool(custom_key)}", flush=True)
             print("\nsystem_instructions:", flush=True)
             print(system_instructions, flush=True)
             print("\nchat_history:", flush=True)
