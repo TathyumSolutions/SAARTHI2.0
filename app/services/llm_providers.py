@@ -48,7 +48,7 @@ def validate_dynamic_model_id(model_id: str) -> Optional[str]:
     if bare in _BARE_PROVIDER_NAMES:
         return (
             f"'{model_id}' is a provider family name, not a specific model. "
-            "Enter the exact model id your API key can call, e.g. 'gpt-4o', "
+            "Enter the exact model id your API key can call, e.g. "
             "'claude-3-5-sonnet', 'gemini-1.5-pro', or 'deepseek-chat'."
         )
     return None
@@ -92,20 +92,20 @@ def resolve_dynamic_llm(actual_model: str, custom_key: str, temperature: float =
 
     if strict:
         if "gpt" in actual_model or "openai" in actual_model:
-            from langchain_openai import ChatOpenAI
-            return ChatOpenAI(
-                model=actual_model,
+            from app.services.openai_models import openai_chat_model
+            return openai_chat_model(
+                actual_model,
                 temperature=temperature,
-                openai_api_key=custom_key if custom_key else openai_fallback_key,
+                api_key=custom_key if custom_key else openai_fallback_key,
             )
         raise ValueError(
             f"Custom cloud provider mapping failed: Identifier '{actual_model}' "
             f"does not match any recognized provider keyword (claude, gemini, deepseek, gpt)."
         )
 
-    from langchain_openai import ChatOpenAI
-    return ChatOpenAI(
-        model=actual_model,
+    from app.services.openai_models import openai_chat_model
+    return openai_chat_model(
+        actual_model,
         temperature=temperature,
-        openai_api_key=custom_key if custom_key else openai_fallback_key,
+        api_key=custom_key if custom_key else openai_fallback_key,
     )

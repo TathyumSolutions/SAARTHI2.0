@@ -203,16 +203,17 @@ def _semantics_prompt(table_name: str, columns: List[dict], sample_rows: List[di
 
 
 def _default_llm_invoke(prompt: str) -> str:
-    from langchain_openai import ChatOpenAI
     from langchain_core.messages import SystemMessage, HumanMessage
     from app.services.llm_call_logger import tracked_invoke
+    from app.services.openai_models import openai_chat_model, openai_mini_model
 
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0, openai_api_key=os.getenv("OPENAI_API_KEY"))
+    model_name = openai_mini_model()
+    llm = openai_chat_model(model_name, temperature=0, api_key=os.getenv("OPENAI_API_KEY"))
     response = tracked_invoke(
         llm,
         [SystemMessage(content="You document data tables for business analysts. Output only JSON."),
          HumanMessage(content=prompt)],
-        purpose="metamind.column_semantics", model_name="gpt-4o-mini", provider="openai",
+        purpose="metamind.column_semantics", model_name=model_name, provider="openai",
     )
     return response.content or ""
 

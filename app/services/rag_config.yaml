@@ -20,7 +20,7 @@ ingestion:
     min_image_size_bytes: 5000
     # Uploaded images (incl. handwritten notes/scans) are transcribed by this
     # OpenAI vision model; gpt-4o reads handwriting far better than gpt-4o-mini.
-    vision_model: gpt-4o
+    vision_model: ''  # blank = OPENAI_MODEL from .env
     max_image_dimension: 2048
   # PDF pages with no text layer (scans, handwritten pages) are rendered and
   # read by the vision model above.
@@ -56,11 +56,11 @@ retrieval:
   group_table_siblings: false
   hyde:
     enabled: false
-    model: gpt-4o-mini
+    model: ''  # blank = OPENAI_MINI_MODEL from .env
   multi_query:
     enabled: false
     num_variations: 3
-    model: gpt-4o-mini
+    model: ''  # blank = OPENAI_MINI_MODEL from .env
 generation:
   temperature: 0
   max_tokens: 1024

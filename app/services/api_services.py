@@ -16,6 +16,7 @@ from app.utils.crypto import decrypt
 from app.models.api_connector import ApiConnector
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
 from app.services.llm_providers import resolve_ollama_endpoint
+from app.services.openai_models import is_openai_model_name, openai_chat_model, openai_mini_model
 
 
 def _auth_headers_and_params(auth_type, encrypted_token):
@@ -127,6 +128,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     actually on offer in llm_tools_list - only a real match is used, so a
     stale or invented name from the router just falls back to letting the
     model choose freely, never a lookup error.
+
+    feedback_context: feedback on how past similar questions were answered,
+    applied when the API's response is written up as an answer.
     """
 
     log_query = display_query if display_query else user_message
@@ -136,8 +140,11 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
     forced_tool_name = None
     if hint_tool_name:
         available_names = {t.get("function", {}).get("name") for t in llm_tools_list if isinstance(t, dict)}
-        if hint_tool_name in available_names:
-            forced_tool_name = hint_tool_name
+        # The router may give the integration's display name; tools are
+        # offered to the model under the sanitized one.
+        hinted_name = _sanitize_tool_name(hint_tool_name)
+        if hinted_name in available_names:
+            forced_tool_name = hinted_name
 
     def _bind_tools(llm):
         """bind_tools with tool_choice forced to the router's metadata-based
@@ -173,6 +180,8 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         "3. If the user's request does NOT match any available tool, you must output exactly this text: "
         "'ERROR: No matching workflow tool found to execute this request.' Do not write anything else."
     )
+    if forced_tool_name:
+        system_prompt += f"\n\nThe tool '{forced_tool_name}' has already been identified as the match for this request. Call it."
     if system_instructions.strip():
         system_prompt += f"\n\nUSER CUSTOM FORMATTING INSTRUCTIONS:\n{system_instructions}"
     # Liked / rejected past answers to similar questions (router_service
@@ -224,15 +233,15 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             elif "deepseek" in actual_model:
                 dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
             else:
-                dynamic_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                dynamic_llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
             ai_response = guarded_invoke(dynamic_llm.bind_tools(llm_tools_list), messages)
             found = bool(ai_response.tool_calls)
             return found, (ai_response.tool_calls if found else None), ai_response.content
 
         # --- ROUTE A: OPENAI ---
-        if model_name in ["gpt-4o-mini", "gpt-4o"]:
-            dynamic_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+        if is_openai_model_name(model_name):
+            dynamic_llm = openai_chat_model(model_name, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
             ai_response = tracked_invoke(
                 _bind_tools(dynamic_llm), messages,
                 purpose="api_tool.selection", model_name=model_name, provider="openai", session_id=session_id,
@@ -331,8 +340,14 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
         tool_args = {}
         if has_tools and tool_payload:
             try:
-                target_name = tool_payload[0]['name'] if isinstance(tool_payload[0], dict) else tool_payload[0].name
-                tool_args = tool_payload[0].get('args', {}) if isinstance(tool_payload[0], dict) else tool_payload[0].arguments
+                call = tool_payload[0]
+                if isinstance(call, dict) and "function" in call:
+                    # Ollama: {"function": {"name": ..., "arguments": {...}}}
+                    target_name, tool_args = call["function"]["name"], call["function"].get("arguments") or {}
+                elif isinstance(call, dict):
+                    target_name, tool_args = call["name"], call.get("args", {})
+                else:
+                    target_name, tool_args = call.name, call.arguments
                 if isinstance(tool_args, str):
                     tool_args = json.loads(tool_args)
             except Exception:
@@ -391,7 +406,9 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 
         tool_call_detail = None
 
-        if has_tools and not generation_text:
+        # Some models (Claude always) send text along with the tool choice;
+        # that is not the answer, so the tool is called regardless.
+        if has_tools:
             try:
                 tool = selected_tool
 
@@ -462,6 +479,13 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                     push_tool_event("start", "Putting Your Answer Together", "Formatting the result into a clear answer.")
 
                     refinement_sys_msg = "You are an expert data analysis engine. Read the following raw API dataset payload context and provide a precise, targeted answer to the user's specific request. Do not include unneeded object structures or JSON syntax wrappers."
+                    if feedback_context:
+                        refinement_sys_msg += (
+                            f"\n\n{feedback_context}\n\n"
+                            "That is feedback on how PAST similar questions were answered, not part of this "
+                            "question. If any of it is still relevant here, apply it to how you answer; "
+                            "ignore whatever doesn't apply."
+                        )
                     refinement_usr_msg = f"User intent request: {user_message}\n\nLive API Fetched Raw Dataset Context:\n{str(raw_data)[:3500]}"
 
                     # Reuses selected local Ollama model identifier cleanly
@@ -499,8 +523,8 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
 
                         refinement_model_name = model_name
                         refinement_provider = "openai"
-                        if model_name in ["gpt-4o-mini", "gpt-4o"]:
-                            refinement_llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                        if is_openai_model_name(model_name):
+                            refinement_llm = openai_chat_model(model_name, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
                         elif str(model_name).startswith("api://"):
                             actual_model = model_name.replace("api://", "").lower()
                             if model_base_url:
@@ -519,10 +543,10 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                             elif "deepseek" in actual_model:
                                 refinement_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
                             else:
-                                refinement_llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                                refinement_llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
                         else:
-                            refinement_model_name = "gpt-4o-mini"
-                            refinement_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0, openai_api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
+                            refinement_model_name = openai_mini_model()
+                            refinement_llm = openai_chat_model(refinement_model_name, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
                         generation_text = tracked_invoke(
                             refinement_llm, refinement_prompt,

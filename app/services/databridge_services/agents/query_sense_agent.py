@@ -11,7 +11,7 @@ from typing import Dict, Any, List
 import requests
 import os
 from app.utils.instruction_settings import relative_date_rule
-from langchain_openai import ChatOpenAI
+from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.llm_call_logger import tracked_invoke
 from app.services.databridge_services.ollama_client import (
     OLLAMA_SCHEMA_MAX_TABLES,
@@ -646,30 +646,11 @@ assumption_note). Do NOT return data rows or invent values.
             
             try:
 
-                if target_model == "gpt-4o":
-                    print("🔥 [QuerySense] Routing to ChatOpenAI [gpt-4o] Layer...")
-                    from langchain_openai import ChatOpenAI
-                    llm = ChatOpenAI(
-                        model="gpt-4o",
-                        temperature=0,
-                        openai_api_key=self.openai_key
-                    )
+                if is_openai_model_name(target_model):
+                    print(f"🔥 [QuerySense] Routing to ChatOpenAI [{target_model}] Layer...")
+                    llm = openai_chat_model(target_model, temperature=0, api_key=self.openai_key)
                     ai_response = tracked_invoke(
-                        llm, prompt, purpose="query_sense.plan", model_name="gpt-4o",
-                        provider="openai", user_id=user_id,
-                    )
-                    text = ai_response.content.strip()
-
-                elif target_model == "gpt-4o-mini":
-                    print("🤖 [QuerySense] Routing to ChatOpenAI [gpt-4o-mini] Layer...")
-                    from langchain_openai import ChatOpenAI
-                    llm = ChatOpenAI(
-                        model="gpt-4o-mini",
-                        temperature=0,
-                        openai_api_key=self.openai_key
-                    )
-                    ai_response = tracked_invoke(
-                        llm, prompt, purpose="query_sense.plan", model_name="gpt-4o-mini",
+                        llm, prompt, purpose="query_sense.plan", model_name=target_model,
                         provider="openai", user_id=user_id,
                     )
                     text = ai_response.content.strip()

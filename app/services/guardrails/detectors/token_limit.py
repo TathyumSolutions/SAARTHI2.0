@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 from typing import Optional
 
 _CHARS_PER_TOKEN = 4.0
+# GPT-4o, GPT-4.1, GPT-5 and later, and the o-series.
+_O200K_MODELS = re.compile(r"gpt-(4o|4\.1|[5-9]|\d{2})|(^|[/:-])o\d")
 
 
 @functools.lru_cache(maxsize=4)
@@ -28,7 +31,7 @@ def _encoding(name: str):
 
 def _encoding_name(model_name: Optional[str]) -> str:
     lower = (model_name or "").lower()
-    if any(tag in lower for tag in ("gpt-4o", "gpt-4.1", "gpt-5", "o1", "o3", "o4")):
+    if _O200K_MODELS.search(lower):
         return "o200k_base"
     return "cl100k_base"
 

@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 from app.models.model_config import ModelConfiguration
 from app.models.user_model_pipeline import UserModelPipeline
 from app.services.model_registry_service import MODELS_REGISTRY
+from app.services.openai_models import is_openai_model_name
 
 
 PIPELINE_STEPS = [
@@ -109,10 +110,9 @@ def _runtime_model_name(model_name: Optional[str]) -> Optional[str]:
     """The id the agents route on: "ollama://<name>" for a local model,
     "api://<name>" for a cloud model.
 
-    A bare registry API name ("gpt-4o", saved by presets and auto-fill) used
-    to be returned as-is. The agents send the exact strings "gpt-4o" and
-    "gpt-4o-mini" to OpenAI with only OPENAI_API_KEY from .env, never the
-    key saved on the model's configuration. Without that .env key, those
+    A bare OpenAI name (saved by presets and auto-fill) used to be returned
+    as-is. The agents send a name without a prefix to OpenAI with only
+    OPENAI_API_KEY from .env, never the key saved on the model's configuration. Without that .env key, those
     steps failed even though GPT was selected. The api:// form goes through
     resolve_dynamic_llm, which uses the step's own key (see
     get_step_credentials)."""
@@ -123,6 +123,8 @@ def _runtime_model_name(model_name: Optional[str]) -> Optional[str]:
             return f"ollama://{value}"
         if model_type == "api":
             return f"api://{value}"
+    if is_openai_model_name(value):
+        return f"api://{value}"
     return value or None
 
 

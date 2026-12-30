@@ -67,8 +67,8 @@ from app.services.cot_details import (
     describe_planned_sources, describe_used_sources, same_sources as same_cot_sources,
     summary_line as cot_summary_line,
 )
-from app.services.router_llm import select_router_model, local_text, route_with_local_model
 from app.services.router_schema_compact import DETAIL_FULL, DETAIL_NAMES, compact_table, compact_files_info
+from app.services.router_llm import default_chat_model, select_router_model, local_text, route_with_local_model
 from app.services.query_placeholders import resolve_query_placeholders, build_missing_value_question
 from app.services.router_tool_merge import merge_same_source_calls
 from app.services.conversation_context import rewrite_standalone
@@ -2022,7 +2022,7 @@ class RouterService:
     def get_smart_response(
         self,
         user_query: str,
-        model_name: str = "gpt-4o-mini",
+        model_name: Optional[str] = None,
         session_id=1,
         custom_key: str = "",
         system_instructions: str = "",
@@ -2091,7 +2091,7 @@ class RouterService:
     def _get_smart_response(
         self,
         user_query: str,
-        model_name: str = "gpt-4o-mini",
+        model_name: Optional[str] = None,
         session_id=1,
         custom_key: str = "",
         system_instructions: str = "",
@@ -2108,6 +2108,7 @@ class RouterService:
         """
         if run_type not in RUN_TYPES:
             run_type = "Q"
+        model_name = model_name or default_chat_model()
 
         try:
             print("\n" + "=" * 60)

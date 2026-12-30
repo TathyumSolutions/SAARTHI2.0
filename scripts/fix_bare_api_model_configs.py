@@ -32,11 +32,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app, db
 from app.models.model_config import ModelConfiguration
+from app.services.openai_models import openai_model
 
+# GPT names map to OPENAI_MODEL from .env (see _remapped_model).
 # provider-family name (after "api://") -> real default model id to remap to.
 _DEFAULT_MODEL_FOR_BARE_NAME = {
-    "gpt": "gpt-4o",
-    "openai": "gpt-4o",
     "claude": "claude-3-5-sonnet",
     "anthropic": "claude-3-5-sonnet",
     "gemini": "gemini-1.5-pro",
@@ -52,7 +52,7 @@ def _remapped_model(model_value):
     if not value.startswith("api://"):
         return None
     bare = value[len("api://"):].strip().lower()
-    replacement = _DEFAULT_MODEL_FOR_BARE_NAME.get(bare)
+    replacement = openai_model() if bare in ("gpt", "openai") else _DEFAULT_MODEL_FOR_BARE_NAME.get(bare)
     return f"api://{replacement}" if replacement else None
 
 

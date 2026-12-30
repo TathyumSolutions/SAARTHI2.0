@@ -49,6 +49,8 @@ nano .env  # or use your preferred editor
 - `DATABASE_URL` - PostgreSQL connection string
 - `JWT_SECRET_KEY` - JWT authentication secret
 - `OPENAI_API_KEY` - OpenAI API key (if using OpenAI)
+- `OPENAI_MODEL` / `OPENAI_MINI_MODEL` - GPT models to use (required if using OpenAI)
+- `OPENAI_REASONING_EFFORT` - optional; `none` for GPT-6 style reasoning models
 - `ANTHROPIC_API_KEY` - Anthropic API key (if using Claude)
 
 ### 5. Setup Database

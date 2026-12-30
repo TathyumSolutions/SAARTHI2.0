@@ -3,7 +3,7 @@ Tests that call a REAL AI model.
 
 The model comes from the project's .env (or the environment):
 
-    OPENAI_API_KEY=...                       # enough on its own: gpt-4o-mini is used
+    OPENAI_API_KEY=...                       # enough on its own: OPENAI_MINI_MODEL is used
     SAARTHI_TEST_MODEL=gpt-4o-mini           # optional; as Saarthi's model menu names it:
                                              # gpt-..., claude-..., gemini-..., deepseek-...,
                                              # or ollama://llama3 for a local model
@@ -51,17 +51,22 @@ def _use_the_real_key(monkeypatch):
     key = real_openai_key()
     if key:
         monkeypatch.setenv("OPENAI_API_KEY", key)
+    # The models from .env too, not the fixed ones tests/conftest.py sets.
+    for name in ("OPENAI_MODEL", "OPENAI_MINI_MODEL", "OPENAI_REASONING_EFFORT"):
+        if _DOTENV.get(name) is not None:
+            monkeypatch.setenv(name, _DOTENV[name])
 
 PROVIDER_KEYS = (("claude", "ANTHROPIC_API_KEY"), ("gemini", "GOOGLE_API_KEY"),
                  ("deepseek", "DEEPSEEK_API_KEY"))
 
 
 def test_model() -> str:
-    """SAARTHI_TEST_MODEL, or gpt-4o-mini when only a real OPENAI_API_KEY is set."""
+    """SAARTHI_TEST_MODEL, or OPENAI_MINI_MODEL when only a real OPENAI_API_KEY is set."""
     chosen = (os.getenv("SAARTHI_TEST_MODEL") or "").strip()
     if chosen:
         return chosen
-    return "gpt-4o-mini" if real_openai_key() else ""
+    model = _DOTENV.get("OPENAI_MINI_MODEL") or _DOTENV.get("OPENAI_MODEL") or os.getenv("OPENAI_MINI_MODEL") or ""
+    return model if real_openai_key() else ""
 
 
 test_model.__test__ = False  # a helper, not a test

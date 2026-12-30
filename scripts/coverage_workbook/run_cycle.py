@@ -18,11 +18,11 @@ What a row runs, from its Test column (one test per row):
   manual:<why>           nothing: C with the reason (check it by hand)
 
 Settings, read from .env (or the environment):
-  OPENAI_API_KEY                 AI tests (tests/llm) use gpt-4o-mini with it;
+  OPENAI_API_KEY                 AI tests (tests/llm) use OPENAI_MINI_MODEL with it;
                                  or SAARTHI_TEST_MODEL + that model's key
   EVAL_BASE_URL                  running Saarthi for question-bank cases
   EVAL_EMAIL, EVAL_PASSWORD      an account with the demo sources (tests/eval/README.md)
-  EVAL_MODEL                     model for question-bank cases (default SAARTHI_TEST_MODEL or gpt-4o-mini)
+  EVAL_MODEL                     model for question-bank cases (default SAARTHI_TEST_MODEL or OPENAI_MINI_MODEL)
 
 Options:
   --select F43,TC-F02-04   set these features / cases to Y first (no need to open Excel)
@@ -78,7 +78,7 @@ def eval_config() -> tuple[dict | None, str]:
     base = os.getenv("EVAL_BASE_URL") or "http://localhost:5000"
     cfg = {"base_url": base, "email": os.getenv("EVAL_EMAIL"), "password": os.getenv("EVAL_PASSWORD"),
            "model": os.getenv("EVAL_MODEL") or os.getenv("SAARTHI_TEST_MODEL")
-           or ("gpt-4o-mini" if os.getenv("OPENAI_API_KEY") else None)}
+           or ((os.getenv("OPENAI_MINI_MODEL") or os.getenv("OPENAI_MODEL")) if os.getenv("OPENAI_API_KEY") else None)}
     lacking = [name for name, key in (("EVAL_EMAIL", "email"), ("EVAL_PASSWORD", "password"),
                                       ("EVAL_MODEL or SAARTHI_TEST_MODEL", "model")) if not cfg[key]]
     if lacking:

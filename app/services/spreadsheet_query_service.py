@@ -97,10 +97,11 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
     """Same multi-provider dispatch pattern used throughout the other
     tracks (general_service.py, llm_service.py) - the api:// branch is
     shared via llm_providers.resolve_dynamic_llm(), kept local otherwise
-    since the gpt-4o/ollama handling here differs from those modules."""
+    since the OpenAI/ollama handling here differs from those modules."""
     import time as _time
     from langchain_core.messages import SystemMessage, HumanMessage
     from app.services.llm_providers import resolve_dynamic_llm
+    from app.services.openai_models import is_openai_model_name, openai_chat_model, openai_mini_model
 
     messages = [SystemMessage(content=system_content), HumanMessage(content=user_content)]
     _t0 = _time.monotonic()
@@ -111,9 +112,8 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
     if not custom_key and cfg_settings.get("custom_key"):
         custom_key = cfg_settings.get("custom_key")
 
-    if model_name in ("gpt-4o", "gpt-4o-mini"):
-        from langchain_openai import ChatOpenAI
-        llm = ChatOpenAI(model=model_name, temperature=0, openai_api_key=custom_key or os.getenv("OPENAI_API_KEY"))
+    if is_openai_model_name(model_name):
+        llm = openai_chat_model(model_name, temperature=0, api_key=custom_key or os.getenv("OPENAI_API_KEY"))
         return tracked_invoke(
             llm, messages, purpose=purpose, model_name=model_name, provider="openai", session_id=session_id,
         ).content
@@ -138,8 +138,7 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
             from langchain_openai import ChatOpenAI
             llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key or os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
         else:
-            from langchain_openai import ChatOpenAI
-            llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key or os.getenv("OPENAI_API_KEY"))
+            llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key or os.getenv("OPENAI_API_KEY"))
         return guarded_invoke(llm, messages).content
 
     if str(model_name).startswith("ollama://") or model_name == "llama3":
@@ -169,10 +168,10 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
     # Fallback: try OpenAI with whatever key is configured, same default
     # used elsewhere in the codebase when a model name doesn't match a
     # known pattern.
-    from langchain_openai import ChatOpenAI
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0, openai_api_key=custom_key or os.getenv("OPENAI_API_KEY"))
+    fallback_model = openai_mini_model()
+    llm = openai_chat_model(fallback_model, temperature=0, api_key=custom_key or os.getenv("OPENAI_API_KEY"))
     return tracked_invoke(
-        llm, messages, purpose=purpose, model_name="gpt-4o-mini", provider="openai", session_id=session_id,
+        llm, messages, purpose=purpose, model_name=fallback_model, provider="openai", session_id=session_id,
     ).content
 
 

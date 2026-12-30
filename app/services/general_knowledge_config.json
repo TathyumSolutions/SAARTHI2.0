@@ -16,6 +16,6 @@
       ]
     },
 
-    "llm_fallback_instruction": "If none of the above heuristic indicators match the incoming query, pass the query to the main LLM router layer (gpt-4o-mini) to decide between DB, FILES, API, and GENERAL based on semantic context."
+    "llm_fallback_instruction": "If none of the above heuristic indicators match the incoming query, pass the query to the main LLM router layer to decide between DB, FILES, API, and GENERAL based on semantic context."
   }
 }

@@ -62,7 +62,8 @@ def _is_cloud_model(model_name: str) -> bool:
     if value.startswith("ollama://") or not value or value == "llama3":
         return False
     from app.services.model_registry_service import MODELS_REGISTRY
-    return (MODELS_REGISTRY.get(value) or {}).get("type") == "api"
+    from app.services.openai_models import is_openai_model_name
+    return (MODELS_REGISTRY.get(value) or {}).get("type") == "api" or is_openai_model_name(value)
 
 
 def _first_configured_cloud_model(ctx: dict) -> Optional[Tuple[str, str]]:

@@ -4,6 +4,8 @@ Contains all available models with their metadata and recommendations
 """
 from typing import Dict, List, Optional
 
+from app.services.openai_models import is_openai_configured, openai_display_name, openai_mini_model, openai_model
+
 # Complete Model Registry with metadata
 MODELS_REGISTRY = {
     # ============ OPEN SOURCE MODELS ============
@@ -30,42 +32,6 @@ MODELS_REGISTRY = {
         }
     },
 
-    # ============ API-BASED MODELS - OpenAI ============
-    "gpt-4o": {
-        "name": "gpt-4o",
-        "type": "api",
-        "provider": "openai",
-        "display_name": "GPT-4o",
-        "overall_score": 0.95,
-        "speed": 0.7,
-        "memory": 0.0,
-        "quality": 0.95,
-        "cost_per_query": 0.015,  # Average
-        "best_for": {
-            "SQL Generator": 1,
-            "Query Validator": 1,
-            "Query Formatter": 1,
-            "Error Diagnosis": 2
-        }
-    },
-    
-    "gpt-4o-mini": {
-        "name": "gpt-4o-mini",
-        "type": "api",
-        "provider": "openai",
-        "display_name": "GPT-4o Mini",
-        "overall_score": 0.92,
-        "speed": 0.2,
-        "memory": 0.0,
-        "quality": 0.92,
-        "cost_per_query": 0.0008,
-        "best_for": {
-            "Query Sense": 1,
-            "Query Formatter": 2,
-            "Data Visualizer": 2
-        }
-    },
-    
     # ============ API-BASED MODELS - Anthropic ============
     "claude-3-5-sonnet": {
         "name": "claude-3-5-sonnet",
@@ -101,6 +67,58 @@ MODELS_REGISTRY = {
     }
 }
 
+
+def _openai_registry_entries() -> Dict[str, Dict]:
+    """Registry entries for the GPT models set in .env - none when unset."""
+    if not is_openai_configured():
+        return {}
+    main, mini = openai_model(), openai_mini_model()
+    entries = {
+        mini: {
+            "name": mini,
+            "type": "api",
+            "provider": "openai",
+            "display_name": openai_display_name(mini),
+            "overall_score": 0.92,
+            "speed": 0.2,
+            "memory": 0.0,
+            "quality": 0.92,
+            "cost_per_query": 0.0008,
+            "best_for": {
+                "Query Sense": 1,
+                "Query Formatter": 2,
+                "Data Visualizer": 2
+            }
+        }
+    }
+    # Same model for both: the main model's entry is the one kept.
+    entries[main] = {
+        "name": main,
+        "type": "api",
+        "provider": "openai",
+        "display_name": openai_display_name(main),
+        "overall_score": 0.95,
+        "speed": 0.7,
+        "memory": 0.0,
+        "quality": 0.95,
+        "cost_per_query": 0.015,  # Average
+        "best_for": {
+            "SQL Generator": 1,
+            "Query Validator": 1,
+            "Query Formatter": 1,
+            "Error Diagnosis": 2
+        }
+    }
+    return entries
+
+
+MODELS_REGISTRY.update(_openai_registry_entries())
+
+# The GPT models presets recommend. None when no GPT model is set in .env;
+# those steps are then left out and follow the main model.
+_GPT_MAIN = openai_model() if is_openai_configured() else None
+_GPT_MINI = openai_mini_model() if is_openai_configured() else None
+
 # Pipeline steps configuration
 PIPELINE_STEPS = [
     "Query Sense",
@@ -128,13 +146,13 @@ PRESET_RECOMMENDATIONS = {
         "Error Diagnosis": "llama2:7b"
     },
     "api": {
-        "Query Sense": "gpt-4o-mini",
+        "Query Sense": _GPT_MINI,
         "Query Simplifier": "claude-3-5-sonnet",
-        "Query Validator": "gpt-4o",
-        "SQL Generator": "gpt-4o",
-        "Query Formatter": "gpt-4o-mini",
+        "Query Validator": _GPT_MAIN,
+        "SQL Generator": _GPT_MAIN,
+        "Query Formatter": _GPT_MINI,
         "Data Insight Generator": "claude-3-5-sonnet",
-        "Data Visualizer": "gpt-4o-mini",
+        "Data Visualizer": _GPT_MINI,
         "Error Diagnosis": "claude-3-5-sonnet"
     },
 }
@@ -168,7 +186,8 @@ def get_recommendations_for_preset(preset_type: str) -> Dict[str, str]:
     the chat bar decides whether every step runs locally or on a cloud
     API, so a preset only ever recommends models of one kind.
     """
-    return PRESET_RECOMMENDATIONS.get(preset_type, PRESET_RECOMMENDATIONS['api'])
+    preset = PRESET_RECOMMENDATIONS.get(preset_type, PRESET_RECOMMENDATIONS['api'])
+    return {step: model for step, model in preset.items() if model}
 
 
 def get_best_model_for_step(step_name: str, model_type: str) -> Optional[str]:

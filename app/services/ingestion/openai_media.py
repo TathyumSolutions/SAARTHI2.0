@@ -8,13 +8,10 @@ import os
 import time
 
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
 
 from app.services.llm_call_logger import record_llm_call, tracked_invoke
+from app.services.openai_models import OpenAIModelNotConfigured, openai_chat_model, openai_model
 from .errors import IngestionError
-
-DEFAULT_VISION_MODEL = "gpt-4o"
-DEFAULT_TRANSCRIPTION_MODEL = "gpt-4o-transcribe"
 
 IMAGE_TRANSCRIPTION_PROMPT = (
     "You are digitising an image for a company knowledge base.\n"
@@ -40,8 +37,12 @@ def _require_api_key():
 
 def describe_image(image_bytes, mime_type, *, model=None, prompt=None, purpose="ingestion.image_transcription"):
     """Returns the vision model's transcription + description of one image."""
-    model = model or DEFAULT_VISION_MODEL
-    llm = ChatOpenAI(model=model, temperature=0, openai_api_key=_require_api_key())
+    api_key = _require_api_key()
+    try:
+        model = model or openai_model()
+    except OpenAIModelNotConfigured as e:
+        raise IngestionError(str(e)) from e
+    llm = openai_chat_model(model, temperature=0, api_key=api_key)
     b64 = base64.b64encode(image_bytes).decode("ascii")
     message = HumanMessage(content=[
         {"type": "text", "text": prompt or IMAGE_TRANSCRIPTION_PROMPT},
@@ -58,7 +59,8 @@ def transcribe_audio(file_path, *, model=None, purpose="ingestion.audio_transcri
     """Speech-to-text for one audio file (must be under OpenAI's 25 MB limit)."""
     from openai import OpenAI
 
-    model = model or DEFAULT_TRANSCRIPTION_MODEL
+    if not model:
+        raise IngestionError("No transcription model is set - add ingestion.audio.transcription_model in rag_config.yaml.")
     client = OpenAI(api_key=_require_api_key())
     start = time.monotonic()
     try:

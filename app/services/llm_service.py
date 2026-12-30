@@ -20,6 +20,9 @@ from app.models.model_config import ModelConfiguration
 from .rag_config import load_rag_config
 from .llm_call_logger import tracked_invoke, record_ollama_call
 from .ollama_fallback import run_with_fallback
+from app.services.openai_models import (
+    is_openai_configured, is_openai_model_name, openai_chat_model, openai_mini_model, openai_model,
+)
 #from .databridge_services import run_data_bridge_agent
 try:
     from .databridge_services.langgraph_agent import run_data_bridge_agent
@@ -88,34 +91,25 @@ class LLMService:
         self.qdrant_url = self.rag_config["vector_store"]["url"]
         self.collection_name = self.rag_config["vector_store"]["collection_name"]
 
-        #self.llm = ChatOpenAI(
-        #    model="gpt-4o-mini",
-        #    temperature=0,
-        #    openai_api_key=os.getenv("OPENAI_API_KEY")
-        #)
-
         self.openai_key = os.getenv("OPENAI_API_KEY")
         # ChatOpenAI refuses to even construct without a key, which stopped
         # the whole app from starting when only local (Ollama) models or
-        # per-model keys are used. A placeholder lets it start; these two
+        # per-model keys are used. A placeholder lets it start; these
         # clients still fail with a clear 401 if called without a real key.
         _openai_key_or_placeholder = self.openai_key or "not-configured"
 
-        self.models = {
-                "gpt-4o-mini": ChatOpenAI(
-                    model="gpt-4o-mini",
+        # Clients for the GPT models set in .env; empty when none is set, so
+        # the app still starts for users who only run other providers.
+        self.models = {}
+        if is_openai_configured():
+            self.models = {
+                name: openai_chat_model(
+                    name,
                     temperature=self.rag_config["generation"]["temperature"],
-                    openai_api_key=_openai_key_or_placeholder
-                ),
-                "gpt-4o": ChatOpenAI(
-                    model="gpt-4o",
-                    temperature=self.rag_config["generation"]["temperature"],
-                    openai_api_key=_openai_key_or_placeholder
+                    api_key=_openai_key_or_placeholder,
                 )
+                for name in (openai_mini_model(), openai_model())
             }
-        
-        # Keep this as a default fallback pointer if needed
-        self.llm = self.models["gpt-4o-mini"]
 
         # Permanent Docker Config for Ollama (Direct API)
         self.ollama_config = {
@@ -369,12 +363,13 @@ class LLMService:
 
     def _caption_image(self, b64_image, image_ext):
         try:
-            vision_llm = ChatOpenAI(model="gpt-4o-mini", temperature=self.rag_config["generation"]["temperature"], openai_api_key=os.getenv("OPENAI_API_KEY"))
+            vision_model = openai_mini_model()
+            vision_llm = openai_chat_model(vision_model, temperature=self.rag_config["generation"]["temperature"], api_key=os.getenv("OPENAI_API_KEY"))
             message = HumanMessage(content=[
                 {"type": "text", "text": "Describe this image in 2-3 sentences, focusing on any data, numbers, chart values, or important details a business user would need to know."},
                 {"type": "image_url", "image_url": {"url": f"data:image/{image_ext};base64,{b64_image}"}}
             ])
-            response = tracked_invoke(vision_llm, [message], purpose="rag.image_caption", model_name="gpt-4o-mini", provider="openai")
+            response = tracked_invoke(vision_llm, [message], purpose="rag.image_caption", model_name=vision_model, provider="openai")
             return response.content.strip()
         except Exception as e:
             print(f"⚠️ [RAG] Could not caption image: {e}")
@@ -383,11 +378,8 @@ class LLMService:
     def _generate_hyde_document(self, query):
         """Writes a short hypothetical answer to search with, instead of the raw question."""
         try:
-            hyde_llm = ChatOpenAI(
-                model=self.rag_config["retrieval"]["hyde"]["model"],
-                temperature=0.3,
-                openai_api_key=os.getenv("OPENAI_API_KEY")
-            )
+            hyde_model = self.rag_config["retrieval"]["hyde"].get("model") or openai_mini_model()
+            hyde_llm = openai_chat_model(hyde_model, temperature=0.3, api_key=os.getenv("OPENAI_API_KEY"))
             prompt = (
                 "Write a short, plausible-sounding paragraph that could be the answer to "
                 "this question. It does not need to be factually correct - it only needs "
@@ -397,7 +389,7 @@ class LLMService:
             )
             response = tracked_invoke(
                 hyde_llm, [HumanMessage(content=prompt)],
-                purpose="rag.hyde", model_name=self.rag_config["retrieval"]["hyde"]["model"], provider="openai",
+                purpose="rag.hyde", model_name=hyde_model, provider="openai",
             )
             return response.content.strip()
         except Exception as e:
@@ -408,11 +400,8 @@ class LLMService:
         """Asks the LLM to reword the question a few different ways, for multi-query retrieval."""
         mq_cfg = self.rag_config["retrieval"]["multi_query"]
         try:
-            mq_llm = ChatOpenAI(
-                model=mq_cfg["model"],
-                temperature=0.5,
-                openai_api_key=os.getenv("OPENAI_API_KEY")
-            )
+            mq_model = mq_cfg.get("model") or openai_mini_model()
+            mq_llm = openai_chat_model(mq_model, temperature=0.5, api_key=os.getenv("OPENAI_API_KEY"))
             prompt = (
                 f"Reword this question {mq_cfg['num_variations']} different ways, keeping "
                 "the same meaning. Return only the numbered list, nothing else.\n\n"
@@ -420,7 +409,7 @@ class LLMService:
             )
             response = tracked_invoke(
                 mq_llm, [HumanMessage(content=prompt)],
-                purpose="rag.multi_query", model_name=mq_cfg["model"], provider="openai",
+                purpose="rag.multi_query", model_name=mq_model, provider="openai",
             )
             lines = [l.strip() for l in response.content.strip().split("\n") if l.strip()]
             cleaned = []
@@ -583,7 +572,8 @@ class LLMService:
         if not combined_text:
             return None
         try:
-            llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2, openai_api_key=os.getenv("OPENAI_API_KEY"))
+            summary_model = openai_mini_model()
+            llm = openai_chat_model(summary_model, temperature=0.2, api_key=os.getenv("OPENAI_API_KEY"))
             response = tracked_invoke(
                 llm,
                 [
@@ -595,7 +585,7 @@ class LLMService:
                         f"Document content:\n{combined_text[:8000]}"
                     )),
                 ],
-                purpose="rag.document_summary", model_name="gpt-4o-mini", provider="openai",
+                purpose="rag.document_summary", model_name=summary_model, provider="openai",
             )
             return (response.content or "").strip() or None
         except Exception as e:
@@ -793,10 +783,10 @@ class LLMService:
                             openai_api_base="https://api.deepseek.com/v1"
                         )
                     else:  # Custom GPT models
-                        dynamic_llm = ChatOpenAI(
-                            model=actual_model,
+                        dynamic_llm = openai_chat_model(
+                            actual_model,
                             temperature=self.rag_config["generation"]["temperature"],
-                            openai_api_key=runtime_key if runtime_key else self.openai_key
+                            api_key=runtime_key if runtime_key else self.openai_key
                         )
                     
                     ai_response = guarded_invoke(dynamic_llm, messages)
@@ -959,42 +949,20 @@ class LLMService:
                 final_answer = run_with_fallback(_call_ollama, ollama_prompt, purpose="rag.answer",
                                             local_model=actual_model)
 
-            elif model_name == "gpt-4o":
-                print("🔥 Routing payload to cloud production instance: GPT-4o Premium...")
-                #self.llm.model_name = "gpt-4o"
-                #llm_instance = ChatOpenAI(
-                #    model="gpt-4o",
-                #    temperature=0,
-                #    openai_api_key=os.getenv("OPENAI_API_KEY")
-                #)
+            elif is_openai_model_name(model_name):
+                print(f"🤖 Routing payload to OpenAI model: {model_name}")
                 messages = [
                     SystemMessage(content=system_prompt),
                     HumanMessage(content=user_query)
                 ]
-                #ai_response = self.llm.invoke(messages)
-                ai_response = tracked_invoke(
-                    self.models["gpt-4o"], messages,
-                    purpose="rag.answer", model_name="gpt-4o", provider="openai",
-                    user_id=user_id, session_id=session_id,
+                openai_client = self.models.get(model_name) or openai_chat_model(
+                    model_name,
+                    temperature=self.rag_config["generation"]["temperature"],
+                    api_key=self.openai_key,
                 )
-                final_answer = ai_response.content
-
-            elif model_name == "gpt-4o-mini":
-                print("🤖 Routing payload to cloud production instance: GPT-4o Mini...")
-                #self.llm.model_name = "gpt-4o-mini"
-                #llm_instance = ChatOpenAI(
-                #    model="gpt-4o-mini",
-                #    temperature=0,
-                #    openai_api_key=os.getenv("OPENAI_API_KEY")
-                #)
-                messages = [
-                    SystemMessage(content=system_prompt),
-                    HumanMessage(content=user_query)
-                ]
-                #ai_response = self.llm.invoke(messages)
                 ai_response = tracked_invoke(
-                    self.models["gpt-4o-mini"], messages,
-                    purpose="rag.answer", model_name="gpt-4o-mini", provider="openai",
+                    openai_client, messages,
+                    purpose="rag.answer", model_name=model_name, provider="openai",
                     user_id=user_id, session_id=session_id,
                 )
                 final_answer = ai_response.content
@@ -1054,10 +1022,10 @@ class LLMService:
 
                 # 4. EXPLICIT CUSTOM OPENAI MODELS
                 elif "gpt" in actual_model or "openai" in actual_model:
-                    dynamic_llm = ChatOpenAI(
-                        model=actual_model,
+                    dynamic_llm = openai_chat_model(
+                        actual_model,
                         temperature=self.rag_config["generation"]["temperature"],
-                        openai_api_key=runtime_key if runtime_key else self.openai_key
+                        api_key=runtime_key if runtime_key else self.openai_key
                     )
                     ai_response = guarded_invoke(dynamic_llm, messages)
                     final_answer = ai_response.content

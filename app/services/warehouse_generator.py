@@ -609,7 +609,7 @@ def suggest_transformations(table_name: str, columns: List[Dict[str, Any]]) -> L
         from typing import Optional as _Optional
 
         from langchain_core.messages import HumanMessage, SystemMessage
-        from langchain_openai import ChatOpenAI
+        from app.services.openai_models import openai_chat_model, openai_mini_model
         from pydantic import BaseModel, Field
 
         class ColumnSuggestion(BaseModel):
@@ -640,7 +640,7 @@ def suggest_transformations(table_name: str, columns: List[Dict[str, Any]]) -> L
             "transform_expr null unless there is a clear, low-risk improvement."
         )
 
-        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.0, openai_api_key=api_key)
+        llm = openai_chat_model(openai_mini_model(), temperature=0.0, api_key=api_key)
         structured_llm = llm.with_structured_output(ColumnSuggestionList)
         result = structured_llm.invoke([
             SystemMessage(content=system_prompt),

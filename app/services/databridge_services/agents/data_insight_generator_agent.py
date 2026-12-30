@@ -8,7 +8,7 @@ import json
 import time
 import pandas as pd
 import os
-from langchain_openai import ChatOpenAI
+from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.llm_call_logger import tracked_invoke, record_llm_call
 from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.result_summary import is_single_row, summarize_single_row
@@ -108,32 +108,11 @@ Return ONLY valid JSON.
         }
 
         try:
-            if model_to_use == "gpt-4o":
-                print(f"☁️ [DataInsightGeneratorAgent] Routing insights to ChatOpenAI [gpt-4o] Layer...")
-                
-                
-                llm = ChatOpenAI(
-                model="gpt-4o",
-                temperature=0.3,
-                openai_api_key=self.openai_key
-                )
+            if is_openai_model_name(model_to_use):
+                print(f"☁️ [DataInsightGeneratorAgent] Routing insights to ChatOpenAI [{model_to_use}] Layer...")
+                llm = openai_chat_model(model_to_use, temperature=0.3, api_key=self.openai_key)
                 ai_response = tracked_invoke(
-                    llm, prompt, purpose="data_insight.generate", model_name="gpt-4o",
-                    provider="openai", user_id=user_id,
-                )
-                response_text = ai_response.content.strip()
-
-            elif model_to_use == "gpt-4o-mini":
-                print(f"🤖 [DataInsightGeneratorAgent] Routing insights to ChatOpenAI [gpt-4o-mini] Layer...")
-
-
-                llm = ChatOpenAI(
-                model="gpt-4o-mini",
-                temperature=0.3,
-                openai_api_key=self.openai_key
-                )
-                ai_response = tracked_invoke(
-                    llm, prompt, purpose="data_insight.generate", model_name="gpt-4o-mini",
+                    llm, prompt, purpose="data_insight.generate", model_name=model_to_use,
                     provider="openai", user_id=user_id,
                 )
                 response_text = ai_response.content.strip()
