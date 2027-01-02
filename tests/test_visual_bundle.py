@@ -370,7 +370,15 @@ def test_coverage_counts_back_from_newest_data_by_default():
     assert "counting back from the newest data (Aug 2026)" in note and "No rows for Mar 2026 – May 2026" in note
 
 
-def test_coverage_counts_back_from_today_when_instructed():
+def test_coverage_counts_back_from_today_when_instructed(monkeypatch):
+    from app.services.visual_bundle import coverage
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return TODAY
+
+    monkeypatch.setattr(coverage, "date", FixedDate)
     rows = [{"month": f"2026-{m:02d}-01", "amount": 1} for m in (6, 7, 8)]
     response = {"table": rows, "chart": {}}
     attach_visual_bundle(response, "amount over the last 6 complete months",
