@@ -2,6 +2,7 @@
 Model Configuration Model - per-user LLM pipeline settings.
 """
 from app import db
+from app.utils.crypto import decrypt, encrypt
 from datetime import datetime
 
 
@@ -24,6 +25,16 @@ class ModelConfiguration(db.Model):
     # Settings that hold a secret: never sent back to the browser. The server
     # reads them from the saved row when it calls the model.
     SECRET_SETTINGS = ("custom_key",)
+
+    @staticmethod
+    def protect_key(settings: dict) -> dict:
+        """Settings ready to store, with the API key encrypted. An already
+        encrypted key is left alone; readers use crypto.decrypt(), which also
+        accepts keys saved in plain text before encryption was added."""
+        key = (settings or {}).get("custom_key")
+        if key and decrypt(key) == key:
+            settings = {**settings, "custom_key": encrypt(key)}
+        return settings
 
     def public_settings(self):
         settings = dict(self.settings) if isinstance(self.settings, dict) else {}

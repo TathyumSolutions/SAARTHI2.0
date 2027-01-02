@@ -155,3 +155,21 @@ def budget_exceeded_message(user_id, model_name):
     return (f"Today's AI budget for {cfg.name or cfg.model} is used up "
             f"({status['used_today']:.2f} of {status['daily_budget']:.2f} {status['budget_currency']}). "
             "It resets tomorrow - or ask your admin to raise it.")
+
+
+def saved_model_credentials(model_name, user_id):
+    """(api_key, base_url) this user may use for a model: from a
+    configuration they saved, or one an admin granted them in Resource
+    Mapping. Being in the same company is not enough, and another company's
+    row is never used - not even its endpoint, because the question and its
+    data would be sent there."""
+    from app.services.model_routing_service import model_key
+    from app.utils.crypto import decrypt
+    wanted = model_key(model_name)
+    if not wanted or user_id is None:
+        return "", ""
+    for cfg in get_user_model_configurations(user_id):
+        settings = cfg.settings if isinstance(cfg.settings, dict) else {}
+        if model_key(cfg.model) == wanted and (settings.get("custom_key") or settings.get("base_url")):
+            return decrypt(settings.get("custom_key") or "") or "", settings.get("base_url") or ""
+    return "", ""

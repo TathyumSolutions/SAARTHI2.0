@@ -23,9 +23,8 @@ import os
 import time
 from typing import Any, Dict, Optional, Tuple, Union
 
-import requests
-
 from app.services.llm_call_logger import record_llm_call
+from app.services.model_routing_runtime import ollama_post
 from app.services.ollama_fallback import run_with_fallback
 
 
@@ -81,11 +80,11 @@ def ollama_generate(
     def _call_ollama() -> str:
         nonlocal resp_json
         start = time.monotonic()
-        resp = requests.post(url, json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
+        resp = ollama_post(url, json=payload, timeout=OLLAMA_REQUEST_TIMEOUT, purpose=purpose, user_id=user_id)
         if resp.status_code == 400 and isinstance(response_format, dict):
             print(f"⚠️ [Ollama] Server rejected a JSON-schema format for {purpose}; retrying with format='json'")
             payload["format"] = "json"
-            resp = requests.post(url, json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
+            resp = ollama_post(url, json=payload, timeout=OLLAMA_REQUEST_TIMEOUT, purpose=purpose, user_id=user_id)
         resp.raise_for_status()
 
         resp_json = resp.json()

@@ -12,6 +12,7 @@ import requests
 import os
 from app.utils.instruction_settings import relative_date_rule
 from app.services.openai_models import is_openai_model_name, openai_chat_model
+from app.services.guardrails.context import protect_values
 from app.services.llm_call_logger import tracked_invoke
 from app.services.databridge_services.ollama_client import (
     OLLAMA_SCHEMA_MAX_TABLES,
@@ -262,7 +263,7 @@ class QuerySenseAgent:
                     # Introspected schemas carry "meaning"; older static
                     # schema files used "description".
                     cdesc = props.get("meaning") or props.get("description", "")
-                    values = _category_values(props)
+                    values = protect_values(col, _category_values(props))
                     values_text = f" (values: {', '.join(values)})" if values else ""
                     lines.append(f"  - {t}.{col}: {cdesc}{values_text}")
                 lines.append("")
@@ -690,7 +691,6 @@ assumption_note). Do NOT return data rows or invent values.
                 else:
                     raise ValueError(f"Requested model '{target_model}' has no active route configuration.")    
     
-                print(f"\n🔍 DEBUG LLM RAW OUTPUT:\n{text}\n")
                 # Logic: Find the FIRST '{' and LAST '}'
                 import re
             # This regex finds everything between the first { and the last }

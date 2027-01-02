@@ -31,12 +31,15 @@ import time
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
-import requests
 from langchain_core.messages import BaseMessage
 
 from app.models.model_config import ModelConfiguration
 from app.services.llm_call_logger import record_ollama_call
+from app.services.model_routing_runtime import (
+    activate_step, build_chat_model, current_user_id, is_model_allowed, ollama_post,
+)
 from app.services.ollama_fallback import run_with_fallback
+from app.utils.crypto import decrypt
 from app.services.llm_providers import resolve_ollama_endpoint
 from app.services.openai_models import (
     is_openai_configured, is_openai_model_name, openai_chat_model, openai_mini_model,
@@ -86,7 +89,9 @@ def _config_settings(model_name: str, company_code: Optional[str]) -> dict:
         return {}
     rows = ModelConfiguration.query.filter_by(model=model_name).all()
     chosen = next((r for r in rows if company_code and _row_company(r) == company_code), None)
-    chosen = chosen or (rows[0] if rows else None)
+    # An individual account has no company: only its own rows, never "any row".
+    user_id = current_user_id()
+    chosen = chosen or next((r for r in rows if user_id is not None and r.user_id == user_id), None)
     return chosen.settings if chosen and isinstance(chosen.settings, dict) else {}
 
 
@@ -114,7 +119,7 @@ def resolve_openai_key(model_name: str, custom_key: str, company_code: Optional[
                 and is_openai_model(row.model)
                 and _is_openai_endpoint(settings.get("base_url"))
             ):
-                return settings["custom_key"]
+                return decrypt(settings["custom_key"])
     return None
 
 
@@ -139,7 +144,7 @@ class RouterModel:
 def _cloud_chat_model(model_name: str, custom_key: str, company_code: Optional[str], temperature: float):
     bare = _bare(model_name)
     settings = _config_settings(model_name, company_code)
-    key = custom_key or settings.get("custom_key") or ""
+    key = custom_key or decrypt(settings.get("custom_key") or "")
     base_url = settings.get("base_url")
     if base_url:
         from langchain_openai import ChatOpenAI
@@ -149,9 +154,25 @@ def _cloud_chat_model(model_name: str, custom_key: str, company_code: Optional[s
     return resolve_dynamic_llm(bare, key, temperature=temperature, strict=False)
 
 
+def _routed_router_model(model: str, temperature: float) -> RouterModel:
+    from app.services.model_routing_service import display_name, model_credentials, org_key_for
+    user_id = current_user_id()
+    api_key, base_url = model_credentials(org_key_for(user_id), model, user_id)
+    if model.startswith("ollama://"):
+        return RouterModel(label=display_name(model), provider="ollama", ollama_model=display_name(model),
+                           ollama_url=resolve_ollama_endpoint(base_url, "generate"))
+    return RouterModel(label=display_name(model).lower(), provider="api",
+                       chat_model=build_chat_model(model, api_key, base_url, temperature))
+
+
 def select_router_model(model_name: str, custom_key: str, company_code: Optional[str],
                         temperature: float = 0.0) -> RouterModel:
-    """Picks the LLM for a router-level call - see the module docstring."""
+    """Picks the LLM for a router-level call - see the module docstring.
+    When Model Routing is on, its choice for the "router" step comes first."""
+    route = activate_step("router")
+    if route:
+        return _routed_router_model(route.model, temperature)
+
     # A selected cloud model is used as-is when it is not OpenAI, or is an
     # OpenAI model behind its own endpoint (proxy / Azure / gateway) - its
     # key belongs to that endpoint, not to api.openai.com.
@@ -169,6 +190,10 @@ def select_router_model(model_name: str, custom_key: str, company_code: Optional
         router_model = openai_mini_model()
     elif is_openai_model(model_name):
         router_model = _bare(model_name)
+    if router_model and not is_model_allowed(f"api://{router_model}"):
+        # The organisation has not approved the default routing model: the
+        # user's own (approved) selection does the routing instead.
+        router_model = _bare(model_name) if is_openai_model(model_name) else None
     openai_key = resolve_openai_key(model_name, custom_key, company_code) if router_model else None
     if openai_key:
         return RouterModel(
@@ -200,7 +225,8 @@ def _ollama_generate(router_model: RouterModel, prompt: str, *, purpose: str,
         payload["format"] = "json"
     def _call_ollama() -> str:
         started = time.monotonic()
-        response = requests.post(router_model.ollama_url, json=payload, timeout=LOCAL_TIMEOUT_SECONDS)
+        response = ollama_post(router_model.ollama_url, json=payload, timeout=LOCAL_TIMEOUT_SECONDS,
+                               purpose=purpose, user_id=log_ctx.get("user_id"))
         response.raise_for_status()
         body = response.json()
         record_ollama_call(

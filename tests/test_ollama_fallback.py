@@ -18,7 +18,7 @@ if ROOT_DIR not in sys.path:
 
 from app import db  # noqa: E402
 from app.models.model_config import ModelConfiguration  # noqa: E402
-from app.services import ollama_fallback  # noqa: E402
+from app.services import model_routing_service as routing, ollama_fallback  # noqa: E402
 from app.services.stream_manager import stream_manager  # noqa: E402
 
 USER_ID = 7
@@ -62,6 +62,9 @@ def app_ctx(monkeypatch):
     monkeypatch.setattr(providers, "resolve_dynamic_llm", fake_resolve)
     with flask_app.app_context():
         db.create_all()
+        # Only approved models may take over (see Governance > Model Routing).
+        for model in ("api://gpt-4o", "api://claude-3-5-sonnet"):
+            routing.approve_model(f"user:{USER_ID}", model)
         stream_manager.start_new_query(SESSION)
         yield built
         db.session.remove()
@@ -139,7 +142,7 @@ def test_ollama_generate_falls_back_when_ollama_returns_500(app_ctx, monkeypatch
         def raise_for_status(self):
             raise requests.HTTPError("500 Server Error")
 
-    monkeypatch.setattr(ollama_client.requests, "post", lambda *a, **k: _Resp())
+    monkeypatch.setattr(requests, "post", lambda *a, **k: _Resp())
     with ollama_fallback.request_context("api://gpt-4o", "sk-chat", user_id=USER_ID, session_id=SESSION):
         text, resp_json = ollama_client.ollama_generate(
             "http://ollama:11434/api/generate", "llama2:7b", "plan this", purpose="query_sense.plan")

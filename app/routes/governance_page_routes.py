@@ -28,6 +28,12 @@ def security_guardrails_settings_page():
     return render_template('governance/security_guardrails_settings.html')
 
 
+@bp.route('/governance/model-routing')
+def model_routing_page():
+    """Approved models, which model runs each step, accuracy tests and usage."""
+    return render_template('model_routing.html')
+
+
 @bp.route('/governance/evaluators')
 def evaluators_page():
     """Evaluator: overview, simulator, evaluators, datasets, suites, runs, live & review."""

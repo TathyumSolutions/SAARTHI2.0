@@ -641,6 +641,8 @@ def suggest_transformations(table_name: str, columns: List[Dict[str, Any]]) -> L
         )
 
         llm = openai_chat_model(openai_mini_model(), temperature=0.0, api_key=api_key)
+        from app.services.model_routing_runtime import ensure_allowed
+        ensure_allowed(f"api://{openai_mini_model()}", purpose="warehouse.suggestions")
         structured_llm = llm.with_structured_output(ColumnSuggestionList)
         result = structured_llm.invoke([
             SystemMessage(content=system_prompt),

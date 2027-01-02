@@ -20,6 +20,7 @@ from app import db
 from app.models.llm_call_log import LLMCallLog
 from app.utils.llm_call_codes import generate_call_code
 from .rag_config import load_rag_config
+from . import model_routing_runtime as routing_runtime
 from .guardrails.context import protect_messages, restore_response, scrub_for_log
 
 
@@ -85,10 +86,13 @@ def record_llm_call(*, purpose, model_name, provider=None, prompt_text=None, res
                      prompt_tokens=None, completion_tokens=None, total_tokens=None,
                      duration_ms=None, status="success", error_message=None,
                      user_id=None, company_code=None, session_id=None, query_code=None,
-                     model_configuration_id=None):
+                     model_configuration_id=None, is_backup=False):
     """Writes one LLMCallLog row. Never raises - except that, while an
     evaluation is recording (app/services/evaluation/recorder.py), a call
     that takes the run past its budget stops the pipeline."""
+    routed = routing_runtime.log_fields(model_name, provider, duration_ms, is_backup)
+    model_name, provider = routed.pop("model", model_name), routed.pop("provider", provider)
+    user_id = routing_runtime.current_user_id(user_id)
     from app.services.evaluation import recorder as eval_recorder
     rec = eval_recorder.active()
     if rec is not None:
@@ -98,7 +102,7 @@ def record_llm_call(*, purpose, model_name, provider=None, prompt_text=None, res
         response_text=response_text, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
         total_tokens=total_tokens, duration_ms=duration_ms, status=status, error_message=error_message,
         user_id=user_id, company_code=company_code, session_id=session_id, query_code=query_code,
-        model_configuration_id=model_configuration_id,
+        model_configuration_id=model_configuration_id, routed=routed,
     )
     if rec is not None:
         if total_tokens is None and (prompt_tokens is not None or completion_tokens is not None):
@@ -117,7 +121,7 @@ def record_llm_call(*, purpose, model_name, provider=None, prompt_text=None, res
 
 def _write_llm_call_log(*, purpose, model_name, provider, prompt_text, response_text, prompt_tokens,
                         completion_tokens, total_tokens, duration_ms, status, error_message, user_id,
-                        company_code, session_id, query_code, model_configuration_id):
+                        company_code, session_id, query_code, model_configuration_id, routed):
     cfg = _logging_config()
     if not cfg.get("enabled", True):
         return None
@@ -159,6 +163,7 @@ def _write_llm_call_log(*, purpose, model_name, provider, prompt_text, response_
             # guarded request with "mask PII in logs" is active.
             prompt_preview=_truncate(scrub_for_log(prompt_text), preview_limit) if log_prompts else None,
             response_preview=_truncate(scrub_for_log(response_text), preview_limit) if log_prompts else None,
+            **routed,
         )
         db.session.add(entry)
         db.session.commit()
@@ -178,7 +183,14 @@ def tracked_invoke(llm, messages, *, purpose, model_name, provider=None, **ctx):
     `usage_metadata` (populated by LangChain for OpenAI/Anthropic/Gemini
     chat models), logs it, and returns the response unchanged. Re-raises
     on failure after logging the error, so callers keep their existing
-    try/except behavior."""
+    try/except behavior.
+
+    The model must be on the organisation's approved list, and a routed
+    step's backup model is tried once here on a temporary failure (see
+    model_routing_runtime.py)."""
+    routed_name = f"api://{routing_runtime.display_name(model_name)}"
+    routing_runtime.ensure_allowed(routed_name, purpose=purpose, user_id=ctx.get("user_id"))
+    original_messages, is_backup = messages, False
     start = time.monotonic()
     # Guardrails: PII in a prompt bound for a cloud model is swapped for
     # tokens like [[PAN_1]], and the real values are put back into the
@@ -186,14 +198,35 @@ def tracked_invoke(llm, messages, *, purpose, model_name, provider=None, **ctx):
     messages = protect_messages(messages, provider)
     prompt_text = _messages_to_text(messages)
     try:
-        response = restore_response(llm.invoke(messages))
+        response = restore_response(llm.invoke(messages), purpose)
     except Exception as e:
         record_llm_call(
             purpose=purpose, model_name=model_name, provider=provider,
             prompt_text=prompt_text, duration_ms=int((time.monotonic() - start) * 1000),
             status="error", error_message=str(e), **ctx,
         )
-        raise
+        tools = (getattr(llm, "kwargs", None) or {}).get("tools")
+        backup = routing_runtime.backup_for(routed_name, e, needs_tools=bool(tools))
+        if not backup:
+            routing_runtime.note_failure(purpose, routed_name, e)
+            raise
+        start, is_backup = time.monotonic(), True
+        model_name = routing_runtime.display_name(backup)
+        provider = "ollama" if backup.startswith("ollama://") else "api"
+        temperature = getattr(getattr(llm, "bound", llm), "temperature", None)
+        try:
+            response = restore_response(routing_runtime.call_backup(
+                backup, original_messages, purpose=purpose, tools=tools, user_id=ctx.get("user_id"),
+                temperature=temperature if isinstance(temperature, (int, float)) else 0.0,
+            ), purpose)
+        except Exception as backup_error:
+            record_llm_call(
+                purpose=purpose, model_name=model_name, provider=provider, prompt_text=prompt_text,
+                duration_ms=int((time.monotonic() - start) * 1000), status="error",
+                error_message=str(backup_error), is_backup=True, **ctx,
+            )
+            routing_runtime.note_failure(purpose, routed_name, backup_error)
+            raise
 
     duration_ms = int((time.monotonic() - start) * 1000)
     usage = getattr(response, "usage_metadata", None) or {}
@@ -206,7 +239,8 @@ def tracked_invoke(llm, messages, *, purpose, model_name, provider=None, **ctx):
         purpose=purpose, model_name=model_name, provider=provider,
         prompt_text=prompt_text, response_text=response_text,
         prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
-        total_tokens=total_tokens, duration_ms=duration_ms, status="success", **ctx,
+        total_tokens=total_tokens, duration_ms=duration_ms, status="success",
+        is_backup=is_backup, **ctx,
     )
     return response
 

@@ -62,6 +62,15 @@ class LLMCallLog(db.Model):
     prompt_preview = db.Column(db.Text, nullable=True)
     response_preview = db.Column(db.Text, nullable=True)
 
+    # Model Routing (see app/services/model_routing_runtime.py). request_id
+    # groups every call made for one user question.
+    request_id = db.Column(db.String(12), nullable=True, index=True)
+    routing_step = db.Column(db.String(50), nullable=True)
+    routing_method = db.Column(db.String(20), nullable=True)
+    routing_priority = db.Column(db.String(20), nullable=True)
+    routing_reason = db.Column(db.String(255), nullable=True)
+    routing_backup_used = db.Column(db.Boolean, nullable=True, default=False)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
 
     def to_dict(self):

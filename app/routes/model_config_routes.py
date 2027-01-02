@@ -6,7 +6,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_request
 from app import db                                       # CODE CHANGE: Imported database instance
 from app.models.model_config import ModelConfiguration
-from app.models.user import User
+from app.models.user import ROLE_ADMIN, User
 from app.models.company import Company
 from app.utils.auth_helpers import get_current_user
 from app.services.audit_service import log_event
@@ -47,6 +47,15 @@ def _validate_generation_settings(settings: dict):
     if description is not None and (not isinstance(description, str) or len(description) > 500):
         return "settings.description must be text of at most 500 characters"
     return None
+
+
+def _approve_if_admin(user, model):
+    """A model an admin configures is approved with it. One an employee
+    configures waits for an admin (Governance > Model Routing)."""
+    if user.role != ROLE_ADMIN:
+        return
+    from app.services.model_routing_service import approve_model, org_key_for
+    approve_model(org_key_for(user.id), model, user.id)
 
 
 bp = Blueprint('model_config', __name__, url_prefix='/api/model-config')
@@ -106,8 +115,11 @@ def _settings_company_code(settings):
     return str(settings.get("company_code") or "").strip()
 
 
-def _list_company_configs(company_code: str):
+def _list_company_configs(company_code: str, user_id: int):
     rows = ModelConfiguration.query.all()
+    if company_code == "default_company":
+        # Every individual account shares this code; they are not one company.
+        return [row for row in rows if row.user_id == user_id]
     scoped = []
     for row in rows:
         row_company_code = str(row.company_code or "").strip()
@@ -168,7 +180,7 @@ def _seed_default_open_source_models(company_ctx: dict):
     configured themselves. Seeded models the user deleted stay deleted.
     """
     company_code = company_ctx["company_code"]
-    existing = _list_company_configs(company_code=company_code)
+    existing = _list_company_configs(company_code=company_code, user_id=company_ctx["user_id"])
     dismissed = _dismissed_seeded_models(company_ctx["user_id"])
 
     defaults = DEFAULT_SEEDED_MODELS
@@ -242,7 +254,7 @@ def _ensure_default_model_setup(company_ctx: dict):
     if existing_default:
         return
 
-    scoped_models = _list_company_configs(company_ctx["company_code"])
+    scoped_models = _list_company_configs(company_ctx["company_code"], user_id)
     llama_cfg = next((row for row in scoped_models if (row.model or "").strip() == "ollama://llama2:7b"), None)
 
     default_model = llama_cfg.model if llama_cfg else "ollama://llama2:7b"
@@ -426,7 +438,7 @@ def create_configuration():
         name=data.get('name'),
         model=data.get('model'),
         provider=data.get('provider'),
-        settings=settings,
+        settings=ModelConfiguration.protect_key(settings),
         company_code=current_user.company_code,
         user_id=current_user.id
     )
@@ -437,6 +449,7 @@ def create_configuration():
     except Exception as e:
         db.session.rollback()
         return jsonify({"error": f"Database write failed: {str(e)}"}), 500
+    _approve_if_admin(current_user, new_config.model)
     log_event('model_configuration_created', company_code=current_user.company_code, user_id=current_user.id,
               resource_type='llm', resource_id=new_config.id,
               details={'name': new_config.name, 'model': new_config.model, 'provider': new_config.provider})
@@ -503,7 +516,9 @@ def update_configuration(config_id):
             return jsonify({"error": settings_error}), 400
         # Merge incoming settings into existing configuration JSON field
         existing_settings = config.settings if isinstance(config.settings, dict) else {}
-        config.settings = {**existing_settings, **data['settings']}
+        # has_custom_key is display-only (see public_settings); never store it.
+        incoming = {k: v for k, v in data['settings'].items() if k != 'has_custom_key'}
+        config.settings = ModelConfiguration.protect_key({**existing_settings, **incoming})
 
     # An edited row belongs to the user now: the seeder must not treat it as
     # a stale default and delete it. If its model id moved off a default,
@@ -516,6 +531,8 @@ def update_configuration(config_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({"error": f"Database write failed: {str(e)}"}), 500
+    if 'model' in data:
+        _approve_if_admin(current_user, config.model)
     log_event('model_configuration_updated', company_code=current_user.company_code, user_id=current_user.id,
               resource_type='llm', resource_id=config.id,
               details={'name': config.name, 'model': config.model, 'provider': config.provider})

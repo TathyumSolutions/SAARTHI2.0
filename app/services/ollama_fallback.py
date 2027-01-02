@@ -15,6 +15,8 @@ Which cloud model takes over:
   1. the model selected in the chat bar, when it is a cloud (api://) model;
   2. otherwise (the chat bar itself is on Llama) the user's first configured
      cloud model, with that model's own saved key;
+  Only models on the organisation's approved list are considered, and with
+  Model Routing on its own "If the model fails" setting decides instead.
   3. if the user has no cloud model configured, nothing takes over: the
      failure is logged and re-raised, exactly as before.
 
@@ -32,6 +34,8 @@ from contextvars import ContextVar
 from typing import Callable, Optional, Tuple
 
 from app.services.llm_call_logger import record_llm_call, tracked_invoke
+from app.services.model_routing_runtime import is_model_allowed, note_failure, routing_decides
+from app.services.model_routing_service import RoutingError
 
 FALLBACK_STEP_TITLE = "Model Fallback"
 
@@ -81,7 +85,7 @@ def _first_configured_cloud_model(ctx: dict) -> Optional[Tuple[str, str]]:
     rows.sort(key=lambda row: 0 if row.user_id == user_id else 1)
     for row in rows:
         key = get_step_credentials(row.model, ctx.get("model_name"), ctx.get("custom_key"), user_id=user_id)
-        if key or row.user_id == user_id:
+        if (key or row.user_id == user_id) and is_model_allowed(row.model, user_id):
             return row.model, key
     return None
 
@@ -95,7 +99,8 @@ def resolve_fallback_model() -> Optional[Tuple[str, str]]:
     if "fallback" not in ctx:  # resolved once per request
         model = ctx.get("model_name")
         if _is_cloud_model(model):
-            ctx["fallback"] = (model if model.startswith("api://") else f"api://{model}", ctx.get("custom_key", ""))
+            model = model if model.startswith("api://") else f"api://{model}"
+            ctx["fallback"] = (model, ctx.get("custom_key", "")) if is_model_allowed(model, ctx.get("user_id")) else None
         else:
             try:
                 ctx["fallback"] = _first_configured_cloud_model(ctx)
@@ -133,6 +138,8 @@ def take_over(error: Exception, *, purpose: str, local_model: str) -> Tuple[str,
 
     For call sites that can't simply resend a prompt - e.g. tool calling,
     which needs the cloud model's own tool-binding path."""
+    if isinstance(error, RoutingError):
+        raise error          # not approved: never answer with a different model
     ctx = _request_ctx.get() or {}
     local = str(local_model or "").split("://", 1)[-1] or "local model"
     print(f"⚠️ [OllamaFallback] {purpose}: local model '{local}' failed - {error}")
@@ -141,6 +148,9 @@ def take_over(error: Exception, *, purpose: str, local_model: str) -> Tuple[str,
         error_message=str(error)[:500], user_id=ctx.get("user_id"), session_id=ctx.get("session_id"),
     )
 
+    if routing_decides():
+        note_failure(purpose, f"ollama://{local}", error)
+        raise error
     target = resolve_fallback_model()
     if not target:
         print(f"⚠️ [OllamaFallback] {purpose}: no cloud model configured to fall back to - keeping the failure")

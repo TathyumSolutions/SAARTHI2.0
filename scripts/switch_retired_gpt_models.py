@@ -10,7 +10,8 @@ calling the old model until it is changed here:
 
 (with or without "api://" or a date suffix), in ModelConfiguration (model,
 step_overrides, and a name that is just the old model's name) and
-UserModelPipeline (main_model, step_models). API keys are not touched, and
+UserModelPipeline (main_model, step_models), and in Model Routing (approved
+models, and the primary / backup models). API keys are not touched, and
 call logs keep the model that was really used.
 
 A configuration with its own endpoint (Azure OpenAI, a gateway) is skipped:
@@ -37,8 +38,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app, db
 from app.models.model_config import ModelConfiguration
+from app.models.model_routing import ApprovedModel, ModelRoutingSettings
 from app.models.user import User
 from app.models.user_model_pipeline import UserModelPipeline
+from app.services.model_routing_service import model_key, runtime_name
 from app.services.openai_models import openai_mini_model, openai_model
 
 _RETIRED = re.compile(r"(api://)?gpt-4(?:o|\.1)(-mini)?(?:-\d{4}-\d{2}-\d{2})?", re.IGNORECASE)
@@ -142,6 +145,37 @@ def switch(apply=False):
             pipeline.main_model = new_main or pipeline.main_model
             if step_changes:
                 pipeline.step_models = new_steps
+
+    def org_uses_endpoint(org_key):
+        kind, _, value = org_key.partition(":")
+        return value in endpoint_companies if kind == "company" else int(value) in endpoint_users
+
+    for row in ApprovedModel.query.order_by(ApprovedModel.id).all():
+        new = replacement_for(row.model)
+        reason = "a GPT model there is on a custom endpoint" if org_uses_endpoint(row.org_key) else None
+        if report(f"approved model of {row.org_key}", [f"{row.model} -> {new}"] if new else [], reason):
+            new = runtime_name(new)
+            if ApprovedModel.query.filter_by(org_key=row.org_key, model_key=model_key(new)).first():
+                db.session.delete(row)
+            else:
+                # Prices were for the old model.
+                row.model, row.model_key, row.input_per_1m, row.output_per_1m = new, model_key(new), None, None
+            db.session.flush()
+
+    for row in ModelRoutingSettings.query.order_by(ModelRoutingSettings.id).all():
+        fields = {f: replacement_for(getattr(row, f)) for f in ("primary_model", "backup_model")}
+        changes = [f"{f}: {getattr(row, f)} -> {new}" for f, new in fields.items() if new]
+        new_overrides = {}
+        for step, override in (row.step_overrides or {}).items():
+            new_overrides[step], step_changes = _replace_steps(override)
+            changes += [f"{step} {c}" for c in step_changes]
+        reason = "a GPT model there is on a custom endpoint" if org_uses_endpoint(row.org_key) else None
+        if report(f"model routing of {row.org_key}", changes, reason):
+            for field, new in fields.items():
+                if new:
+                    setattr(row, field, runtime_name(new))
+            row.step_overrides = new_overrides
+        row.metrics_at = None
 
     if apply:
         db.session.commit()

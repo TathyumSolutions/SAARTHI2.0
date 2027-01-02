@@ -162,6 +162,8 @@ def apply_profiles(columns: List[dict], row_count: Optional[int] = None) -> List
 
 def _semantics_prompt(table_name: str, columns: List[dict], sample_rows: List[dict],
                       title: str = "", notes: str = "", context: str = "") -> str:
+    from app.services.guardrails.context import protect_columns, protect_rows
+    columns, sample_rows = protect_columns(columns), protect_rows(sample_rows)
     col_lines = []
     for c in columns:
         label = c.get("label")

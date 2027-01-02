@@ -10,6 +10,8 @@ import pandas as pd
 import os
 from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.llm_call_logger import tracked_invoke, record_llm_call
+from app.services.guardrails.context import protect_rows
+from app.services.model_routing_runtime import ollama_post
 from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.result_summary import is_single_row, summarize_single_row
 
@@ -46,7 +48,7 @@ class DataInsightGeneratorAgent:
         model_to_use = target_model or self.model
 
         # Prepare a summarized dataset to avoid sending too much data to LLM
-        df = pd.DataFrame(data)
+        df = pd.DataFrame(protect_rows(data))
         # Small results go to the LLM in full, so it can name the actual
         # categories and figures. Only larger ones fall back to a sample plus
         # a statistical summary, which is background for the model, not
@@ -127,7 +129,8 @@ Return ONLY valid JSON.
                 }
                 def _call_ollama() -> str:
                     _t0 = time.monotonic()
-                    response = requests.post(self.llm_url, json=payload, timeout=600)
+                    response = ollama_post(self.llm_url, json=payload, timeout=600,
+                                           purpose="data_insight.generate", user_id=user_id)
                     response.raise_for_status()
                     result = response.json()
                     response_text = result.get("response", "")
@@ -170,7 +173,8 @@ Return ONLY valid JSON.
                 }
                 def _call_ollama() -> str:
                     _t0 = time.monotonic()
-                    response = requests.post(self.llm_url, json=payload, timeout=600)
+                    response = ollama_post(self.llm_url, json=payload, timeout=600,
+                                           purpose="data_insight.generate", user_id=user_id)
                     response.raise_for_status()
                     result = response.json()
                     response_text = result.get("response", "")

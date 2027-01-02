@@ -1,0 +1,26 @@
+question,expected,reference_sql
+How many active branches are there in each region?,,"SELECT region, COUNT(*) FROM branches WHERE is_active GROUP BY region"
+Which loan products have a maximum tenure above 60 months?,,SELECT product_name FROM loan_products WHERE max_tenure_months > 60
+How many customers have KYC status Pending?,,SELECT COUNT(*) FROM customers WHERE kyc_status = 'Pending'
+What is the total disbursed amount across all Active loans?,,SELECT SUM(disbursed_amount) FROM loans WHERE loan_status = 'Active'
+How many collection receipts came through UPI and how many through NACH?,,"SELECT payment_mode, COUNT(*) FROM collections WHERE payment_mode IN ('UPI','NACH') GROUP BY payment_mode"
+"How many loans are in each status, and what is their total disbursed amount?",,"SELECT loan_status, COUNT(*), SUM(disbursed_amount) FROM loans GROUP BY loan_status"
+What is the total disbursed amount and average interest rate per product category?,,"SELECT p.category, SUM(l.disbursed_amount), AVG(l.interest_rate) FROM loans l JOIN loan_products p USING (product_id) GROUP BY p.category"
+Which 4 branches have the highest number of NPA loans? Show the branch name and the count.,,"SELECT b.branch_name, COUNT(*) FROM loans l JOIN branches b USING (branch_id) WHERE l.npa_flag GROUP BY b.branch_id, b.branch_name ORDER BY COUNT(*) DESC, b.branch_name LIMIT 4"
+How many loan applications are in each status?,,"SELECT status, COUNT(*) FROM loan_applications GROUP BY status"
+How many applications were rejected for each rejection reason?,,"SELECT rejection_reason, COUNT(*) FROM loan_applications WHERE status = 'Rejected' GROUP BY rejection_reason"
+What is the average CIBIL score of customers by occupation?,,"SELECT occupation, AVG(cibil_score) FROM customers GROUP BY occupation"
+How many loans are flagged as NPA?,,SELECT COUNT(*) FROM loans WHERE npa_flag
+What is the total amount of Pending payables by payable type?,,"SELECT payable_type, SUM(amount) FROM payables WHERE status = 'Pending' GROUP BY payable_type"
+How many repayment installments are Overdue?,,SELECT COUNT(*) FROM repayment_schedule WHERE payment_status = 'Overdue'
+What is the total amount collected by payment mode?,,"SELECT payment_mode, SUM(total_amount) FROM collections GROUP BY payment_mode"
+What is the average credit bureau score reported by each bureau?,,"SELECT bureau_name, AVG(score) FROM credit_bureau_records GROUP BY bureau_name"
+What is the total provisioning amount by asset classification?,,"SELECT asset_classification, SUM(provisioning_amount) FROM npa_classification GROUP BY asset_classification"
+How many employees are there in each designation?,,"SELECT designation, COUNT(*) FROM employees GROUP BY designation"
+How many active agents are there?,,SELECT COUNT(*) FROM agents WHERE is_active
+What is the total processing fee recorded in the transactions ledger?,,SELECT SUM(amount) FROM transactions_ledger WHERE transaction_type = 'Processing Fee'
+How many loans were disbursed in calendar year 2025?,,SELECT COUNT(*) FROM loans WHERE disbursement_date >= '2025-01-01' AND disbursement_date < '2026-01-01'
+What is the total disbursed amount by branch region?,,"SELECT b.region, SUM(l.disbursed_amount) FROM loans l JOIN branches b USING (branch_id) GROUP BY b.region"
+How many loans are there for each risk profile?,,"SELECT risk_profile, COUNT(*) FROM loans GROUP BY risk_profile"
+What is the largest sanctioned loan amount?,,SELECT MAX(sanctioned_amount) FROM loans
+What is the average monthly income of customers in Maharashtra?,,SELECT AVG(monthly_income) FROM customers WHERE state = 'Maharashtra'

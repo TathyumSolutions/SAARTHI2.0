@@ -1,4 +1,4 @@
-from app.services.guardrails.context import guarded_invoke
+from app.services.model_routing_runtime import ollama_post, saved_credentials
 import os
 import nltk
 import ssl
@@ -16,7 +16,6 @@ from app.services.llm_providers import resolve_ollama_endpoint
 from dotenv import load_dotenv
 import requests 
 import json
-from app.models.model_config import ModelConfiguration
 from .rag_config import load_rag_config
 from .llm_call_logger import tracked_invoke, record_ollama_call
 from .ollama_fallback import run_with_fallback
@@ -49,11 +48,8 @@ def _ollama_model_name(model_name: str):
 
 
 def _resolve_runtime_overrides(model_name: str, custom_key: str):
-    cfg = ModelConfiguration.query.filter_by(model=model_name).order_by(ModelConfiguration.id.desc()).first()
-    settings = cfg.settings if cfg and isinstance(cfg.settings, dict) else {}
-    effective_key = custom_key or settings.get("custom_key") or ""
-    base_url = settings.get("base_url") or ""
-    return effective_key, base_url
+    key, base_url = saved_credentials(model_name)
+    return custom_key or key, base_url
 
 class LLMService:
     """Service for LLM provider interactions and RAG pipeline"""
@@ -791,7 +787,10 @@ class LLMService:
                             api_key=runtime_key if runtime_key else self.openai_key
                         )
                     
-                    ai_response = guarded_invoke(dynamic_llm, messages)
+                    ai_response = tracked_invoke(
+                        dynamic_llm, messages, purpose="rag.intent_analysis", model_name=actual_model,
+                        user_id=user_id, session_id=session_id,
+                    )
                     analysis_text = ai_response.content.strip()
 
                 # 3. DYNAMIC OLLAMA ROUTING
@@ -810,8 +809,15 @@ class LLMService:
                         "options": {"temperature": self.ollama_config["temperature"]}
                     }
                     def _call_ollama() -> str:
-                        cot_res = requests.post(ollama_url, json=cot_payload, timeout=60)
+                        _t0 = time.monotonic()
+                        cot_res = ollama_post(ollama_url, json=cot_payload, timeout=60,
+                                              purpose="rag.intent_analysis", user_id=user_id)
                         cot_res.raise_for_status()
+                        record_ollama_call(
+                            purpose="rag.intent_analysis", model_name=actual_model, prompt_text=analysis_prompt,
+                            response_json=cot_res.json(), duration_ms=int((time.monotonic() - _t0) * 1000),
+                            user_id=user_id, session_id=session_id,
+                        )
                         return cot_res.json().get("response", "").strip()
 
                     analysis_text = run_with_fallback(_call_ollama, analysis_prompt, purpose="rag.analysis",
@@ -923,8 +929,8 @@ class LLMService:
                 
                 def _call_ollama() -> str:
                     _t0 = time.monotonic()
-                    response = requests.post(
-                        self.ollama_config["url"],
+                    response = ollama_post(
+                        self.ollama_config["url"], purpose="rag.answer", user_id=user_id,
                         json={
                             "model": actual_model,
                             "prompt": ollama_prompt,
@@ -942,7 +948,7 @@ class LLMService:
                     response_json = response.json()
                     final_answer = response_json.get("response", "").strip()
                     record_ollama_call(
-                        purpose="rag.answer", model_name="llama3",
+                        purpose="rag.answer", model_name=actual_model,
                         prompt_text=ollama_prompt, response_json=response_json,
                         duration_ms=int((time.monotonic() - _t0) * 1000),
                         user_id=user_id, session_id=session_id,
@@ -988,7 +994,10 @@ class LLMService:
                         openai_api_key=runtime_key if runtime_key else os.getenv("OPENAI_API_KEY", "placeholder-key"),
                         openai_api_base=runtime_base_url,
                     )
-                    ai_response = guarded_invoke(dynamic_llm, messages)
+                    ai_response = tracked_invoke(
+                        dynamic_llm, messages, purpose="rag.answer", model_name=actual_model,
+                        user_id=user_id, session_id=session_id,
+                    )
                     final_answer = ai_response.content
 
                 elif "claude" in actual_model:
@@ -998,7 +1007,10 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         anthropic_api_key=runtime_key if runtime_key else os.getenv("ANTHROPIC_API_KEY")
                     )
-                    ai_response = guarded_invoke(dynamic_llm, messages)
+                    ai_response = tracked_invoke(
+                        dynamic_llm, messages, purpose="rag.answer", model_name=actual_model,
+                        user_id=user_id, session_id=session_id,
+                    )
                     final_answer = ai_response.content
 
                 # 2. GOOGLE GEMINI MODELS
@@ -1009,7 +1021,10 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         google_api_key=runtime_key if runtime_key else os.getenv("GOOGLE_API_KEY")
                     )
-                    ai_response = guarded_invoke(dynamic_llm, messages)
+                    ai_response = tracked_invoke(
+                        dynamic_llm, messages, purpose="rag.answer", model_name=actual_model,
+                        user_id=user_id, session_id=session_id,
+                    )
                     final_answer = ai_response.content
 
                 # 3. DEEPSEEK MODELS
@@ -1020,7 +1035,10 @@ class LLMService:
                         openai_api_key=runtime_key if runtime_key else os.getenv("DEEPSEEK_API_KEY"),
                         openai_api_base="https://api.deepseek.com/v1"
                     )
-                    ai_response = guarded_invoke(dynamic_llm, messages)
+                    ai_response = tracked_invoke(
+                        dynamic_llm, messages, purpose="rag.answer", model_name=actual_model,
+                        user_id=user_id, session_id=session_id,
+                    )
                     final_answer = ai_response.content
 
                 # 4. EXPLICIT CUSTOM OPENAI MODELS
@@ -1030,7 +1048,10 @@ class LLMService:
                         temperature=self.rag_config["generation"]["temperature"],
                         api_key=runtime_key if runtime_key else self.openai_key
                     )
-                    ai_response = guarded_invoke(dynamic_llm, messages)
+                    ai_response = tracked_invoke(
+                        dynamic_llm, messages, purpose="rag.answer", model_name=actual_model,
+                        user_id=user_id, session_id=session_id,
+                    )
                     final_answer = ai_response.content
                 else:
                     raise ValueError(
@@ -1050,8 +1071,8 @@ class LLMService:
                 
                 def _call_ollama() -> str:
                     _t0 = time.monotonic()
-                    response = requests.post(
-                        ollama_url,
+                    response = ollama_post(
+                        ollama_url, purpose="rag.answer", user_id=user_id,
                         json={
                             "model": actual_model,  # Directly maps raw string to local runtime container target
                             "prompt": ollama_prompt,

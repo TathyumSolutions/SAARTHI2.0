@@ -426,9 +426,12 @@ def test_router_api_track_calls_an_mcp_server_tool(app, monkeypatch):
 
     monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
     monkeypatch.setattr(api_services.time, 'sleep', lambda s: None)
-    monkeypatch.setattr(api_services, 'guarded_invoke', lambda llm, messages: SimpleNamespace(
-        tool_calls=[{'name': 'mcp_Inventory_get_stock', 'args': {'sku': 'A1'}}], content=''))
-    monkeypatch.setattr(api_services, 'tracked_invoke', lambda *a, **k: SimpleNamespace(content='17 units of A1 on hand.'))
+    replies = {
+        'api_tool.selection': SimpleNamespace(
+            tool_calls=[{'name': 'mcp_Inventory_get_stock', 'args': {'sku': 'A1'}}], content=''),
+        'api_tool.answer_refinement': SimpleNamespace(content='17 units of A1 on hand.'),
+    }
+    monkeypatch.setattr(api_services, 'tracked_invoke', lambda *a, purpose, **k: replies[purpose])
     monkeypatch.setattr(mcp_client_service, 'call_tool', fake_call_tool)
 
     result = api_services.ask_dynamic_model_with_tools('How many A1 do we have?', tools, 'api://gpt-test', session_id='t1')

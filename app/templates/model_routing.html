@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+{% block title %}Model Routing – Saarthi{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .mr { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .mr h2 { margin-bottom: 4px; }
+    .mr-panel { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; margin-top: 16px; }
+    .mr-panel h3 { color: var(--accent-green); font-size: 16px; margin-bottom: 4px; }
+    .mr-desc { color: var(--text-secondary); font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+    .mr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .mr label.mr-field { display: block; font-size: 13px; color: var(--text-secondary); }
+    .mr select, .mr input[type=text], .mr input[type=number], .mr textarea {
+        width: 100%; margin-top: 6px; background: var(--dark-bg); color: var(--text-primary);
+        border: 1px solid var(--border-color); border-radius: 4px; padding: 9px; font: inherit; font-size: 13px; }
+    .mr select:disabled, .mr button:disabled { opacity: .5; cursor: not-allowed; }
+    .mr :focus-visible { outline: 2px solid var(--primary-blue); outline-offset: 1px; }
+    .mr-scroll { overflow-x: auto; }
+    .mr table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .mr th, .mr td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+    .mr th { color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+    .mr td input[type=number] { width: 92px; margin-top: 0; padding: 6px; }
+    .mr-btn { padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 4px; background: transparent; color: var(--text-primary); cursor: pointer; font-size: 13px; white-space: nowrap; }
+    .mr-btn.primary { background: var(--primary-blue); border-color: var(--primary-blue); }
+    .mr-btn.small { padding: 4px 9px; font-size: 12px; }
+    .mr-muted { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+    .mr-warn { color: var(--accent-orange); font-size: 12px; line-height: 1.5; }
+    .mr-tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--border-color); color: var(--text-secondary); }
+    .mr-tag.on { color: var(--accent-green); border-color: var(--accent-green); }
+    .mr-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+    .mr-row > label { flex: 1 1 200px; }
+    .mr-switch { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; font-size: 14px; cursor: pointer; }
+    .mr-switch input { width: 18px; height: 18px; }
+    .mr-save { position: sticky; bottom: 0; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 20px; margin-top: 16px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; z-index: 2; }
+    .mr-status { font-size: 13px; color: var(--text-secondary); margin-right: auto; }
+    .mr-status.error { color: #F48771; } .mr-status.success { color: var(--accent-green); }
+    .mr details summary { cursor: pointer; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mr">
+    <h2>Model Routing</h2>
+    <div class="mr-desc" id="mrIntro">Loading...</div>
+    <div id="mrBody" hidden>
+        <div class="mr-panel">
+            <h3>Overall</h3>
+            <div class="mr-desc">When routing is on, these rules choose the model for everyone in your organisation, in place of the chat bar and Model Selection.</div>
+            <label class="mr-switch"><input type="checkbox" id="enabled"> <span>Use Model Routing</span></label>
+            <div class="mr-grid" id="overall"></div>
+        </div>
+
+        <div class="mr-panel">
+            <h3>Steps</h3>
+            <div class="mr-desc">Each step follows the overall settings unless you customise it. This table previews your changes before you save them.</div>
+            <div class="mr-scroll"><table>
+                <thead><tr><th>Step</th><th>Settings</th><th>Min. accuracy %</th><th>Runs on</th><th>Accuracy</th><th>Cost / call</th><th>Speed</th></tr></thead>
+                <tbody id="steps"></tbody>
+            </table></div>
+        </div>
+
+        <div class="mr-save">
+            <span class="mr-status" id="status" role="status" aria-live="polite"></span>
+            <button class="mr-btn" id="discard" type="button" disabled>Discard changes</button>
+            <button class="mr-btn primary" id="save" type="button" disabled>Save</button>
+        </div>
+
+        <div class="mr-panel">
+            <h3>Approved models</h3>
+            <div class="mr-desc">Your organisation's data is only ever sent to these models, whether routing is on or off. Changes here apply immediately. Prices are in US dollars.</div>
+            <div class="mr-scroll"><table>
+                <thead><tr><th>Model</th><th>Input / 1M tokens</th><th>Output / 1M tokens</th><th>Est. cost / call</th><th>Tool calling</th><th></th></tr></thead>
+                <tbody id="approved"></tbody>
+            </table></div>
+            <div id="waiting" style="margin-top: 14px;"></div>
+        </div>
+
+        <div class="mr-panel">
+            <h3>Accuracy tests</h3>
+            <div class="mr-desc">Automatic can only use a model once it has answered enough known questions for that step. Each test asks the question through the full pipeline, with only the chosen step switched to the chosen model, so it uses real tokens.</div>
+            <div class="mr-row">
+                <label class="mr-field">Question<input type="text" id="tQuestion" placeholder="How many active customers are in Noida?"></label>
+                <label class="mr-field">Correct answer (one value per line)<textarea id="tExpected" rows="2" placeholder="128"></textarea></label>
+                <label class="mr-field">or SQL that returns the correct answer<textarea id="tSql" rows="2" placeholder="SELECT COUNT(*) FROM ..."></textarea></label>
+                <button class="mr-btn" id="tAdd" type="button">Add question</button>
+            </div>
+            <div class="mr-row" style="align-items: center; margin-top: 12px;">
+                <button class="mr-btn small" id="tImport" type="button">Import CSV</button>
+                <input type="file" id="tFile" accept=".csv,text/csv" hidden>
+                <span class="mr-muted">Columns: question, expected, reference_sql. Ready-made files for the demo databases: demo_lending/test_questions.csv and demo_manufacturing/test_questions.csv.</span>
+            </div>
+            <div class="mr-scroll" style="margin: 14px 0;"><table>
+                <thead><tr><th>Question</th><th>Correct answer</th><th></th></tr></thead><tbody id="cases"></tbody></table></div>
+            <div class="mr-row">
+                <label class="mr-field">Step<select id="tStep"></select></label>
+                <label class="mr-field">Model<select id="tModel"></select></label>
+                <button class="mr-btn primary" id="tRun" type="button">Run all questions</button>
+            </div>
+            <div class="mr-muted" id="tProgress" role="status" aria-live="polite" style="margin-top: 10px;"></div>
+            <div class="mr-scroll" style="margin-top: 8px;"><table>
+                <thead><tr><th>Step</th><th>Model</th><th>Passed</th><th>Failed</th><th>Step not used</th></tr></thead><tbody id="results"></tbody></table></div>
+        </div>
+
+        <div class="mr-panel">
+            <h3>Usage, last 7 days</h3>
+            <div class="mr-desc">The 50 most recent questions. Prompts and results are not shown.</div>
+            <button class="mr-btn small" id="uRefresh" type="button">Refresh</button>
+            <div class="mr-scroll"><table>
+                <thead><tr><th>Time</th><th>User</th><th>Tokens</th><th>Cost</th><th>Backup</th><th>Model calls</th></tr></thead><tbody id="usage"></tbody></table></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const API = '/api/model-routing';
+    const $ = id => document.getElementById(id);
+    const FIELDS = {
+        method: { label: 'Method', options: { fixed: 'Fixed rules', automatic: 'Automatic' } },
+        priority: { label: 'Priority (Automatic)', options: { balanced: 'Balanced', accuracy: 'Accuracy', cost: 'Cost', latency: 'Speed' } },
+        primary_model: { label: 'Primary model', model: true },
+        on_failure: { label: 'If the model fails', options: { stop: 'Stop and tell the user', backup: 'Use the backup once' } },
+        backup_model: { label: 'Backup model', model: true },
+    };
+    let data = null, cfg = null, open = new Set(), previewTimer = null, previewNumber = 0, lastSelection = [], running = false;
+
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const clone = v => JSON.parse(JSON.stringify(v));
+    const nice = m => m ? `${esc(m.split('://').pop())}${m.startsWith('ollama://') ? ' <span class="mr-tag">local</span>' : ''}` : '–';
+    const plain = m => m.split('://').pop() + (m.startsWith('ollama://') ? ' (local)' : '');
+    const money = v => v == null ? 'not set' : v === 0 ? '$0' : '$' + (v < 0.01 ? v.toFixed(5) : v.toFixed(3));
+    const speed = v => v == null ? 'no data' : v < 1000 ? `${v} ms` : `${(v / 1000).toFixed(1)} s`;
+
+    async function call(path, method = 'GET', body) {
+        const res = await authFetch(API + path, {
+            method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) { const e = new Error(json.message || `Request failed (${res.status})`); e.status = res.status; throw e; }
+        return json;
+    }
+    function status(text, type = '') { $('status').textContent = text; $('status').className = 'mr-status ' + type; }
+    const dirty = () => JSON.stringify(cfg) !== JSON.stringify(data.settings);
+    const fail = e => status(e.message, 'error');
+
+    function control(field, value, inherited) {
+        const f = FIELDS[field];
+        const options = f.model
+            ? data.approved_models.map(m => [m.model, plain(m.model)])
+            : Object.entries(f.options);
+        const blank = inherited ? 'Use overall' : f.model ? 'None' : null;
+        return `<label class="mr-field">${f.label}<select data-field="${field}">`
+            + (blank ? `<option value="">${blank}</option>` : '')
+            + options.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')
+            + '</select></label>';
+    }
+
+    function renderOverall() {
+        $('enabled').checked = cfg.enabled;
+        $('overall').innerHTML = Object.keys(FIELDS).map(f => control(f, cfg[f])).join('');
+        $('overall').querySelector('[data-field=priority]').disabled = cfg.method !== 'automatic'
+            && !Object.values(cfg.step_overrides).some(o => o.method === 'automatic');
+    }
+
+    function renderSteps(selection) {
+        lastSelection = selection;
+        $('steps').innerHTML = selection.map(r => {
+            const step = data.steps.find(s => s.key === r.step), custom = cfg.step_overrides[r.step] || {};
+            const isOpen = open.has(r.step), changed = Object.keys(custom).length > 0;
+            const row = `<tr data-step="${r.step}">
+                <td><strong>${esc(r.label)}</strong></td>
+                <td><span class="mr-tag ${changed ? 'on' : ''}">${changed ? 'Custom' : 'Overall'}</span>
+                    <button class="mr-btn small" data-act="toggle" type="button" aria-expanded="${isOpen}">${isOpen ? 'Close' : 'Customise'}</button>
+                    ${changed ? '<button class="mr-btn small" data-act="reset" type="button">Reset</button>' : ''}</td>
+                <td><input type="number" min="0" max="100" step="1" data-min aria-label="Minimum accuracy for ${esc(r.label)}" placeholder="${step.default_min}" value="${cfg.min_accuracy[r.step] ?? ''}"></td>
+                <td>${cfg.enabled ? '' : '<span class="mr-tag">if switched on</span> '}${nice(r.model)}
+                    ${r.backup ? `<div class="mr-muted">Backup: ${nice(r.backup)}</div>` : ''}
+                    ${r.reason ? `<div class="mr-muted">${esc(r.reason)}</div>` : ''}
+                    ${r.warning ? `<div class="mr-warn">${esc(r.warning)}</div>` : ''}
+                    ${r.excluded.length ? `<details class="mr-muted"><summary>${r.excluded.length} not eligible</summary>${r.excluded.map(x => `<div>${nice(x.model)}: ${esc(x.why_not)}</div>`).join('')}</details>` : ''}</td>
+                <td>${r.accuracy == null ? 'not tested' : r.accuracy + '%'}</td><td>${money(r.cost)}</td><td>${speed(r.latency_ms)}</td></tr>`;
+            return row + (isOpen ? `<tr data-step="${r.step}"><td colspan="7"><div class="mr-grid">${Object.keys(FIELDS).map(f => control(f, custom[f], true)).join('')}</div></td></tr>` : '');
+        }).join('');
+    }
+
+    function renderApproved() {
+        const num = (m, f, off) => off ? '–' : `<input type="number" min="0" step="any" data-price="${f}" aria-label="${f.replaceAll('_', ' ')} for ${esc(plain(m.model))}" value="${m[f] ?? ''}" placeholder="${!m.local && m.price_known ? 'default' : 'not set'}">`;
+        $('approved').innerHTML = data.approved_models.map(m => `<tr data-id="${m.id}">
+            <td>${nice(m.model)}${m.price_known ? '' : '<div class="mr-warn">No price, so it ranks last on cost</div>'}</td>
+            <td>${num(m, 'input_per_1m', m.local)}</td><td>${num(m, 'output_per_1m', m.local)}</td><td>${num(m, 'cost_per_call', !m.local)}</td>
+            <td><input type="checkbox" data-tools aria-label="Supports tool calling" ${m.supports_tools ? 'checked' : ''}></td>
+            <td><button class="mr-btn small" data-act="remove" type="button">Remove</button></td></tr>`).join('');
+        $('waiting').innerHTML = data.waiting_models.length
+            ? `<div class="mr-desc">Configured by your team but not approved. These are blocked until you approve them.</div>`
+              + data.waiting_models.map(m => `<div class="mr-row" style="align-items:center;margin-bottom:8px;"><span>${nice(m)}</span><button class="mr-btn small" data-approve="${esc(m)}" type="button">Approve</button></div>`).join('')
+            : '<div class="mr-muted">To add another model, configure it in the sidebar with "Configure New Model". Models you configure as an admin are approved automatically.</div>';
+    }
+
+    function renderTests(t) {
+        $('cases').innerHTML = t.cases.map(c => `<tr data-case="${c.id}"><td>${esc(c.question)}</td><td style="white-space:pre-line">${c.reference_sql ? `<code>${esc(c.reference_sql)}</code>` : esc(c.expected)}</td>
+            <td><button class="mr-btn small" type="button" data-act="del">Delete</button></td></tr>`).join('')
+            || `<tr><td colspan="3" class="mr-muted">No questions yet. Add at least ${t.min_test_cases}; 50 or more gives a result you can rely on.</td></tr>`;
+        const label = k => (data.steps.find(s => s.key === k) || {}).label || k;
+        $('results').innerHTML = t.results.map(r => `<tr><td>${esc(label(r.step))}</td><td>${nice(r.model)}</td><td>${r.passed}</td><td>${r.failed}</td><td>${r.not_used}</td></tr>`).join('')
+            || '<tr><td colspan="5" class="mr-muted">No results yet.</td></tr>';
+        $('tRun').disabled = running || !t.cases.length;
+        renderTests.cases = t.cases;
+    }
+
+    async function loadUsage() {
+        const u = await call('/usage?days=7');
+        $('usage').innerHTML = u.questions.map(q => `<tr><td>${esc(new Date(q.at).toLocaleString())}</td><td>${esc(q.user)}</td><td>${q.tokens.toLocaleString()}</td><td>${money(q.cost)}</td>
+            <td>${q.backup_used ? '<span class="mr-warn">Used</span>' : 'No'}</td>
+            <td><details><summary>${q.calls.length} call(s)${q.errors ? `, ${q.errors} failed` : ''}</summary>${q.calls.map(c => `<div class="mr-muted">${esc(c.purpose)}: ${esc(c.model)}, ${speed(c.duration_ms)}${c.status === 'error' ? ', failed' : ''}${c.backup ? ', backup' : ''}${c.reason ? ` (${esc(c.reason)})` : ''}</div>`).join('')}</details></td></tr>`).join('')
+            || '<tr><td colspan="6" class="mr-muted">No questions in this period.</td></tr>';
+    }
+
+    function changed() {
+        renderOverall();
+        $('save').disabled = $('discard').disabled = !dirty();
+        status(dirty() ? 'Unsaved changes' : '');
+        clearTimeout(previewTimer);
+        const number = ++previewNumber;
+        previewTimer = setTimeout(async () => {
+            try {
+                const p = await call('/preview', 'POST', cfg);
+                if (number === previewNumber) renderSteps(p.selection);
+            } catch (e) { if (number === previewNumber) fail(e); }
+        }, 250);
+    }
+    /** New server state. Unsaved settings on the page are kept. */
+    function apply(next, keepEdits) {
+        const edits = keepEdits && data && dirty() ? cfg : null;
+        data = next;
+        cfg = edits || clone(next.settings);
+        renderOverall(); renderSteps(next.selection); renderApproved();
+        const keep = [$('tStep').value, $('tModel').value];
+        $('tStep').innerHTML = next.steps.map(s => `<option value="${s.key}">${esc(s.label)}</option>`).join('');
+        $('tModel').innerHTML = next.approved_models.map(m => `<option value="${esc(m.model)}">${esc(plain(m.model))}</option>`).join('');
+        if (keep[0]) $('tStep').value = keep[0];
+        if (next.approved_models.some(m => m.model === keep[1])) $('tModel').value = keep[1];
+        $('save').disabled = $('discard').disabled = !dirty();
+        if (edits) changed();
+    }
+
+    $('enabled').addEventListener('change', e => { cfg.enabled = e.target.checked; changed(); });
+    $('overall').addEventListener('change', e => { cfg[e.target.dataset.field] = e.target.value || null; changed(); });
+    $('steps').addEventListener('change', e => {
+        const step = e.target.closest('tr').dataset.step;
+        if ('min' in e.target.dataset) {
+            if (e.target.value === '') delete cfg.min_accuracy[step]; else cfg.min_accuracy[step] = Number(e.target.value);
+        } else {
+            const o = cfg.step_overrides[step] || (cfg.step_overrides[step] = {});
+            if (e.target.value) o[e.target.dataset.field] = e.target.value; else delete o[e.target.dataset.field];
+            if (!Object.keys(o).length) delete cfg.step_overrides[step];
+        }
+        changed();
+    });
+    $('steps').addEventListener('click', e => {
+        const act = e.target.dataset.act; if (!act) return;
+        const step = e.target.closest('tr').dataset.step;
+        if (act === 'toggle') { open.has(step) ? open.delete(step) : open.add(step); renderSteps(lastSelection); }
+        if (act === 'reset') { delete cfg.step_overrides[step]; renderSteps(lastSelection); changed(); }
+    });
+    $('discard').addEventListener('click', () => { cfg = clone(data.settings); renderSteps(data.selection); changed(); });
+    $('save').addEventListener('click', async () => {
+        $('save').disabled = true; status('Saving...'); previewNumber++; clearTimeout(previewTimer);
+        try { apply(await call('', 'PUT', cfg)); status('Saved. Applies from the next question.', 'success'); }
+        catch (e) { fail(e); $('save').disabled = false; }
+    });
+
+    async function act(promise, message) {
+        try { apply(await promise, true); status(message, 'success'); } catch (e) { fail(e); renderApproved(); }
+    }
+    $('approved').addEventListener('change', e => {
+        const id = e.target.closest('tr').dataset.id;
+        const body = 'tools' in e.target.dataset ? { supports_tools: e.target.checked }
+            : { [e.target.dataset.price]: e.target.value === '' ? null : Number(e.target.value) };
+        act(call('/approved/' + id, 'PATCH', body), 'Model updated.');
+    });
+    $('approved').addEventListener('click', e => {
+        if (e.target.dataset.act !== 'remove') return;
+        const id = e.target.closest('tr').dataset.id, m = data.approved_models.find(x => String(x.id) === id);
+        if (confirm(`Remove approval for ${plain(m.model)}? Any call to it will be blocked immediately.`)) act(call('/approved/' + id, 'DELETE'), 'Approval removed.');
+    });
+    $('waiting').addEventListener('click', e => {
+        if (e.target.dataset.approve) act(call('/approved', 'POST', { model: e.target.dataset.approve }), 'Model approved.');
+    });
+
+    $('tAdd').addEventListener('click', async () => {
+        try {
+            renderTests(await call('/tests', 'POST', { question: $('tQuestion').value, expected: $('tExpected').value, reference_sql: $('tSql').value }));
+            $('tQuestion').value = $('tExpected').value = $('tSql').value = ''; $('tProgress').textContent = ''; $('tQuestion').focus();
+        } catch (e) { $('tProgress').textContent = e.message; }
+    });
+    $('tImport').addEventListener('click', () => $('tFile').click());
+    $('tFile').addEventListener('change', async () => {
+        const file = $('tFile').files[0];
+        $('tFile').value = '';
+        if (!file) return;
+        try {
+            const r = await call('/tests/import', 'POST', { csv: await file.text() });
+            renderTests(r);
+            $('tProgress').textContent = `${r.added} question(s) added` + (r.skipped ? `, ${r.skipped} already in the list.` : '.');
+        } catch (e) { $('tProgress').textContent = e.message; }
+    });
+    $('cases').addEventListener('click', async e => {
+        if (e.target.dataset.act !== 'del') return;
+        try { renderTests(await call('/tests/' + e.target.closest('tr').dataset.case, 'DELETE')); } catch (err) { $('tProgress').textContent = err.message; }
+    });
+    $('tRun').addEventListener('click', async () => {
+        const step = $('tStep').value, model = $('tModel').value, cases = renderTests.cases;
+        running = true; $('tRun').disabled = true;
+        const count = { passed: 0, failed: 0, not_used: 0 }; let done = 0, note = '';
+        for (const c of cases) {
+            $('tProgress').textContent = `Question ${done + 1} of ${cases.length}: ${count.passed} passed, ${count.failed} failed. Keep this page open.`;
+            try { count[(await call(`/tests/${c.id}/run`, 'POST', { step, model })).result.status]++; done++; }
+            catch (e) { note = ` Stopped: ${e.message}`; break; }
+        }
+        running = false;
+        $('tProgress').textContent = `${done} of ${cases.length} run: ${count.passed} passed, ${count.failed} failed`
+            + (count.not_used ? `, ${count.not_used} did not use this step (not counted).` : '.') + note;
+        try { renderTests(await call('/tests')); apply(await call(''), true); } catch (e) { fail(e); }
+    });
+    $('uRefresh').addEventListener('click', () => loadUsage().catch(fail));
+
+    (async function start() {
+        try {
+            apply(await call(''));
+            $('mrIntro').textContent = 'Choose which AI models your organisation may use, and which one runs each step.';
+            $('mrBody').hidden = false;
+            renderTests(await call('/tests'));
+            await loadUsage();
+        } catch (e) {
+            if ($('mrBody').hidden) $('mrIntro').textContent = e.status === 403 ? 'Only administrators can open Model Routing.' : `Could not load Model Routing: ${e.message}`;
+            else fail(e);
+        }
+    })();
+})();
+</script>
+{% endblock %}

@@ -549,48 +549,14 @@ def stream_message():
 
 def resolve_model_credentials(model_name, company_code, custom_key='', model_base_url='', user_id=None):
     """
-    The saved API key and base URL for a model, from its ModelConfiguration,
-    unless the request already supplied them. Returns (custom_key,
-    model_base_url).
-
-    The browser never holds a model's key (ModelConfiguration.to_dict()
-    leaves it out), so the key is always looked up here, for any model id.
-    A key is only taken from a configuration this user saved, or one an
-    admin granted to them in Resource Mapping (resource_type 'llm') - being
-    in the same company is not enough, and another company's row is never
-    used. The base URL (not a secret) may still come from any row with that
-    model id, as before.
+    (custom_key, model_base_url) for a model: whatever the request supplied,
+    else what this user saved or was granted. The browser never holds a
+    model's key (ModelConfiguration.to_dict() leaves it out), so it is always
+    looked up here. See saved_model_credentials() for the rules.
     """
-    if not model_name:
-        return custom_key, model_base_url
-    config_rows = ModelConfiguration.query.filter_by(model=model_name).all()
-    if not config_rows:
-        return custom_key, model_base_url
-
-    def settings_of(row):
-        return row.settings if isinstance(row.settings, dict) else {}
-
-    own = [r for r in config_rows if user_id is not None and r.user_id == user_id]
-    granted_ids = set()
-    if user_id is not None:
-        from app.models.resource_mapping import ResourceMapping
-        granted_ids = {m.resource_id for m in ResourceMapping.query.filter_by(
-            resource_type='llm', user_id=user_id).all()}
-    shared = [r for r in config_rows if r.id in granted_ids]
-    trusted = own + [r for r in shared if r not in own]
-
-    if not custom_key:
-        for row in trusted:
-            if settings_of(row).get('custom_key'):
-                custom_key = settings_of(row)['custom_key']
-                break
-    if not model_base_url:
-        for row in trusted + [r for r in config_rows if r not in trusted]:
-            if settings_of(row).get('base_url'):
-                model_base_url = settings_of(row)['base_url']
-                break
-
-    return custom_key, model_base_url
+    from app.services.model_config_access_service import saved_model_credentials
+    saved_key, saved_url = saved_model_credentials(model_name, user_id)
+    return custom_key or saved_key, model_base_url or saved_url
 
 
 llm_service = LLMService()

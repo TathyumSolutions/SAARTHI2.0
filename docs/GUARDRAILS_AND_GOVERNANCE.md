@@ -69,7 +69,7 @@ allow-list. Each type has its own action: **Mask** (`XXXX XXXX 1234`,
 | Where | Behaviour |
 |---|---|
 | The user's question | A "Block" type refuses the question. |
-| **External AI models** | PII in any prompt sent to a cloud LLM is swapped for tokens like `[[PAN_1]]` in `tracked_invoke` / `guarded_invoke`, and the real values are put back into the reply (text and tool-call arguments). SQL still filters on the real PAN, but OpenAI / Anthropic / Gemini never see it. Ollama calls are untouched. |
+| **External AI models** | PII in any prompt sent to a cloud LLM is swapped for tokens like `[[PAN_1]]` in `tracked_invoke`, and the real values are put back into the reply (text and tool-call arguments). SQL still filters on the real PAN, but OpenAI / Anthropic / Gemini never see it. Names and addresses are found by column (`customer_name`, `address`, or an SQL alias of one) in result rows, sample values and API responses; a name typed in a question or written in a document is not detected unless the same value was also in such a column. Ollama models get the real values. Needs Monitor mode off. |
 | Answer text and insights | Masked or withheld. |
 | Result tables, Excel exports, scheduled emails | Cells masked; columns *named* like PII (`aadhaar_no`, `pan`, `mobile`, `customer_name`, ...) are masked whole. Alert rules are still evaluated on the real values. Charts are cleared when a table was masked. |
 | Logs | Query Logs (question and answer), LLM Call log prompts/responses, and the router's debug prints. |
@@ -176,8 +176,7 @@ browser. Parallel tracks copy the request context so they share one token vault.
 - Result tables, insights and scheduled emails are always masked by the built-in
   detector (a cloud call per cell would be too slow), so names and addresses in
   tables are only masked through PII-named columns.
-- External-LLM tokenisation covers LangChain calls (`tracked_invoke` and
-  `guarded_invoke`). A model that rewrites a token (e.g. drops the brackets
+- External-LLM tokenisation covers every cloud call (`tracked_invoke`). A model that rewrites a token (e.g. drops the brackets
   *and* the number) gets the token text back instead of the value.
 - The numeric fact check cannot verify figures the model derived in more complex
   ways (e.g. ratios of two different columns), so those show as unverified.

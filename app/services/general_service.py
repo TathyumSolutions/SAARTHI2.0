@@ -7,6 +7,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 # Import the exact stream manager your architecture uses
 from app.services.stream_manager import stream_manager
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
+from app.services.model_routing_runtime import ollama_post
 from app.services.ollama_fallback import run_with_fallback
 from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.user_messages import contact_admin_message
@@ -134,8 +135,8 @@ def answer_general_knowledge(
 
             def _call_ollama() -> str:
                 _t0 = time.monotonic()
-                response = requests.post(
-                    "http://ollama:11434/api/generate",
+                response = ollama_post(
+                    purpose="general.answer", url="http://ollama:11434/api/generate",
                     json={
                         "model": actual_model,
                         "prompt": ollama_prompt,

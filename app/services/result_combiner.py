@@ -31,6 +31,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import pandas as pd
 
 from app.services.column_intelligence import normalize_numeric_text
+from app.services.guardrails.context import protect_values
 
 TRACK_ALIASES = {
     "query_database": "db",
@@ -157,7 +158,7 @@ def find_key_candidates(left: pd.DataFrame, right: pd.DataFrame, limit: int = 5)
 def _frame_summary(alias: str, label: str, sub_query: str, df: pd.DataFrame, units: dict) -> str:
     cols = []
     for col in df.columns:
-        samples = [str(v) for v in df[col].dropna().unique()[:5]]
+        samples = [str(v) for v in protect_values(col, df[col].dropna().unique()[:5].tolist())]
         unit = f", unit {units[col]}" if units.get(col) else ""
         cols.append(f"  - {col} ({df[col].dtype}{unit}) e.g. {', '.join(samples)}")
     return (f'Table "{alias}" - from the {label}, answering: "{sub_query}" ({len(df)} rows)\n'

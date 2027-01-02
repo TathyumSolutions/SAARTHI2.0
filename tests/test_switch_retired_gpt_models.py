@@ -90,3 +90,21 @@ def test_refuses_when_env_still_names_a_retired_model(monkeypatch):
     monkeypatch.setenv("OPENAI_MODEL", "gpt-4o")
     with pytest.raises(SystemExit, match="retired"):
         script.switch(apply=True)
+
+
+def test_model_routing_moves_with_the_models():
+    from app.models.model_routing import ApprovedModel, ModelRoutingSettings
+    from app.services import model_routing_service as routing
+    org = "company:ACME"
+    for model in ("api://gpt-4o", "api://gpt-4.1", "api://gpt-4o-mini", "api://claude-x"):
+        routing.approve_model(org, model)
+    row = ModelRoutingSettings.query.one()
+    row.primary_model, row.backup_model = "api://gpt-4o", "api://claude-x"
+    row.step_overrides = {"sql_generator": {"primary_model": "api://gpt-4o-mini", "method": "fixed"}}
+    db.session.commit()
+    script.switch(apply=True)
+    assert {m.model for m in ApprovedModel.query.filter_by(org_key=org)} >= {"api://new-main", "api://new-mini", "api://claude-x"}
+    assert not [m for m in ApprovedModel.query.filter_by(org_key=org) if script.replacement_for(m.model)]
+    assert (row.primary_model, row.backup_model) == ("api://new-main", "api://claude-x")
+    assert row.step_overrides == {"sql_generator": {"primary_model": "api://new-mini", "method": "fixed"}}
+    assert script.switch(apply=True) == (0, 0)

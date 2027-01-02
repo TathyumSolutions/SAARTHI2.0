@@ -11,7 +11,8 @@ to join, how to group/aggregate - and a fixed, hand-written function
 (_execute_plan) is the only thing that ever calls pandas. The LLM chooses
 *what* to do; it never supplies *code* to run.
 """
-from app.services.guardrails.context import guarded_invoke
+from app.services.guardrails.context import protect_rows, protect_values
+from app.services.model_routing_runtime import ollama_post, saved_credentials
 import os
 import re
 import json
@@ -21,7 +22,6 @@ import pandas as pd
 
 from app.services.stream_manager import stream_manager
 from app.services import spreadsheet_service
-from app.models.model_config import ModelConfiguration
 from app.services.llm_call_logger import tracked_invoke, record_ollama_call
 from app.services.user_messages import contact_admin_message
 
@@ -107,11 +107,8 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
     messages = [SystemMessage(content=system_content), HumanMessage(content=user_content)]
     _t0 = _time.monotonic()
 
-    cfg = ModelConfiguration.query.filter_by(model=model_name).order_by(ModelConfiguration.id.desc()).first()
-    cfg_settings = cfg.settings if cfg and isinstance(cfg.settings, dict) else {}
-    model_base_url = cfg_settings.get("base_url") or ""
-    if not custom_key and cfg_settings.get("custom_key"):
-        custom_key = cfg_settings.get("custom_key")
+    saved_key, model_base_url = saved_credentials(model_name)
+    custom_key = custom_key or saved_key
 
     if is_openai_model_name(model_name):
         llm = openai_chat_model(model_name, temperature=0, api_key=custom_key or os.getenv("OPENAI_API_KEY"))
@@ -140,17 +137,18 @@ def _invoke_llm(model_name: str, custom_key: str, system_content: str, user_cont
             llm = ChatOpenAI(model=actual_model, temperature=0, openai_api_key=custom_key or os.getenv("DEEPSEEK_API_KEY"), openai_api_base="https://api.deepseek.com/v1")
         else:
             llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key or os.getenv("OPENAI_API_KEY"))
-        return guarded_invoke(llm, messages).content
+        return tracked_invoke(
+            llm, messages, purpose=purpose, model_name=actual_model, session_id=session_id,
+        ).content
 
     if str(model_name).startswith("ollama://") or model_name == "llama3":
-        import requests
         actual_model = model_name.replace("ollama://", "") if str(model_name).startswith("ollama://") else "llama3"
         prompt = f"{system_content}\n\n{user_content}"
         from app.services.llm_providers import resolve_ollama_endpoint
         ollama_url = resolve_ollama_endpoint(model_base_url, "generate")
         def _call_ollama() -> str:
-            response = requests.post(
-                ollama_url,
+            response = ollama_post(
+                ollama_url, purpose=purpose,
                 json={"model": actual_model, "prompt": prompt, "stream": False, "options": {"temperature": 0}},
                 timeout=120,
             )
@@ -191,7 +189,7 @@ def _build_plan_prompt(available_tables: dict, feedback_context: str = "") -> st
     for table_name, info in available_tables.items():
         col_lines = []
         for c in info.get("columns", []):
-            samples = [str(v) for v in (c.get("sample_values") or [])][:5]
+            samples = [str(v) for v in protect_values(c.get("name"), c.get("sample_values"))][:5]
             sample_note = f" e.g. {', '.join(samples)}" if samples else ""
             extras = [f'header "{c["label"]}"' if c.get("label") else "",
                       f"unit {c['unit']}" if c.get("unit") else "",
@@ -517,7 +515,7 @@ def answer_from_spreadsheets(
 
         push_event("start", "Preparing Your Answer", f"Summarizing the result with {model_name}.")
         table_records = json.loads(result_df.to_json(orient="records", date_format="iso"))
-        sample_text = result_df.head(10).to_string(index=False) if not result_df.empty else "(no rows)"
+        sample_text = pd.DataFrame(protect_rows(result_df.head(10).to_dict("records"))).to_string(index=False) if not result_df.empty else "(no rows)"
         answer_prompt = (
             f"Question: {user_query}\n\n"
             f"Result ({len(result_df)} row(s)):\n{sample_text}\n\n"

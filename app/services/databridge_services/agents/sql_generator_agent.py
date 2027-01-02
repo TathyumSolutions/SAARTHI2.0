@@ -72,6 +72,7 @@ import os
 import time
 from app.services.openai_models import is_openai_model_name, openai_chat_model
 from app.services.llm_call_logger import tracked_invoke, record_llm_call
+from app.services.model_routing_runtime import ollama_post
 from app.services.ollama_fallback import run_with_fallback
 from app.services.databridge_services.ollama_client import OLLAMA_REQUEST_TIMEOUT, ollama_options
 from app.services.databridge_services.llm_output_guards import extract_sql
@@ -273,8 +274,8 @@ Return ONLY the PostgreSQL query, nothing else.
                 }
                 def _call_ollama() -> str:
                     _t0 = time.monotonic()
-                    response = requests.post(
-                        self.llm_backend["url"],
+                    response = ollama_post(
+                        self.llm_backend["url"], purpose="sql_generator.generate_sql", user_id=user_id,
                         json=payload,
                         timeout=self.llm_backend.get("timeout", 300)
                     )
@@ -322,7 +323,8 @@ Return ONLY the PostgreSQL query, nothing else.
                 }
                 def _call_ollama() -> str:
                     _t0 = time.monotonic()
-                    response = requests.post(self.llm_backend["url"], json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
+                    response = ollama_post(
+                        self.llm_backend["url"], purpose="sql_generator.generate_sql", user_id=user_id, json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
                     response.raise_for_status()
                     raw_text = response.text
                     if "{" in raw_text and "}" in raw_text:
@@ -427,7 +429,7 @@ Return ONLY the PostgreSQL query, nothing else.
                     elif chosen_model == "llama3":
                         def _call_ollama() -> str:
                             _t0 = time.monotonic()
-                            resp = requests.post(self.llm_backend["url"], json={
+                            resp = ollama_post(self.llm_backend["url"], purpose="sql_generator.narration", user_id=_uid, json={
                                 "model": "llama3",
                                 "prompt": extra_narration_prompt,
                                 "stream": False,
@@ -467,7 +469,7 @@ Return ONLY the PostgreSQL query, nothing else.
                         actual_model = chosen_model.replace("ollama://", "")
                         def _call_ollama() -> str:
                             _t0 = time.monotonic()
-                            resp = requests.post(self.llm_backend["url"], json={
+                            resp = ollama_post(self.llm_backend["url"], purpose="sql_generator.narration", user_id=_uid, json={
                                 "model": actual_model,
                                 "prompt": extra_narration_prompt,
                                 "stream": False,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from app.models.model_config import ModelConfiguration
+from app.utils.crypto import decrypt
 from app.models.user_model_pipeline import UserModelPipeline
 from app.services.model_registry_service import MODELS_REGISTRY
 from app.services.openai_models import is_openai_model_name
@@ -63,7 +64,9 @@ def _row_company_code(row: ModelConfiguration) -> str:
 
 def get_available_models(user_id: int = 1, company_code: Optional[str] = None) -> List[Dict[str, str]]:
     rows = ModelConfiguration.query.all()
-    if company_code:
+    # "default_company" is shared by every individual account, so it is not a
+    # company: those users see only their own rows.
+    if company_code and company_code != "default_company":
         rows = [row for row in rows if _row_company_code(row) == company_code]
     else:
         rows = [row for row in rows if row.user_id == user_id]
@@ -314,5 +317,5 @@ def get_step_credentials(step_model: Optional[str], requested_model: Optional[st
     for row in own + same_company:
         settings = row.settings if isinstance(row.settings, dict) else {}
         if settings.get("custom_key"):
-            return settings["custom_key"]
+            return decrypt(settings["custom_key"])
     return ""

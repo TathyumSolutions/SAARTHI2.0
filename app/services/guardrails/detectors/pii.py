@@ -189,3 +189,23 @@ def column_pii_type(column: str) -> Optional[str]:
         if rule.search(name):
             return label
     return None
+
+
+# Columns that hold a person's details under names the rules above leave out.
+# Only used for what a cloud model is sent: the real value is put back into
+# its reply, so matching a column too many changes nothing the user sees.
+_PERSON_ROLES = ("customer|employee|agent|borrower|client|patient|student|member|user|payee|person|owner|manager|"
+                 "operator|inspector|applicant|contact|candidate|staff|salesperson|guarantor|nominee|father|mother|"
+                 "spouse|doctor|teacher|holder|beneficiary|supervisor|officer|tenant|driver")
+_EGRESS_NAME = re.compile(rf"(^|_)(first|last|middle|full|sur|given|family)_?name(_|$)|(^|_)({_PERSON_ROLES})_(full_)?name(_|$)"
+                          rf"|^contact_person$|^name\d?$|^({_PERSON_ROLES})$")
+_NOT_PERSONAL = re.compile(r"^(ip|mac|web|count|total|num|has|is|avg|sum)_|_(count|total|type|status|verified|flag|pct|percent|id)$")
+
+
+def egress_column_type(column: str) -> Optional[str]:
+    """Like column_pii_type(), for data on its way to a cloud model."""
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(column or ""))
+    name = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    if not name or _NOT_PERSONAL.search(name):
+        return None
+    return column_pii_type(name) or ("person_name" if _EGRESS_NAME.search(name) else None)

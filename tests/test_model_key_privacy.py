@@ -131,3 +131,46 @@ def test_a_key_sent_with_the_request_is_kept(app):
     save_config(alice)
     key, _ = resolve_model_credentials(MODEL, "default_company", custom_key="sk-from-request", user_id=alice.id)
     assert key == "sk-from-request"
+
+
+def test_no_lookup_borrows_another_organisations_key_or_endpoint(app):
+    """Every answer path, not just the chat request itself."""
+    from app.services import api_services, llm_service, model_routing_runtime as runtime, router_llm
+    model = "api://gpt-x"
+    alice, bob = make_user("alice@example.com", "ACME"), make_user("bob@example.com", "OTHER")
+    solo, other_solo = make_user("solo@example.com"), make_user("solo2@example.com")
+    for user, company in ((alice, "ACME"), (solo, None)):
+        cfg = save_config(user, model=model, company_code=company)
+        cfg.settings = {**cfg.settings, "base_url": f"https://{user.name}.example.com"}
+        db.session.commit()
+
+    def lookups(user):
+        with runtime.request_scope(user.id, user.company_code):
+            api = api_services._resolve_model_runtime_settings(model)
+            router = router_llm._config_settings(model, user.company_code)
+            return {(api["custom_key"], api["base_url"]), llm_service._resolve_runtime_overrides(model, ""),
+                    (router.get("custom_key") or "", router.get("base_url") or ""),
+                    resolve_model_credentials(model, user.company_code, user_id=user.id)}
+    assert lookups(alice) == {(SECRET, "https://alice.example.com")}
+    assert lookups(solo) == {(SECRET, "https://solo.example.com")}
+    assert lookups(bob) == lookups(other_solo) == {("", "")}
+
+
+def test_key_is_encrypted_when_an_encryption_key_is_set(app, monkeypatch):
+    from cryptography.fernet import Fernet
+    from app.utils import crypto
+    from scripts.encrypt_model_keys import encrypt_saved_keys
+    monkeypatch.setattr(crypto, "_fernet", Fernet(Fernet.generate_key()))
+    alice = make_user("alice@example.com")
+    client = app.test_client()
+    created = client.post('/api/model-config/configurations', headers=headers(alice), json={
+        "name": "My GPT", "model": MODEL, "provider": "OpenAI", "settings": {"custom_key": SECRET}})
+    row = db.session.get(ModelConfiguration, created.json["configuration"]["id"])
+    assert SECRET not in str(row.settings)
+    client.put(f'/api/model-config/configurations/{row.id}', headers=headers(alice), json={"settings": {"temperature": 0.1}})
+    assert resolve_model_credentials(MODEL, None, user_id=alice.id)[0] == SECRET
+
+    old = save_config(alice, key="sk-old-plain", model="api://old")
+    assert resolve_model_credentials("api://old", None, user_id=alice.id)[0] == "sk-old-plain"
+    assert (encrypt_saved_keys(), encrypt_saved_keys()) == (1, 0)
+    assert "sk-old-plain" not in str(old.settings)

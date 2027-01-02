@@ -303,7 +303,9 @@
 QueryFormatterAgent - Self-contained agent with enhanced debugging
 Executes SQL and formats results with optional insights and charts
 """
-from app.services.guardrails.context import guarded_invoke
+from app.services.guardrails.context import learn_aliases, protect_rows
+from app.services.llm_call_logger import tracked_invoke
+from app.services.model_routing_runtime import ollama_post
 from typing import Dict, Any
 import os
 import pandas as pd
@@ -336,7 +338,7 @@ class DataInsightGeneratorAgent:
         
         model_to_use = target_model or self.default_model
 
-        df = pd.DataFrame(data)
+        df = pd.DataFrame(protect_rows(data))
         summary = df.describe(include='all').to_string()
         sample_data = df.head(5).to_string()
 
@@ -364,14 +366,15 @@ Return ONLY valid JSON.
             if is_openai_model_name(model_to_use):
                 print(f"☁️ [DataInsightGenerator] Routing insights to ChatOpenAI [{model_to_use}] Layer...")
                 llm = openai_chat_model(model_to_use, temperature=0.3, api_key=self.openai_key)
-                ai_response = guarded_invoke(llm, prompt)
+                ai_response = tracked_invoke(llm, prompt, purpose="query_formatter.insights",
+                                             model_name=model_to_use, provider="openai")
                 result = ai_response.content.strip()
 
             elif model_to_use == "llama3":
                 print(f"🦙 [DataInsightGenerator] Routing insights to Local Ollama [llama3] Container Layer...")
                 payload = {"model": "llama3", "prompt": prompt, "stream": False, "format": "json"}
                 def _call_ollama() -> str:
-                    resp = requests.post(self.llm_url, json=payload, timeout=600)
+                    resp = ollama_post(self.llm_url, json=payload, timeout=600, purpose="query_formatter.insights")
                     resp.raise_for_status()
                     result = resp.json().get("response", "")
                     return result
@@ -391,7 +394,8 @@ Return ONLY valid JSON.
                     openai_fallback_key=self.openai_key,
                     strict=True,
                 )
-                ai_response = guarded_invoke(dynamic_llm, prompt)
+                ai_response = tracked_invoke(dynamic_llm, prompt, purpose="query_formatter.insights",
+                                             model_name=actual_model)
                 result = ai_response.content.strip()
 
             elif str(model_to_use).startswith("ollama://"):
@@ -399,7 +403,7 @@ Return ONLY valid JSON.
                 print(f"📦 [DataInsightGenerator] Dynamic Routing insights to Custom Local Ollama model: {actual_model}")
                 payload = {"model": actual_model, "prompt": prompt, "stream": False, "format": "json"}
                 def _call_ollama() -> str:
-                    resp = requests.post(self.llm_url, json=payload, timeout=600)
+                    resp = ollama_post(self.llm_url, json=payload, timeout=600, purpose="query_formatter.insights")
                     resp.raise_for_status()
                     raw_text = resp.text
                     if "{" in raw_text and "}" in raw_text:
@@ -415,7 +419,7 @@ Return ONLY valid JSON.
                 print(f"🦙 [DataInsightGenerator] Routing insights to Local Ollama ({model_to_use})...")
                 payload = {"model": model_to_use, "prompt": prompt, "stream": False, "format": "json"}
                 def _call_ollama() -> str:
-                    resp = requests.post(self.llm_url, json=payload, timeout=60)
+                    resp = ollama_post(self.llm_url, json=payload, timeout=60, purpose="query_formatter.insights")
                     resp.raise_for_status()
                     result = resp.json().get("response", "")
                     return result
@@ -477,7 +481,6 @@ class QueryFormatterAgent:
                 "message": "❌ No valid SQL query provided.",
                 "query": sql_query
             }
-            print("\n[DEBUG] Returning error (empty SQL):", json.dumps(error_result, indent=4))
             return error_result
 
         # Guardrail: this must be a single, read-only SELECT. Reject
@@ -534,7 +537,6 @@ class QueryFormatterAgent:
                 "trace": traceback.format_exc(),
                 "query": sql_query
             }
-            print("\n[DEBUG] Returning query execution error:", json.dumps(error_result, indent=4))
             return error_result
 
         row_count = len(df)
@@ -555,13 +557,13 @@ class QueryFormatterAgent:
                 "chart_configs": {},
                 "query": sql_query
             }
-            print("\n[DEBUG] Returning EMPTY result:", json.dumps(success_zero, indent=4))
             return success_zero
 
         # NORMAL SUCCESS CASE
         df.columns = [
             f"{col}_{i}" if list(df.columns).count(col) > 1 else col
             for i, col in enumerate(df.columns)]
+        learn_aliases(sql_query)
         insights_data = {}
         chart_configs = {"bar": {}, "line": {}, "pie": {}, "recommended": "bar"}
 

@@ -1,0 +1,26 @@
+question,expected,reference_sql
+How many machines are currently in each status?,,"SELECT status, COUNT(*) FROM machines GROUP BY status"
+How many plants are there in each region?,,"SELECT region, COUNT(*) FROM plants GROUP BY region"
+What are the count and total value of purchase orders in each status?,,"SELECT status, COUNT(*), SUM(total_amount) FROM purchase_orders GROUP BY status"
+How many active suppliers are there?,,SELECT COUNT(*) FROM suppliers WHERE is_active
+How many production orders are in each status?,,"SELECT order_status, COUNT(*) FROM production_orders GROUP BY order_status"
+What is the total order value by product category?,,"SELECT p.category, SUM(o.total_order_value) FROM production_orders o JOIN products p USING (product_id) GROUP BY p.category"
+What were the total downtime hours and maintenance cost by downtime category?,,"SELECT downtime_category, SUM(downtime_hours), SUM(maintenance_cost) FROM machine_downtime GROUP BY downtime_category"
+How many machine downtime events were High or Critical?,,"SELECT COUNT(*) FROM machine_downtime WHERE criticality IN ('High','Critical')"
+How many shipments used each transport mode?,,"SELECT transport_mode, COUNT(*) FROM shipments GROUP BY transport_mode"
+What is the total freight amount by transport mode?,,"SELECT transport_mode, SUM(freight_amount) FROM shipments GROUP BY transport_mode"
+How many shipments were Returned?,,SELECT COUNT(*) FROM shipments WHERE shipment_status = 'Returned'
+How many quality inspections had each result?,,"SELECT result, COUNT(*) FROM quality_inspection_records GROUP BY result"
+What is the average defect rate percentage by inspection stage?,,"SELECT inspection_stage, AVG(defect_rate_pct) FROM quality_inspection_records GROUP BY inspection_stage"
+Which 10 suppliers have the highest total value of Received purchase orders? Show the supplier code and the total.,,"SELECT s.supplier_code, SUM(p.total_amount) FROM purchase_orders p JOIN suppliers s USING (supplier_id) WHERE p.status = 'Received' GROUP BY s.supplier_id, s.supplier_code ORDER BY SUM(p.total_amount) DESC LIMIT 10"
+What is the total quantity ordered on purchase orders for each raw material category?,,"SELECT m.category, SUM(p.quantity) FROM purchase_orders p JOIN raw_materials m USING (material_id) GROUP BY m.category"
+What is the total Pending payable amount by payable type?,,"SELECT payable_type, SUM(amount) FROM payables WHERE status = 'Pending' GROUP BY payable_type"
+How many customers are there of each customer type?,,"SELECT customer_type, COUNT(*) FROM customers GROUP BY customer_type"
+How many machines of each machine type are in Breakdown?,,"SELECT machine_type, COUNT(*) FROM machines WHERE status = 'Breakdown' GROUP BY machine_type"
+What is the total amount by transaction type in the transactions ledger?,,"SELECT transaction_type, SUM(amount) FROM transactions_ledger GROUP BY transaction_type"
+How many production orders were placed in calendar year 2025?,,SELECT COUNT(*) FROM production_orders WHERE order_date >= '2025-01-01' AND order_date < '2026-01-01'
+How many production orders are flagged as at risk?,,SELECT COUNT(*) FROM production_orders WHERE at_risk_flag
+What is the average supplier quality rating?,,SELECT AVG(quality_rating) FROM suppliers
+"Which product has the highest selling price, and what is that price?",,"SELECT product_name, selling_price FROM products ORDER BY selling_price DESC LIMIT 1"
+What is the total order value by plant region?,,"SELECT p.region, SUM(o.total_order_value) FROM production_orders o JOIN plants p USING (plant_id) GROUP BY p.region"
+How many machines are there in each plant type?,,"SELECT p.plant_type, COUNT(*) FROM machines m JOIN plants p USING (plant_id) GROUP BY p.plant_type"

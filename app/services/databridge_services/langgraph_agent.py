@@ -4,6 +4,8 @@ LangGraph Orchestrator - Connects all agents through StateGraph with Error Recov
 from langgraph.graph import StateGraph, END
 from .agent_state import DataBridgeState
 from .agent_routers import validation_router, error_recovery_router, format_router
+from app.services import model_routing_runtime as routing_runtime
+from app.services.model_routing_service import RoutingError
 from app.services.stream_manager import stream_manager
 import time
 from app.services.model_selection_service import get_model_for_step, get_step_credentials
@@ -87,8 +89,12 @@ def _use_step_model(state: DataBridgeState, step_name: str) -> str:
         state["requested_custom_key"] = state.get("custom_key") or ""
     user_id = state.get("user_id", 1)
 
-    # An evaluation run can set a model per step (Governance > Evaluators).
-    step_model = (step_model_override(step_name)
+    # An evaluation run can set a model per step (Governance > Evaluators);
+    # otherwise Model Routing decides, and when it is off the user's own
+    # model selection applies.
+    override = step_model_override(step_name)
+    route = None if override else routing_runtime.activate_step(step_name, user_id=user_id)
+    step_model = (override or (route.model if route else None)
                   or get_model_for_step(step_name, requested_main_model=requested, user_id=user_id)
                   or requested)
     state["model_name"] = step_model
@@ -129,7 +135,9 @@ def query_sense_node(state: DataBridgeState) -> DataBridgeState:
     query_sense = state["_agents"]["query_sense"]
     if step_model:
         query_sense.ollama_model = step_model
-    return query_sense.execute(state)
+    state = query_sense.execute(state)
+    routing_runtime.raise_if_stopped("query_sense")
+    return state
   
 
 
@@ -155,7 +163,9 @@ def sql_generator_node(state: DataBridgeState) -> DataBridgeState:
         is_sql=True
     )
     _use_step_model(state, "sql_generator")
-    return state["_agents"]["sql_generator"].execute(state)
+    state = state["_agents"]["sql_generator"].execute(state)
+    routing_runtime.raise_if_stopped("sql_generator")
+    return state
    
 
 
@@ -482,6 +492,19 @@ def _build_request_agents(schema: dict, model_name: str) -> dict:
     }
 
 
+def _stream_pipeline(initial_state):
+    """langgraph_app.stream(), ending with a clear message instead of an
+    exception when Model Routing stops the question."""
+    try:
+        yield from langgraph_app.stream(initial_state)
+    except RoutingError as exc:
+        print(f"⛔ [ModelRouting] Pipeline stopped: {exc}")
+        yield {"error_handler": {
+            "error": str(exc), "error_message": str(exc),
+            "response": {"format": "error", "message": str(exc), "error": str(exc)},
+        }}
+
+
 def run_data_bridge_agent(user_query: str, max_retries: int = 2,session_id: int = 1,model_name: str = None,custom_key: str = "",system_instructions: str = "", user_id: int = 1, router_config: dict = None, feedback_context: str = "", hint_tables: list = None) -> dict:
     """Run the Data Bridge agent with error recovery"""
     print(f"\n{'='*80}")
@@ -582,7 +605,7 @@ def run_data_bridge_agent(user_query: str, max_retries: int = 2,session_id: int 
     #last_node_name = None
 
     # We change nothing inside your agents; we just watch the graph transition nodes live
-    for chunk in langgraph_app.stream(initial_state):
+    for chunk in _stream_pipeline(initial_state):
         for node_name, state_update in chunk.items():
             #if last_node_name and last_node_name != node_name:
             #    stream_manager.push_step(session_id, "DONE", is_sql=is_current_step_sql)

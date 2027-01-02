@@ -57,6 +57,8 @@ from app.services.api_services import fetch_and_translate_tools, ask_dynamic_mod
 from app.services.automated_metamind import generate_router_config
 from app.services.general_service import answer_general_knowledge
 from app.services.stream_manager import stream_manager
+from app.services import model_routing_runtime as routing_runtime
+from app.services.guardrails.context import protect_router_config, protect_rows
 from app.services.ollama_fallback import request_context
 from app.services.spreadsheet_query_service import answer_from_spreadsheets
 from app.services.data_source_finaliser import finalize_data_source_strategy
@@ -702,6 +704,8 @@ def _log_query(
     self-learning, alerts and feedback, so the row is kept in the run's
     trace instead.
     """
+    if routing_runtime.is_test_run():
+        return None      # Model Routing accuracy tests are not user questions
     rec = eval_recorder.active()
     if rec is not None:
         rec.query_log({"router_decision": router_decision, "strategy": strategy, "sources": sources,
@@ -1091,31 +1095,6 @@ def _interleave_hints(db_hints: list, spreadsheet_hints: list, limit: int) -> li
     return out
 
 
-def _log_build_router_messages_params(
-    user_query: str,
-    chat_history,
-    router_config: dict,
-    live_tools_summary: str,
-    system_instructions: str,
-    feedback_context: str,
-) -> None:
-    """Logs full, raw _build_router_messages parameters for debugging."""
-    print("\n================ ROUTER DEBUG: _build_router_messages params (FULL) ================", flush=True)
-    print("user_query:", flush=True)
-    print(scrub_for_log(user_query), flush=True)
-    print("\nchat_history:", flush=True)
-    print(chat_history, flush=True)
-    print("\nrouter_config:", flush=True)
-    print(router_config, flush=True)
-    print("\nlive_tools_summary:", flush=True)
-    print(live_tools_summary, flush=True)
-    print("\nsystem_instructions:", flush=True)
-    print(system_instructions, flush=True)
-    print("\nfeedback_context:", flush=True)
-    print(feedback_context, flush=True)
-    print("================ END ROUTER DEBUG: _build_router_messages params ==================\n", flush=True)
-
-
 def _build_router_messages(user_query: str, chat_history, router_config: dict,
                             live_tools_summary: str, system_instructions: str,
                             feedback_context: str = "", session_id: str = None) -> list:
@@ -1126,14 +1105,7 @@ def _build_router_messages(user_query: str, chat_history, router_config: dict,
       2. recent chat history  — oldest turns dropped first
       3. router config JSON   — capped, then hard-truncated if still too big
     """
-    _log_build_router_messages_params(
-        user_query=user_query,
-        chat_history=chat_history,
-        router_config=router_config,
-        live_tools_summary=live_tools_summary,
-        system_instructions=system_instructions,
-        feedback_context=feedback_context,
-    )
+    router_config = protect_router_config(router_config)
 
     query_tokens = _count_tokens(user_query)
     remaining = max(ROUTER_CONTEXT_TOKEN_BUDGET - query_tokens - 400, _MIN_CONFIG_BUDGET)  # 400 ~ instructions/tool schema overhead
@@ -1890,6 +1862,16 @@ TOOL_DISPATCH = {
 }
 
 
+# The Model Routing step each track runs as. The database track is not here:
+# its pipeline routes each of its own steps (see langgraph_agent.py).
+TRACK_ROUTING_STEPS = {
+    "search_documents": "document_answer",
+    "call_external_api": "api_tools",
+    "query_spreadsheet_data": "spreadsheet_query",
+    "answer_general_knowledge_tool": "general_answer",
+}
+
+
 def _push_router_event(session_id: str, event_type: str, title: str, description: str, is_sql: bool = False,
                        details: list = None) -> None:
     """details: optional cards shown under the step in the Chain of Thought
@@ -1945,6 +1927,8 @@ def _execute_tool_call(call: dict, ctx: dict):
     rec = eval_recorder.active()
     started_ms = rec.offset_ms() if rec is not None else 0
     try:
+        if name in TRACK_ROUTING_STEPS:
+            ctx = routing_runtime.route_context(TRACK_ROUTING_STEPS[name], ctx)
         result = worker(args, ctx)
     except Exception as e:
         print(f"⚠️ Tool '{name}' raised an exception: {e}")
@@ -2023,6 +2007,7 @@ class RouterService:
         # fresh either.
         _load_general_config()
 
+    @routing_runtime.routed_request
     def get_smart_response(
         self,
         user_query: str,
@@ -2118,24 +2103,8 @@ class RouterService:
             print("\n" + "=" * 60)
             print(f"🧠 SMART ROUTER PROCESSING QUERY: {scrub_for_log(user_query)}")
             session_id = str(session_id)
-            print("\n================ ROUTER DEBUG: get_smart_response inputs (FULL) ================", flush=True)
-            print("user_query:", flush=True)
-            print(scrub_for_log(user_query), flush=True)
-            print("\nmodel_name:", flush=True)
-            print(model_name, flush=True)
-            print("\nsession_id:", flush=True)
-            print(session_id, flush=True)
-            print("\ncustom_key:", flush=True)
-            print("(set)" if custom_key else "(not set)", flush=True)
-            print("\nsystem_instructions:", flush=True)
-            print(system_instructions, flush=True)
-            print("\nchat_history:", flush=True)
-            print(chat_history, flush=True)
-            print("\ncompany_code:", flush=True)
-            print(company_code, flush=True)
-            print("\nuser_id:", flush=True)
-            print(user_id, flush=True)
-            print("================ END ROUTER DEBUG: get_smart_response inputs ==================\n", flush=True)
+            print(f"model={model_name} session={session_id} user={user_id} company={company_code} "
+                  f"key={'(set)' if custom_key else '(not set)'}", flush=True)
 
             # ------------------------------------------------
             # LAYER 0: Fill in ":name" placeholders (e.g. ":as_of")
@@ -2169,8 +2138,10 @@ class RouterService:
             # ------------------------------------------------
             if classify_query_heuristic(user_query) == "GENERAL":
                 print("🌐 [FAST PATH] Heuristic matched GENERAL knowledge pattern.")
+                fast_ctx = routing_runtime.route_context(
+                    "general_answer", {"model_name": model_name, "custom_key": custom_key, "user_id": user_id})
                 fast_res = answer_general_knowledge(
-                    user_query, model_name, custom_key, system_instructions, []
+                    user_query, fast_ctx["model_name"], fast_ctx["custom_key"], system_instructions, []
                 )
                 if isinstance(fast_res, dict):
                     fast_res["chain_of_thought"] = fast_res.get("steps", [])
@@ -2193,7 +2164,8 @@ class RouterService:
             # (see REUSABLE_TRACKS) - a match here skips the entire
             # routing decision, not just one track's own generation step.
             # ------------------------------------------------
-            self_learning_enabled = bool(load_rag_config().get("self_learning", {}).get("enabled", False))
+            self_learning_enabled = bool(load_rag_config().get("self_learning", {}).get("enabled", False)) \
+                and not routing_runtime.is_test_run()  # a test must generate its answer, not reuse one
             # Minimum similarity for a past liked question to count as a
             # match - 80% unless the user's Query Instructions set another
             # (e.g. "Query match threshold 90%"). Reusing a past query's SQL
@@ -2211,6 +2183,8 @@ class RouterService:
                         "custom_key": custom_key, "system_instructions": system_instructions,
                         "user_id": user_id,
                     }
+                    reuse_ctx = routing_runtime.route_context(
+                        "query_formatter" if matched_track == "DB" else "spreadsheet_query", reuse_ctx)
                     reused_result = REUSE_DISPATCH[matched_track](user_query, matched, score, reuse_ctx)
                     if not reused_result.get("error"):
                         reused_result["chain_of_thought"] = reused_result.get("steps", [])
@@ -2269,21 +2243,6 @@ class RouterService:
                     feedback_step_desc = f"No liked or rejected past question is at least {match_threshold:.0%} similar to this one."
                 _push_router_event(session_id, "complete", "Checking Self-Learning Feedback", feedback_step_desc)
                 router_level_steps.append(f"Checking Self-Learning Feedback - {feedback_step_desc}")
-
-            print("\n================ ROUTER DEBUG: pre-call args to _build_router_messages (FULL) ================", flush=True)
-            print("user_query:", flush=True)
-            print(scrub_for_log(user_query), flush=True)
-            print("\nchat_history:", flush=True)
-            print(chat_history, flush=True)
-            print("\nrouter_config:", flush=True)
-            print(router_config, flush=True)
-            print("\nlive_tools_summary:", flush=True)
-            print(live_tools_summary, flush=True)
-            print("\nsystem_instructions:", flush=True)
-            print(system_instructions, flush=True)
-            print("\nfeedback_context:", flush=True)
-            print(feedback_context, flush=True)
-            print("================ END ROUTER DEBUG: pre-call args ===============================================\n", flush=True)
 
             messages = _build_router_messages(
                 user_query,
@@ -2580,13 +2539,17 @@ class RouterService:
                 _, primary_result = _pick_primary_tabular_result(ok_results)
                 merge_notes = []
             merged_table = primary_result.get("table") or []
+            # Gives the values in every source's rows their tokens, so the same
+            # names inside the answers quoted to the model are protected too.
+            for _, result in ok_results:
+                protect_rows((result.get("table") or [])[:500])
 
             table_context = ""
             if merged_table:
                 sample_rows = merged_table[:25]
                 table_context = (
                     "\n\n[Actual data rows retrieved - use these exact values when the "
-                    "answer calls for specific figures]:\n" + json.dumps(sample_rows, default=str)
+                    "answer calls for specific figures]:\n" + json.dumps(protect_rows(sample_rows), default=str)
                 )
             combined_context = ""
             if combination and combination.get("join_stats"):

@@ -1,4 +1,5 @@
-from app.services.guardrails.context import guarded_invoke
+from app.services.guardrails.context import protect_json
+from app.services.model_routing_runtime import ollama_post, saved_credentials
 from flask import current_app
 import os
 import re
@@ -9,7 +10,6 @@ import json
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from app.services.stream_manager import stream_manager
-from app.models.model_config import ModelConfiguration
 from app.utils.network_guard import is_safe_url, build_full_api_url
 from app.utils.redaction import redact_secrets
 from app.utils.crypto import decrypt
@@ -118,12 +118,8 @@ def fetch_and_translate_tools(user_id=None):
 
 
 def _resolve_model_runtime_settings(model_name: str):
-    cfg = ModelConfiguration.query.filter_by(model=model_name).order_by(ModelConfiguration.id.desc()).first()
-    settings = cfg.settings if cfg and isinstance(cfg.settings, dict) else {}
-    return {
-        "custom_key": settings.get("custom_key") or "",
-        "base_url": settings.get("base_url") or "",
-    }
+    key, base_url = saved_credentials(model_name)
+    return {"custom_key": key, "base_url": base_url}
 
 
 def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, session_id=1, custom_key='', model_base_url='',
@@ -247,7 +243,10 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             else:
                 dynamic_llm = openai_chat_model(actual_model, temperature=0, api_key=custom_key if custom_key else os.getenv("OPENAI_API_KEY"))
 
-            ai_response = guarded_invoke(_bind_tools(dynamic_llm), messages)
+            ai_response = tracked_invoke(
+                _bind_tools(dynamic_llm), messages,
+                purpose="api_tool.selection", model_name=actual_model, session_id=session_id,
+            )
             found = bool(ai_response.tool_calls)
             return found, (ai_response.tool_calls if found else None), ai_response.content
 
@@ -276,7 +275,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             }
             try:
                 _t0 = time.monotonic()
-                response = requests.post(ollama_config["url"], json=payload, timeout=300)
+                response = ollama_post(ollama_config["url"], json=payload, timeout=300, purpose="api_tool.selection")
                 response.raise_for_status()
                 response_json = response.json()
                 ai_message = response_json.get("message", {})
@@ -319,7 +318,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
             }
             try:
                 _t0 = time.monotonic()
-                response = requests.post(ollama_config["url"], json=payload, timeout=300)
+                response = ollama_post(ollama_config["url"], json=payload, timeout=300, purpose="api_tool.selection")
                 response.raise_for_status()
                 response_json = response.json()
                 ai_message = response_json.get("message", {})
@@ -448,8 +447,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                         else:
                             api_res = requests.get(url=full_target_url, params={**auth_params, **(tool_args or {})}, headers=auth_headers, timeout=15)
 
-                        print(f"🔌 DEBUG [{tool.integration_name}] response status={api_res.status_code} "
-                              f"body_preview={api_res.text[:300]!r}")
+                        print(f"🔌 DEBUG [{tool.integration_name}] response status={api_res.status_code}")
 
                         raw_data = api_res.json()
                         api_grounding = str(raw_data)[:20000]
@@ -489,7 +487,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                             f"\n\n{feedback_context}\n\nThat is feedback on past similar questions, not part of "
                             "this one. Apply whatever is still relevant to how you write this answer."
                         )
-                    refinement_usr_msg = f"User intent request: {user_message}\n\nLive API Fetched Raw Dataset Context:\n{str(raw_data)[:3500]}"
+                    refinement_usr_msg = f"User intent request: {user_message}\n\nLive API Fetched Raw Dataset Context:\n{str(protect_json(raw_data))[:3500]}"
 
                     # Reuses selected local Ollama model identifier cleanly
                     if is_local_ollama:
@@ -502,7 +500,7 @@ def ask_dynamic_model_with_tools(user_message, llm_tools_list, model_name, sessi
                         }
                         _t0 = time.monotonic()
                         def _call_ollama() -> str:
-                            refine_res = requests.post(ollama_config["url"], json=refine_payload, timeout=300)
+                            refine_res = ollama_post(ollama_config["url"], json=refine_payload, timeout=300, purpose="api_tool.answer_refinement")
                             refine_res.raise_for_status()
                             refine_json = refine_res.json()
                             generation_text = refine_json.get("message", {}).get("content", "")

@@ -34,6 +34,7 @@ from .user_model_pipeline import UserModelPipeline
 from .feedback import ResponseFeedback
 from .query_log import QueryLog
 from .llm_call_log import LLMCallLog
+from .model_routing import ModelRoutingSettings, ApprovedModel, RoutingTestCase, RoutingTestResult
 from .scheduled_job import ScheduledJob, ScheduledJobRun
 from .guardrail_policy import GuardrailPolicy
 from .guardrail_provider import GuardrailProvider
@@ -60,6 +61,10 @@ __all__ = [
     'ResponseFeedback',
     'QueryLog',
     'LLMCallLog',
+    'ModelRoutingSettings',
+    'ApprovedModel',
+    'RoutingTestCase',
+    'RoutingTestResult',
     'ScheduledJob',
     'ScheduledJobRun',
     'GuardrailPolicy',

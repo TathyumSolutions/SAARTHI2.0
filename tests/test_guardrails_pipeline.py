@@ -521,3 +521,86 @@ def test_events_listing_and_filters(app, people):
     assert [e["check_name"] for e in only_blocks["events"]] == ["pii"]
     other = client.get("/api/guardrails/events", headers=_auth(app, people["zed"])).get_json()
     assert other["total"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Names and addresses, found by column
+# ---------------------------------------------------------------------------
+
+ROW = {"customer_name": "Rohan D'Souza", "mobile": 9876543210, "city": "Pune", "total": 125000.5}
+
+
+def _guard(on=True):
+    import copy
+    from app.services.guardrails.context import GuardContext, guard_scope
+    from app.services.guardrails.policy import DEFAULT_POLICY
+    policy = copy.deepcopy(DEFAULT_POLICY)
+    policy["general"]["monitor_mode"] = not on
+    return guard_scope(GuardContext("t", policy))
+
+
+@pytest.mark.parametrize("column,label", [
+    ("customer_name", "person_name"), ("firstName", "person_name"), ("agent_name", "person_name"),
+    ("payee_name", "person_name"), ("contact_person", "person_name"), ("mobile", "phone"), ("address_line", "address"),
+    ("product_name", None), ("branch_name", None), ("city", None), ("customer_id", None), ("customer_type", None),
+    ("email_count", None), ("ip_address", None), ("total", None)])
+def test_columns_protected_from_cloud_models(column, label):
+    from app.services.guardrails.detectors.pii import egress_column_type
+    assert egress_column_type(column) == label
+
+
+def test_names_in_rows_become_tokens_and_come_back():
+    from app.services.guardrails import context as g
+    with _guard() as ctx:
+        rows = g.protect_rows([ROW])
+        assert rows[0]["city"] == "Pune" and rows[0]["total"] == 125000.5
+        sent = g.protect_messages(f"{rows} and again Rohan D'Souza", "openai")
+        assert "Rohan" not in sent and "9876543210" not in sent
+        assert ctx.restore(rows[0]["customer_name"]) == "Rohan D'Souza"
+        assert g.restore_prompt(sent).count("Rohan D'Souza") == 2      # what a local model gets
+    assert ROW["customer_name"] == "Rohan D'Souza"
+
+
+def test_sql_alias_of_a_name_is_protected():
+    from app.services.guardrails import context as g
+    with _guard():
+        g.learn_aliases("SELECT first_name || ' ' || last_name AS top_performer, COUNT(email) AS mails FROM employees")
+        row = g.protect_rows([{"top_performer": "Asha Verma", "mails": 4}])[0]
+    assert "Asha" not in row["top_performer"] and row["mails"] == 4
+
+
+def test_restored_values_cannot_break_sql_or_json():
+    from types import SimpleNamespace
+    import json
+    from app.services.guardrails import context as g
+    with _guard() as ctx:
+        token = ctx.token_cell("person_name", "x'; DROP TABLE loans; --")
+        quoted = ctx.token_cell("person_name", 'Bob "B" Roy')
+        reply = lambda text: SimpleNamespace(content=text, tool_calls=None, model_copy=lambda update: SimpleNamespace(**update))
+        sql = g.restore_response(reply(f"WHERE n = '{token}'"), "sql_generator.generate_sql").content
+        data = g.restore_response(reply(f'{{"a": "{quoted}"}}'), "data_insight.generate").content
+    assert sql == "WHERE n = 'x''; DROP TABLE loans; --'"
+    assert json.loads(data) == {"a": 'Bob "B" Roy'}
+
+
+def test_monitor_mode_changes_nothing():
+    from app.services.guardrails import context as g
+    with _guard(on=False):
+        assert g.protect_rows([ROW]) == [ROW]
+
+
+def test_prompt_is_not_sent_when_protection_fails(monkeypatch):
+    from app.services.guardrails import context as g
+    with _guard() as ctx:
+        monkeypatch.setattr(ctx, "tokenise", lambda text: 1 / 0)
+        with pytest.raises(RuntimeError, match="nothing was sent"):
+            g.protect_messages("PAN ABCPE1234F", "openai")
+
+
+def test_router_menu_hides_sample_names_only():
+    from app.services.guardrails import context as g
+    config = {"routing_menu": {"datasources": {"DB": {"tables": {"customers": {"columns": [
+        {"name": "full_name", "sample_values": ["Asha Verma"]}, {"name": "city", "sample_values": ["Pune"]}]}}}}}}
+    with _guard():
+        text = str(g.protect_router_config(config))
+    assert "Asha" not in text and "Pune" in text and "Asha Verma" in str(config)

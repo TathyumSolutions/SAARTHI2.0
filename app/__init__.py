@@ -126,6 +126,7 @@ def create_app(config_name='development'):
         resource_mapping_routes,
         warehouse_routes,
         user_model_pipeline_routes,
+        model_routing_routes,
         alert_routes,
         sharepoint_routes,
         guardrail_routes,
@@ -158,6 +159,7 @@ def create_app(config_name='development'):
     app.register_blueprint(resource_mapping_routes.bp)
     app.register_blueprint(warehouse_routes.bp)
     app.register_blueprint(user_model_pipeline_routes.bp)
+    app.register_blueprint(model_routing_routes.bp)
     app.register_blueprint(alert_routes.bp)
     app.register_blueprint(sharepoint_routes.bp)
     app.register_blueprint(guardrail_routes.bp)
